@@ -1,0 +1,104 @@
+# Architecture Decision Records
+
+Format: context → decision → consequences. Newest last. Changing an accepted decision needs user approval (CLAUDE.md §2.1, §3.2).
+
+---
+
+## ADR-001 — Monorepo with pnpm workspaces + Turborepo, everything kept inside the project
+
+**Status:** Accepted (2026-11-28, user-approved stack)
+
+**Context.** Three independent apps (web, api, worker) share contracts and domain logic. The user requires that all work stays inside `D:\Projects\TriggerX`.
+
+**Decision.** pnpm 10 workspaces (`apps/*`, `packages/*`) with Turborepo 2 for task orchestration and local caching. `.npmrc` keeps the pnpm store, cache and state in `.pnpm-store/` and `.cache/`. Turborepo runs through `scripts/turbo.mjs`, which disables telemetry and update checks and points `MONGOMS_DOWNLOAD_DIR` / `PLAYWRIGHT_BROWSERS_PATH` into `.cache/`. No remote cache. The `dev` task passes app variables through (Turborepo's strict env mode otherwise filters them).
+
+**Consequences.** Fresh setup needs only Node 24 + pnpm. Caches are large (MongoDB test binary ~770 MB, Chromium) but stay in gitignored folders.
+
+## ADR-002 — TypeScript 6.0, source-exported internal packages, tsup-bundled apps
+
+**Status:** Accepted (2026-11-28)
+
+**Context.** TypeScript 7 (native compiler) is the newest release, but `typescript-eslint` 8.74 supports TypeScript `>=4.8.4 <6.1.0`.
+
+**Decision.** Pin TypeScript 6.0.3. Workspace packages export their TypeScript source directly (`"exports": "./src/index.ts"`), so there is no package build step; Vite, Vitest and tsx consume the source. The api and worker are bundled with tsup (esbuild) for production, inlining `@triggerx/*` packages and keeping third-party dependencies external. Module resolution is `Bundler`; `strict` + `noUncheckedIndexedAccess` + `verbatimModuleSyntax`.
+
+**Consequences.** Fast iteration, one source of truth per package. Revisit TypeScript 7 once typescript-eslint supports it.
+
+## ADR-003 — Express 5 for the API
+
+**Status:** Accepted (2026-11-28, user decision; replaces the earlier Fastify proposal)
+
+**Decision.** Express 5 with `pino-http` (request IDs via `genReqId`, echoed as `X-Request-Id`), `cors` restricted to configured origins, `express.json` with a 1 MB limit, and one error middleware producing the envelope `{ error: { code, message, details?, requestId } }`. Express 5's native async error propagation is relied on; internal details are exposed only in development. `createApp()` is pure (dependencies injected) so tests use supertest without a network listener.
+
+## ADR-004 — MongoDB Atlas as the only application database, via an isolated Mongoose instance
+
+**Status:** Accepted (2026-11-28, user decision; PostgreSQL/Drizzle removed)
+
+**Decision.** `packages/db` creates a dedicated `new mongoose.Mongoose()` per process (no global-singleton side effects) with `strictQuery`, `sanitizeFilter` (NoSQL operator-injection defense), `runValidators`, `autoCreate: false`, `bufferCommands: false` (fail fast instead of hanging) and `autoIndex` off outside tests. One connection per process with configurable pool/timeouts, `retryWrites`/`retryReads`, bounded startup retry with exponential backoff, logged connection events, and credentials redacted from every log line and error. Config is passed in; packages never read `process.env` (the `db:*` CLI entry points are the only exception).
+
+**Consequences.** The live Atlas checks wait for the user's dev `MONGODB_URI` (decision D2, deferred). Everything else is verified against a real MongoDB 8.0 replica set (ADR-005).
+
+## ADR-005 — Automated tests use mongodb-memory-server as a replica set (MongoDB 8.0.34)
+
+**Status:** Accepted (2026-11-28, user decision D1)
+
+**Decision.** `mongodb-memory-server-core` (no install script) starts a single-node **replica set**, so transactions and change streams behave like Atlas. The version is pinned to 8.0.34 to match Atlas's 8.0 line. Binaries live in `.cache/mongodb-binaries`, data files in `.cache/mongodb-data` (stale folders from killed runs are swept automatically). Each package's Vitest global setup starts one replica set; each test file uses its own uniquely named database. Tests never touch Atlas.
+
+## ADR-006 — Modular MongoDB-backed job queue
+
+**Status:** Accepted (2026-11-28, user decision); implemented in Phase 8
+
+**Decision.** `packages/queue` owns the `jobs` collection behind a backend-agnostic `JobQueue` interface (enqueue with idempotency key, atomic claim, lease extension, complete/fail/retry, cancel, recover). `runs` is the domain record and `jobs` the delivery mechanism; jobs are enqueued idempotently with `jobId = runId`, and a reconciler re-enqueues queued runs with no live job. No other package may touch `jobs` — enforced by the boundary checker (ADR-009). Redis + BullMQ can be added later as another implementation, only with approval and a demonstrated need.
+
+## ADR-007 — Delivery guarantees: deduplicated run creation, at-least-once execution
+
+**Status:** Accepted (2026-11-28, user decision)
+
+**Decision.** Never claim "exactly-once". Run creation is deduplicated by unique indexes on idempotency keys; job execution is at-least-once with fenced leases; external actions (AI calls, webhooks, HTTP, email, browser) have no exactly-once guarantee and are mitigated with idempotency keys and recorded attempts. Full table in CLAUDE.md §2.6; user-facing documentation arrives in Phase 8 (`docs/RELIABILITY.md`).
+
+## ADR-008 — Workspace-ready data model
+
+**Status:** Accepted (2026-11-28, user decision)
+
+**Decision.** v1 ships one shared workspace, but every workspace-owned document carries an indexed `workspaceId` that leads every compound/unique index; roles live in `memberships`; repositories refuse queries without workspace context. Implemented from Phase 3 (P3-15).
+
+## ADR-009 — Independence rules enforced by an automated boundary checker
+
+**Status:** Accepted (2026-11-28)
+
+**Decision.** `packages/config/boundaries` scans every workspace's `package.json` and source imports (static, re-export, dynamic, `require`) and fails `pnpm verify` when an app imports/depends on another app, a package imports an app, a workspace reaches into another via a relative path, or code outside `@triggerx/queue` references the `jobs` collection. Fixture trees prove each rule catches deliberate violations.
+
+## ADR-010 — Explicit index management and claim-based migrations
+
+**Status:** Accepted (2026-11-28)
+
+**Decision.** Indexes are declared on Mongoose schemas and applied with `pnpm db:indexes` (idempotent `createIndexes`); extraneous indexes are reported and dropped only with `--prune` (approval required on Atlas). Data migrations are append-only TypeScript modules applied by `pnpm db:migrate`; each is claimed by inserting a `running` record keyed by its id, so concurrent runners cannot apply the same migration twice. Failed migrations are retried on the next run; a migration stuck in `running` (crashed runner) stops the runner for manual inspection rather than being re-run blindly.
+
+## ADR-011 — Fail-fast env validation and redacted structured logging
+
+**Status:** Accepted (2026-11-28)
+
+**Decision.** Each app validates its env with zod via `parseEnv` (`@triggerx/core`); empty values count as unset, and every bad key is reported in one readable message before the process exits with code 1. The web app validates `VITE_*` variables both in `vite.config.ts` and at runtime. Logging uses pino (`@triggerx/core/logger`) with redaction paths for passwords, tokens, API keys, cookies and URIs, plus a message hook and error serializer that strip credentials from any connection string.
+
+## ADR-012 — DB-backed test suites use Vitest's `threads` pool; tests wait on conditions, not sleeps
+
+**Status:** Accepted (2026-11-28)
+
+**Context.** During the Phase 1 fresh-clone check, running the db, api and worker suites in parallel (as `pnpm verify` does) intermittently crashed a Vitest `forks` worker natively on Windows (exit code `0xC0000409`, no V8 fatal-error report). Bisection showed: (1) streaming a multi-megabyte body into an in-process server that rejects it mid-upload made the crash frequent (~1 in 5 runs); with that test isolated the rate fell to ~1 in 16, now in an unrelated file (`runner.test.ts`). A stress test of the real API process with 1,600 oversized requests from a separate client process never crashed — the product is unaffected; the hazard is the test harness. Separately, several assertions relied on fixed sleeps and failed under heavy parallel load.
+
+**Decision.** `packages/db`, `apps/api` and `apps/worker` run Vitest with `pool: 'threads'` (no per-worker named-pipe IPC). Oversized-payload behaviour is tested in-process with a small configurable limit, and the real 1 MB default is verified against a separate API process. Time-dependent tests wait for conditions (`vi.waitFor`, explicit "request received" signals) instead of fixed sleeps, and concurrency tests assert invariants that hold under every interleaving. Tests that spawn app processes build the child environment with `childProcessEnv()` (`@triggerx/db/testing`): the full parent environment minus TriggerX variables. Inside worker threads `process.env` is a case-sensitive copy, and Git Bash spells `SYSTEMROOT` differently from PowerShell; a child started without it aborts on Windows (exit 134).
+
+**Root cause of the native crash.** Switching to `threads` removed the IPC hypothesis but not the crash (now taking down the Vitest process). On the installed **Node 24.15.0** the crash hit ~10% of runs whether suites ran in parallel (3/25) or one package at a time (2/20). On a checksum-verified **Node 24.22.3** in `.cache/node`: 0/25 parallel and 0/20 serial. Conclusion: a Node 24.15 runtime bug on Windows, fixed in later 24.x releases. Remedy: ADR-013.
+
+**Consequences.** New tests must follow the rules above (CLAUDE.md §3.4: flaky tests are bugs).
+
+## ADR-013 — Pinned project-local Node runtime on affected Windows hosts
+
+**Status:** Accepted (2026-11-28) — interim until the system Node is upgraded (PROGRESS.md D5, needs user approval)
+
+**Context.** ADR-012 showed Node 24.15 crashes natively under the project's test load on Windows, and 24.22.3 does not. Upgrading the system Node is a system-wide install, which requires user approval; the phase gate must be reliable now.
+
+**Decision.** `scripts/turbo.mjs` (used by `dev`, `build`, `lint`, `typecheck`, `test`, and thus `verify`) checks the host: on Windows x64 with Node 24.x older than 24.22 it downloads Node 24.22.3 once into `.cache/node` (SHA-256 pinned in `scripts/node-runtime.mjs`, extracted with Windows' built-in `tar.exe`), prepends it to `PATH` and runs Turborepo and all tasks on it, printing a notice. Other hosts are unaffected. This stays within the approved stack (Node 24 LTS) and inside the project folder, like the MongoDB test binaries and Playwright browsers.
+
+**Consequences.** Reliable gate without system changes. Once the system Node is ≥ 24.22 the pinned runtime is no longer used and `.cache/node` can be deleted. Production deployment (Phase 12) must specify Node ≥ 24.22.
+

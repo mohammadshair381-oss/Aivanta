@@ -1,0 +1,33 @@
+{
+  "name": "@triggerx/db",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MongoDB (Atlas) connection manager, Mongoose models, indexes, migrations and repositories",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./src/testing/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint . --max-warnings 0",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "db:ping": "tsx --env-file-if-exists=../../apps/api/.env src/cli/ping.ts",
+    "db:indexes": "tsx --env-file-if-exists=../../apps/api/.env src/cli/indexes.ts",
+    "db:migrate": "tsx --env-file-if-exists=../../apps/api/.env src/cli/migrate.ts"
+  },
+  "dependencies": {
+    "@triggerx/core": "workspace:*",
+    "mongoose": "9.13.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@triggerx/config": "workspace:*",
+    "@types/node": "24.19.4",
+    "eslint": "10.16.0",
+    "mongodb-memory-server-core": "11.4.0",
+    "tsx": "4.23.15",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}

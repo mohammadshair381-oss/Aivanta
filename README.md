@@ -1,0 +1,85 @@
+# TriggerX
+
+Self-hosted automation platform that runs AI work on autopilot: connect AI providers, write versioned prompts, attach them to schedules, webhooks or events, and let a 24/7 worker run them reliably — with browser automation, visual workflows and monitoring.
+
+> Status: under active development. See [docs/PROGRESS.md](docs/PROGRESS.md) for the current phase and [docs/PROJECT_ROADMAP.md](docs/PROJECT_ROADMAP.md) for the plan.
+
+## Architecture at a glance
+
+| Part | Tech | Path |
+|---|---|---|
+| Web dashboard | React 19 + Vite + TypeScript | `apps/web` |
+| API | Node.js + TypeScript + Express 5 | `apps/api` |
+| Worker (24/7 execution) | Node.js + TypeScript | `apps/worker` |
+| Database | MongoDB Atlas via Mongoose | `packages/db` |
+| Contracts / shared logic | zod schemas, pure utilities | `packages/shared`, `packages/core` |
+| Job queue | MongoDB-backed, behind a `JobQueue` interface | `packages/queue` |
+
+The three apps are independent: web talks to the API over HTTP only, and the API and worker communicate only through MongoDB. See [CLAUDE.md](CLAUDE.md) for the full architecture and rules.
+
+## Quick start
+
+### Prerequisites
+
+- **Node.js 24** (see `.nvmrc`). On Windows, if your Node is older than 24.22 the project scripts automatically use a checksum-verified Node 24.22.3 kept in `.cache/node` (older 24.x builds crash under test load — see `docs/DECISIONS.md` ADR-012/013). You can pre-fetch it with `pnpm setup:node`.
+- **pnpm 10** (`packageManager` is pinned in `package.json`)
+- A **MongoDB Atlas** database for development (the free tier is fine). Create a database user with `readWrite` on your dev database and allow your IP address in Atlas → Network Access.
+
+No Docker, Redis or local MongoDB server is required. All package-manager caches, test database binaries and browser downloads stay inside the project folder (`.pnpm-store/`, `.cache/`).
+
+### 1. Install
+
+```bash
+pnpm install
+```
+
+### 2. Configure
+
+Copy the example env files and set `MONGODB_URI` in both (same Atlas database):
+
+```bash
+cp apps/api/.env.example apps/api/.env
+cp apps/worker/.env.example apps/worker/.env
+# optional: cp apps/web/.env.example apps/web/.env
+```
+
+### 3. Prepare the database
+
+```bash
+pnpm db:ping      # checks connectivity (reads apps/api/.env)
+pnpm db:migrate   # applies data migrations
+pnpm db:indexes   # creates declared indexes
+```
+
+### 4. Run
+
+```bash
+pnpm dev          # web + api + worker
+```
+
+- Dashboard: http://localhost:5173
+- API health: http://localhost:4000/health
+- Worker health (local only): http://127.0.0.1:4100/health
+
+Run one app alone with `pnpm dev:web`, `pnpm dev:api` or `pnpm dev:worker`.
+
+## Commands
+
+| Command | Purpose |
+|---|---|
+| `pnpm dev` / `dev:web` / `dev:api` / `dev:worker` | Run the apps in watch mode |
+| `pnpm verify` | Full quality gate: boundary check, formatting, lint, typecheck, tests, build |
+| `pnpm test` | Unit + integration tests (uses an in-memory MongoDB replica set, never Atlas) |
+| `pnpm setup:node` | Windows only: download the pinned project-local Node runtime (used automatically when needed) |
+| `pnpm lint` / `typecheck` / `build` / `format` | Individual checks |
+| `pnpm check:boundaries` | Verify apps never import each other |
+| `pnpm db:ping` / `db:migrate` / `db:indexes` | Database maintenance against the configured database |
+
+The first `pnpm test` run downloads the MongoDB 8.0 test binary (~770 MB) into `.cache/mongodb-binaries`; later runs reuse it.
+
+## Documentation
+
+- [CLAUDE.md](CLAUDE.md) — vision, architecture, development rules, delivery guarantees, approval boundaries
+- [docs/PROJECT_ROADMAP.md](docs/PROJECT_ROADMAP.md) — 12 phases with acceptance criteria
+- [docs/PROGRESS.md](docs/PROGRESS.md) — live status and verification evidence
+- [docs/DECISIONS.md](docs/DECISIONS.md) — architecture decision records

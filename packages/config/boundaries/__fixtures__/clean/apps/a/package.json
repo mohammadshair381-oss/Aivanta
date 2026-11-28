@@ -1,0 +1,6 @@
+{
+  "name": "@fx/a",
+  "dependencies": {
+    "@fx/lib": "workspace:*"
+  }
+}

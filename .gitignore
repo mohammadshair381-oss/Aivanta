@@ -1,0 +1,35 @@
+# Dependencies & package-manager state (kept inside the project)
+node_modules/
+.pnpm-store/
+
+# Runtime data and caches
+.data/
+.cache/
+.turbo/
+
+# Build output
+dist/
+build/
+*.tsbuildinfo
+
+# Test output
+coverage/
+test-results/
+playwright-report/
+blob-report/
+
+# Environment files (never commit secrets) — templates are allowed
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+logs/
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json

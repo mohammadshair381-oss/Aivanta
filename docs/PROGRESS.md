@@ -1,0 +1,324 @@
+# TriggerX — Progress Tracker
+
+Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROADMAP.md` (source of truth); this file tracks the same IDs. Update it at the start and end of every phase, whenever a criterion is verified, and whenever a blocker appears.
+
+**Status legend:** ⬜ Not started · 🟨 In progress · ✅ Complete (verified) · ⛔ Blocked · ⏸ Awaiting approval
+
+---
+
+## Current status
+
+| | |
+|---|---|
+| **Current phase** | Phase 2: Dashboard UI |
+| **State** | Phase 1 ✅ complete (2026-11-28; Atlas live checks pending D2). Phase 2 starting. |
+| **Next action** | Build Phase 2, then continue automatically through Phase 12. |
+| **Last updated** | 2026-11-28 |
+
+## Phase summary
+
+| # | Phase | Status | Started | Completed | Criteria met |
+|---|---|---|---|---|---|
+| 1 | Project Foundation | ✅ | 2026-11-28 | 2026-11-28 | 16 / 16 (Atlas live checks pending D2) |
+| 2 | Dashboard UI | ⬜ | — | — | 0 / 11 |
+| 3 | Backend & Authentication | ⬜ | — | — | 0 / 15 |
+| 4 | AI Provider Connections | ⬜ | — | — | 0 / 12 |
+| 5 | Prompt Management | ⬜ | — | — | 0 / 12 |
+| 6 | Trigger Management | ⬜ | — | — | 0 / 12 |
+| 7 | Scheduling Engine | ⬜ | — | — | 0 / 13 |
+| 8 | 24/7 Execution Engine | ⬜ | — | — | 0 / 18 |
+| 9 | Browser Automation | ⬜ | — | — | 0 / 12 |
+| 10 | Workflow Automation | ⬜ | — | — | 0 / 12 |
+| 11 | Monitoring & Security | ⬜ | — | — | 0 / 13 |
+| 12 | Deployment & Final QA | ⬜ | — | — | 0 / 14 |
+| | **Total** | | | | **16 / 160** |
+
+## Blockers & pending approvals
+
+| Date | Phase | Item | Options / recommendation | Resolution |
+|---|---|---|---|---|
+| 2026-11-28 | 0 | Review of the corrected architecture (revision 2) | — | ✅ Approved 2026-11-28 (all 160 criteria) |
+| 2026-11-28 | 1 | **D1: test database** | `mongodb-memory-server` replica set, binaries cached in `.cache/mongodb-binaries`, test-only | ✅ Approved 2026-11-28 |
+| 2026-11-28 | 1+ | **D2: Atlas development database.** Live Atlas checks (P1-06 `db:ping` against Atlas, P1-15 fresh-clone against Atlas) need a `MONGODB_URI` from the user. | Deferred by the user. Atlas connection/config is implemented and verified against a local replica set; **live Atlas checks are marked "pending Atlas"** until the user adds the URI to `apps/api/.env` and `apps/worker/.env`. | ⏸ Deferred (not blocking) |
+| 2026-11-28 | 12 | **D3: load/soak against Atlas** | Deferred until Phase 12. No paid infrastructure or purchases without approval. | ⏸ Deferred to Phase 12 |
+| 2026-11-28 | 4 | **D4: extra providers** | Include Mock and OpenAI-compatible alongside OpenAI, Anthropic, Gemini and OpenRouter | ✅ Approved 2026-11-28 |
+| 2026-11-28 | 1+ | **D5: upgrade system Node.js 24.15.0 → 24.22.x.** Node 24.15 crashes natively (`0xC0000409`) on Windows under concurrent test load. Parallel DB-backed suites: 3/25 runs crashed on 24.15.0 vs 0/25 on a project-local 24.22.3 (ADR-012). Also 2/20 crashed when run one package at a time on 24.15, vs 0/20 on 24.22.3. | **Recommended:** install Node 24.22.3 (or the latest 24.x) system-wide — a system install, so it needs your approval. **Interim (ADR-013):** project scripts automatically run on a checksum-verified Node 24.22.3 in `.cache/node` (project-local, nothing installed system-wide). | ⏸ Awaiting approval (not blocking) |
+
+## Known environment facts (checked 2026-11-28)
+
+- Windows 11, PowerShell 5.1 and Git Bash, Node.js v24.15.0, pnpm 10.34.9, git 2.51.0, Python 3.12.3.
+- **Not installed:** Docker, MongoDB server, Redis. None are needed for development: the application database is MongoDB Atlas (remote), tests use the in-memory replica set (decision D1), and the queue is MongoDB-based. Docker only matters for verifying Phase 12 container builds, which requires approval to install.
+- `D:\Projects\TriggerX` contained only the planning documents; it is not yet a git repository (Phase 1 initializes it).
+
+## Approved decisions
+
+| Date | Decision |
+|---|---|
+| 2026-11-28 | MongoDB Atlas is the primary and only application database, accessed through Mongoose. PostgreSQL, embedded-postgres and Drizzle are removed. |
+| 2026-11-28 | The backend uses Node.js + TypeScript + Express 5 (not Fastify). |
+| 2026-11-28 | Jobs run on a persistent MongoDB-backed queue behind a modular `JobQueue` interface. No Redis or Docker in development; BullMQ is possible later, only if genuinely needed. |
+| 2026-11-28 | Reliability: at-least-once delivery with idempotency and duplicate protection; job delivery guarantees are kept distinct from external action guarantees; no "exactly-once" claims. |
+| 2026-11-28 | Kept: React 19 + Vite + TS, Tailwind CSS + shadcn/ui, Playwright, the OpenAI/Anthropic/Gemini/OpenRouter providers, pnpm workspaces + Turborepo, Docker preparation in Phase 12. |
+| 2026-11-28 | One shared workspace with admin/editor/viewer roles in v1; the data model is workspace-ready for future multi-workspace support. |
+| 2026-11-28 | A local git commit after each completed phase is approved. Never push to GitHub without approval. |
+
+---
+
+## Phase 1 — Project Foundation · ✅ (2026-11-28)
+
+| ID | Criterion (short) | Status | Evidence |
+|---|---|---|---|
+| P1-01 | Git repo + .gitignore/.gitattributes/.editorconfig/.nvmrc | ✅ | `git init -b main`; all four files at repo root; `.gitignore` covers node_modules, `.data`, `.cache`, `.pnpm-store`, `.turbo`, `.env*` (except `.env.example`), dist, coverage, test results |
+| P1-02 | pnpm workspace + Turborepo pipelines, engines, packageManager | ✅ | 8 workspaces (`apps/{web,api,worker}`, `packages/{shared,db,queue,core,config}`); `packageManager: pnpm@10.34.9`, `engines.node >=24`; `turbo.json` build/lint/typecheck/test/dev; `scripts/turbo.mjs` sets `TURBO_TELEMETRY_DISABLED=1`, `DO_NOT_TRACK=1`; output shows "Remote caching disabled" |
+| P1-03 | Tooling stays in project (pnpm store, browsers, Mongo test binaries, turbo cache) | ✅ | `.npmrc` store/cache/state dirs → `.pnpm-store/`, `.cache/pnpm*`; observed populated: `.cache/mongodb-binaries`, `.cache/mongodb-data`, `.cache/ms-playwright`, `.turbo/`; no `mongo*` dirs created in the user TEMP folder; no global installs |
+| P1-04 | Strict TS, ESLint, Prettier — zero warnings | ✅ | `pnpm verify`: Formatting ✔, Lint 8/8 (`--max-warnings 0`), Typecheck 8/8 (`strict`, `noUncheckedIndexedAccess`, `verbatimModuleSyntax`) |
+| P1-05 | Automated app-boundary check (+ violation test) | ✅ | `pnpm check:boundaries` → "8 workspaces, 76 source files, 0 violations" (first verify step); `packages/config/boundaries/check.test.ts` (5 tests) proves 7 deliberate violations are caught (app→app import/dep, relative cross-workspace, package→app, `jobs` collection outside queue) |
+| P1-06 | MongoDB connection manager (pool, retry, redaction) + `db:ping` to Atlas | ✅ local · ⏸ Atlas | `packages/db/src/connection.ts`; `connection.test.ts` (7 tests: connect/ping/version, isolated Mongoose settings, `$ne` injection neutralised, validators on update, transactions, retry ×2 then redacted `DatabaseConnectionError` with no password in error or logs, idempotent disconnect). `pnpm db:ping` → "✔ Connected to 127.0.0.1:… — ping 3.29 ms, MongoDB 8.0.34"; without URI → Atlas setup help, exit 1. **Live Atlas ping pending (D2).** |
+| P1-07 | Mongoose config, `db:indexes`, migration runner + initial migration | ✅ | `strict`/`strictQuery`/`sanitizeFilter`/`runValidators`/`autoIndex:false` asserted in tests; `pnpm db:migrate` → "1 applied" then "0 applied, 1 already applied"; `pnpm db:indexes` → "Indexes synced"; `indexes.test.ts` (create idempotently, report extraneous, prune only with flag); `runner.test.ts` (concurrent runners apply once, failed→retry, stuck `running` blocks, ordering) |
+| P1-08 | Zod env validation per app + `.env.example` | ✅ | `parseEnv` (core, 5 tests) reports every bad key; process tests: api and worker exit 1 listing each invalid key; web validated in `vite.config.ts` + runtime (2 tests); `.env.example` in all three apps |
+| P1-09 | API: Express 5, pino-http, request IDs, error middleware, `/health` | ✅ | `app.test.ts` (11): /health 200 + live DB check + shared contract, 503 when DB down/ping fails, request-id generate/reuse/reject, 404/400/413 envelopes, no internals leaked in production (sync + async), CORS allowlist. `server.test.ts` (2): in-flight request finishes during graceful shutdown; port-in-use error. `main.process.test.ts` (3): real process boots, 1 MB body → 413, IPC shutdown exit 0, unreachable DB → exit 1 with no credentials |
+| P1-10 | Worker: boot, heartbeat log, `/health`, graceful shutdown | ✅ | `worker.test.ts` (4): `/health` on 127.0.0.1, ≥3 heartbeats, degraded/503 when DB down, idempotent stop; `main.process.test.ts` (2): real process heartbeats, IPC `shutdown` → "worker stopped", "shutdown complete", exit 0; invalid env → exit 1 |
+| P1-11 | Web: placeholder page showing live API health | ✅ | `App.test.tsx` (6): operational / degraded (503) / unreachable / contract mismatch; real Chromium screenshots against the running stack: `docs/screenshots/phase-1/web-desktop.png`, `web-mobile.png` (375 px), `web-desktop-dark.png` — "Operational · Database Connected · 0.1.0" |
+| P1-12 | `pnpm dev` via Turborepo + per-app dev scripts | ✅ | `pnpm dev` started all three with `@triggerx/<app>:dev:` prefixes; probes: api `/health` 200 `db:up` with `x-request-id`, worker `/health` ok on 4100 with heartbeats, Vite on 5173, CORS for `http://localhost:5173`. Run against a local replica set as Atlas stand-in (D2). `dev:web`/`dev:api`/`dev:worker` scripts present |
+| P1-13 | Vitest everywhere, DB test on in-memory replica set | ✅ | 74 tests in 8 workspaces (config 5, shared 4, core 12, queue 3, db 20, api 18, worker 6, web 6); DB tests on `mongodb-memory-server` replica set 8.0.34 (transaction test passes); no test touches Atlas |
+| P1-14 | `pnpm verify` exits 0 | ✅ | "✔ verify passed" in PowerShell (24.6 s, from a clean `.cache/node`) and Git Bash (15.6 s) — boundary, formatting, lint, typecheck, tests (74), build (api, worker, web). Stability: 20/20 forced full parallel test runs through `scripts/turbo.mjs` passed on this Windows host (system Node 24.15 → pinned 24.22.3, ADR-013) |
+| P1-15 | Fresh-clone setup works from the README (with Atlas URI) | ✅ local · ⏸ Atlas | Deleted every `node_modules`, `.pnpm-store`, `.cache`, `.turbo`, `dist` → `pnpm install` (11.4 s) → `pnpm verify`. This surfaced and fixed: (1) concurrent test-binary download race (cross-process lock, `ensureMongoBinary`); (2) intermittent native test-runner crash + sleep-based tests (ADR-012). Dev stack verified with local replica set. **Atlas step pending (D2).** |
+| P1-16 | `docs/DECISIONS.md` with initial ADRs | ✅ | ADR-001…ADR-013 (stack, TS 6.0, Express 5, MongoDB/Mongoose, test replica set, modular queue, delivery guarantees, workspace-ready model, boundary checker, indexes/migrations, env/logging, test stability, pinned project-local Node on affected Windows hosts) |
+
+**Notes / known issues:**
+- **Atlas (D2):** live `db:ping` and fresh-clone-against-Atlas checks run as soon as `MONGODB_URI` is added to `apps/api/.env` and `apps/worker/.env`.
+- **Node 24.15 native crash (D5):** see Blockers. Tasks run on the pinned project-local Node 24.22.3 on affected Windows hosts (ADR-013) until the system Node is upgraded.
+- `packages/queue` contains only the job-status model; the `JobQueue` interface and MongoDB implementation are Phase 8 work (placeholder by design).
+- Phase 1 screenshots used `pnpm dlx playwright@1.65.1` with browsers in `.cache/ms-playwright`; the Playwright E2E harness is set up in Phase 2.
+
+## Phase 2 — Dashboard UI · ⬜
+
+| ID | Criterion (short) | Status | Evidence |
+|---|---|---|---|
+| P2-01 | Tailwind tokens, shadcn/ui, light/dark theme toggle | ⬜ | |
+| P2-02 | App shell, sidebar, top bar, breadcrumbs, routing, 404 | ⬜ | |
+| P2-03 | Responsive at 360/768/1280/1920 px | ⬜ | |
+| P2-04 | Reusable component library | ⬜ | |
+| P2-05 | Typed API client + MSW mock mode toggle | ⬜ | |
+| P2-06 | All pages built against mock data | ⬜ | |
+| P2-07 | Search/filter, empty, loading, error states on lists | ⬜ | |
+| P2-08 | Keyboard a11y + axe zero serious/critical | ⬜ | |
+| P2-09 | Component tests + E2E route smoke (no console errors) | ⬜ | |
+| P2-10 | Screenshots reviewed (desktop/mobile × light/dark) | ⬜ | |
+| P2-11 | Code-split, initial JS ≤ 300 KB gz | ⬜ | |
+
+**Notes / known issues:** —
+
+## Phase 3 — Backend & Authentication · ⬜
+
+| ID | Criterion (short) | Status | Evidence |
+|---|---|---|---|
+| P3-01 | Layered Express 5 API, shared contracts, error envelope, request IDs | ⬜ | |
+| P3-02 | OpenAPI (zod-to-openapi) + Swagger UI at `/docs` (dev only) | ⬜ | |
+| P3-03 | workspaces/memberships/users/sessions/auditEvents/settings models + indexes | ⬜ | |
+| P3-04 | First user creates default workspace as admin; registration closed | ⬜ | |
+| P3-05 | argon2id, password policy, no hash/password leakage | ⬜ | |
+| P3-06 | MongoDB sessions, secure cookie, expiry, logout | ⬜ | |
+| P3-07 | CSRF protection (tested) | ⬜ | |
+| P3-08 | Rate limit (Mongo store), lockout, no user enumeration | ⬜ | |
+| P3-09 | RBAC via memberships + authz matrix test | ⬜ | |
+| P3-10 | User management + own profile/password | ⬜ | |
+| P3-11 | Audit events for identity actions | ⬜ | |
+| P3-12 | CORS restriction, body limits, helmet headers | ⬜ | |
+| P3-13 | Web wired to live auth + users | ⬜ | |
+| P3-14 | Auth integration tests + multi-role E2E | ⬜ | |
+| P3-15 | Workspace-scoped repositories + isolation test | ⬜ | |
+
+**Notes / known issues:** —
+
+## Phase 4 — AI Provider Connections · ⬜
+
+| ID | Criterion (short) | Status | Evidence |
+|---|---|---|---|
+| P4-01 | Normalized adapter interface (request/response) | ⬜ | |
+| P4-02 | OpenAI, Anthropic, Gemini, OpenRouter, OpenAI-compatible, Mock | ⬜ | |
+| P4-03 | Normalized error taxonomy with `retryable` | ⬜ | |
+| P4-04 | AES-256-GCM credentials, masking, key rotation | ⬜ | |
+| P4-05 | providerConnections CRUD with RBAC | ⬜ | |
+| P4-06 | Test-connection endpoint (30 s timeout) | ⬜ | |
+| P4-07 | Model listing + cache + manual fallback | ⬜ | |
+| P4-08 | Usage normalization + editable pricing / cost estimate (micro-USD) | ⬜ | |
+| P4-09 | Base-URL validation; private addresses only via admin toggle | ⬜ | |
+| P4-10 | Providers UI live | ⬜ | |
+| P4-11 | Mocked-HTTP adapter tests + network guard | ⬜ | |
+| P4-12 | Opt-in live smoke script (never run without approval) | ⬜ | |
+
+**Notes / known issues:** —
+
+## Phase 5 — Prompt Management · ⬜
+
+| ID | Criterion (short) | Status | Evidence |
+|---|---|---|---|
+| P5-01 | prompts / promptVersions / tags, soft delete | ⬜ | |
+| P5-02 | Safe template engine (no code exec, no prototype access) | ⬜ | |
+| P5-03 | Typed variable definitions + auto-detection | ⬜ | |
+| P5-04 | Model + output-format settings | ⬜ | |
+| P5-05 | Immutable versions, diff, restore | ⬜ | |
+| P5-06 | Render-preview endpoint | ⬜ | |
+| P5-07 | Playground run (60 s timeout) + history | ⬜ | |
+| P5-08 | JSON output schema validation | ⬜ | |
+| P5-09 | Search/filter/sort, duplicate, archive, import/export | ⬜ | |
+| P5-10 | Prompt editor UI | ⬜ | |
+| P5-11 | RBAC read-only viewers + audit | ⬜ | |
+| P5-12 | Template-safety, versioning, playground tests + E2E | ⬜ | |
+
+**Notes / known issues:** —
+
+## Phase 6 — Trigger Management · ⬜
+
+| ID | Criterion (short) | Status | Evidence |
+|---|---|---|---|
+| P6-01 | triggers + runs models with indexes | ⬜ | |
+| P6-02 | Manual / schedule / webhook / event types | ⬜ | |
+| P6-03 | Prompt targets + version pinning; others gated | ⬜ | |
+| P6-04 | Cron validation, description, next-10 preview | ⬜ | |
+| P6-05 | Input mapping validated against prompt variables | ⬜ | |
+| P6-06 | Webhook URL, secret, HMAC, size + rate limits, 202 | ⬜ | |
+| P6-07 | Event chaining + cycle detection + depth limit | ⬜ | |
+| P6-08 | Manual "Run now" with overrides | ⬜ | |
+| P6-09 | Queued run creation deduplicated by unique idempotency key | ⬜ | |
+| P6-10 | Output actions configured + validated | ⬜ | |
+| P6-11 | Trigger wizard UI, toggle, duplicate, delete, runs tab | ⬜ | |
+| P6-12 | RBAC + audit; unit/integration/E2E tests | ⬜ | |
+
+**Notes / known issues:** —
+
+## Phase 7 — Scheduling Engine · ⬜
+
+| ID | Criterion (short) | Status | Evidence |
+|---|---|---|---|
+| P7-01 | Lease-lock leader election (fencing), failover ≤ 15 s | ⬜ | |
+| P7-02 | Index-backed due scan, idempotent create + CAS advance | ⬜ | |
+| P7-03 | No duplicate runs per slot (3 schedulers + injected crashes) | ⬜ | |
+| P7-04 | Timezone + DST correctness tests | ⬜ | |
+| P7-05 | Misfire policies skip / fire_once / catch_up | ⬜ | |
+| P7-06 | Cron (+seconds), interval, one-time, start/end, max runs | ⬜ | |
+| P7-07 | Deterministic jitter | ⬜ | |
+| P7-08 | Pause / resume without backlog burst | ⬜ | |
+| P7-09 | Edit recalculates; disable/delete stops firing | ⬜ | |
+| P7-10 | Accuracy ≤ 2 s over ≥ 100 fires | ⬜ | |
+| P7-11 | Scheduler health exposed | ⬜ | |
+| P7-12 | Upcoming-fires UI + schedule state + pause/resume | ⬜ | |
+| P7-13 | Fake-clock unit + concurrency/crash/restart/failover tests | ⬜ | |
+
+**Notes / known issues:** —
+
+## Phase 8 — 24/7 Execution Engine · ⬜
+
+| ID | Criterion (short) | Status | Evidence |
+|---|---|---|---|
+| P8-01 | Atomic index-backed claim; change streams + polling fallback | ⬜ | |
+| P8-02 | Run state machine (invalid transitions rejected) | ⬜ | |
+| P8-03 | Executor interface + prompt executor | ⬜ | |
+| P8-04 | Retries, backoff + jitter, retryAfter, attempts, dead-letter | ⬜ | |
+| P8-05 | Timeouts + cancel within 5 s | ⬜ | |
+| P8-06 | Worker / provider / trigger concurrency controls | ⬜ | |
+| P8-07 | Fenced leases, heartbeats, crash recovery ≤ 60 s | ⬜ | |
+| P8-08 | Graceful shutdown with grace period | ⬜ | |
+| P8-09 | Supervisor: crash restart + memory recycle | ⬜ | |
+| P8-10 | Outbound webhooks (SSRF guard, Idempotency-Key) + chaining | ⬜ | |
+| P8-11 | Change streams → SSE → live UI | ⬜ | |
+| P8-12 | Run detail UI (incl. re-executions) + cancel / re-run | ⬜ | |
+| P8-13 | Retention (TTL / batched cleanup) | ⬜ | |
+| P8-14 | ≥ 3 workers, ≥ 500 runs: no double lease, no dup runs, all terminal | ⬜ | |
+| P8-15 | Hard-kill crash test, no stuck runs, stale writes rejected | ⬜ | |
+| P8-16 | ≥ 60 min soak with injected kills, ≥ 3,000 runs, report saved | ⬜ | |
+| P8-17 | Modular `JobQueue` interface + contract tests + BullMQ ADR | ⬜ | |
+| P8-18 | RELIABILITY.md + UI copy match delivery guarantees | ⬜ | |
+
+**Notes / known issues:** —
+
+## Phase 9 — Browser Automation · ⬜
+
+| ID | Criterion (short) | Status | Evidence |
+|---|---|---|---|
+| P9-01 | Project-local Playwright Chromium install | ⬜ | |
+| P9-02 | browserTasks + immutable versions | ⬜ | |
+| P9-03 | Full step-type set incl. ai_extract | ⬜ | |
+| P9-04 | Selector strategies, timeouts, failure diagnostics | ⬜ | |
+| P9-05 | Browser queue lane, isolated contexts, pooling/recycling | ⬜ | |
+| P9-06 | Artifacts via storage abstraction, authenticated serving | ⬜ | |
+| P9-07 | Encrypted session profiles (import / capture login) | ⬜ | |
+| P9-08 | Secrets vault + masking | ⬜ | |
+| P9-09 | SSRF guard, domain allowlist, downloads blocked | ⬜ | |
+| P9-10 | Test run from UI with step results | ⬜ | |
+| P9-11 | Task editor + run step timeline UI; trigger target enabled | ⬜ | |
+| P9-12 | Fixture-site E2E + SSRF tests, no external sites | ⬜ | |
+
+**Notes / known issues:** —
+
+## Phase 10 — Workflow Automation · ⬜
+
+| ID | Criterion (short) | Status | Evidence |
+|---|---|---|---|
+| P10-01 | workflows + versions + runSteps | ⬜ | |
+| P10-02 | All node types | ⬜ | |
+| P10-03 | Step output references validated | ⬜ | |
+| P10-04 | Graph validation shown on canvas | ⬜ | |
+| P10-05 | Checkpointed crash-resume (in-progress step at-least-once) | ⬜ | |
+| P10-06 | Per-node retry/timeout/on_error; workflow cancel | ⬜ | |
+| P10-07 | Long delays park as delayed jobs | ⬜ | |
+| P10-08 | React Flow builder (full editing UX) | ⬜ | |
+| P10-09 | Test run + live per-node overlay | ⬜ | |
+| P10-10 | Versioning, import/export, ≥ 3 templates | ⬜ | |
+| P10-11 | Trigger target enabled, SSRF guard, RBAC + audit | ⬜ | |
+| P10-12 | Engine tests incl. multi-worker crash-resume + E2E | ⬜ | |
+
+**Notes / known issues:** —
+
+## Phase 11 — Monitoring & Security · ⬜
+
+| ID | Criterion (short) | Status | Evidence |
+|---|---|---|---|
+| P11-01 | Monitoring dashboard (incl. re-executions) | ⬜ | |
+| P11-02 | Prometheus `/metrics` (protected) | ⬜ | |
+| P11-03 | Alert rules (incl. dead-letter) with dedupe + recovery | ⬜ | |
+| P11-04 | In-app / webhook / SMTP channels | ⬜ | |
+| P11-05 | Audit log UI + CSV export | ⬜ | |
+| P11-06 | Scoped, hashed, expiring API tokens | ⬜ | |
+| P11-07 | Session list/revoke + TOTP 2FA | ⬜ | |
+| P11-08 | CSP, headers, rate limits, size limits, NoSQL-injection + SSRF tests | ⬜ | |
+| P11-09 | Secret/URI redaction, key rotation, response scan | ⬜ | |
+| P11-10 | Route-registry-generated authz matrix | ⬜ | |
+| P11-11 | Audit clean, secret scan clean, SECURITY.md (incl. Atlas) | ⬜ | |
+| P11-12 | EJSON backup + tested restore; Atlas backup docs | ⬜ | |
+| P11-13 | `/health` + `/ready` on api and worker | ⬜ | |
+
+**Notes / known issues:** —
+
+## Phase 12 — Deployment & Final QA · ⬜
+
+| ID | Criterion (short) | Status | Evidence |
+|---|---|---|---|
+| P12-01 | Production builds, env templates, fail-fast config | ⬜ | |
+| P12-02 | Dockerfiles + compose with Atlas via env (verified if Docker available) | ⬜ | |
+| P12-03 | PM2 / Windows-service guide (nothing installed) | ⬜ | |
+| P12-04 | Deploy-safe migrate + indexes + bootstrap commands | ⬜ | |
+| P12-05 | CI pipeline definition (local only) | ⬜ | |
+| P12-06 | README, User Guide, Deployment (Atlas), Operations, OpenAPI | ⬜ | |
+| P12-07 | Full regression incl. all 7 core journeys | ⬜ | |
+| P12-08 | Cross-browser E2E (Chromium/Firefox/WebKit) | ⬜ | |
+| P12-09 | ≥ 4 h final soak with injected crashes, report saved | ⬜ | |
+| P12-10 | Performance budgets met (local replica set; Atlas p95 recorded) | ⬜ | |
+| P12-11 | Final a11y audit + keyboard-only journeys | ⬜ | |
+| P12-12 | Final security review, no open P0/P1 | ⬜ | |
+| P12-13 | QA report + local `v1.0.0` tag | ⬜ | |
+| P12-14 | Deployment handoff; deploy only with approval | ⬜ | |
+
+**Notes / known issues:** —
+
+---
+
+## Change log
+
+| Date | Phase | Entry |
+|---|---|---|
+| 2026-11-28 | 0 | Created `CLAUDE.md`, `docs/PROJECT_ROADMAP.md` and `docs/PROGRESS.md`. Environment checked. Awaiting user review before Phase 1. |
+| 2026-11-28 | 0 | **Revision 2** (user corrections): MongoDB Atlas + Mongoose replace PostgreSQL/Drizzle; Express 5 replaces Fastify; modular MongoDB job queue; Turborepo added; at-least-once reliability model with deduplication and idempotency; workspace-ready data model; local phase commits approved. Rewrote the affected criteria and added P3-15, P8-17 and P8-18 (157 → 160 criteria). Logged open decisions D1–D4. |
+| 2026-11-28 | 1 | User approved the architecture and all 160 criteria; D1 and D4 approved, D2 and D3 deferred. Phase 1 started. |
+| 2026-11-28 | 1 | **Phase 1 complete.** Monorepo (pnpm + Turborepo), Express 5 API, worker, React 19 placeholder, MongoDB/Mongoose connection manager with index and migration tooling, boundary checker, env validation and log redaction; 74 tests. Fresh-clone check found and fixed a concurrent test-binary download race, sleep-based tests and a Node 24.15 native crash (ADR-012/013, D5 logged). Atlas live checks pending D2. Local commit `phase 1: Project Foundation complete`. |

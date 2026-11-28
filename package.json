@@ -1,0 +1,35 @@
+{
+  "name": "triggerx",
+  "version": "0.1.0",
+  "private": true,
+  "description": "TriggerX — self-hosted automation platform that runs AI work on autopilot",
+  "type": "module",
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "node scripts/turbo.mjs run dev --filter=@triggerx/web --filter=@triggerx/api --filter=@triggerx/worker",
+    "dev:web": "node scripts/turbo.mjs run dev --filter=@triggerx/web",
+    "dev:api": "node scripts/turbo.mjs run dev --filter=@triggerx/api",
+    "dev:worker": "node scripts/turbo.mjs run dev --filter=@triggerx/worker",
+    "build": "node scripts/turbo.mjs run build",
+    "lint": "node scripts/turbo.mjs run lint",
+    "typecheck": "node scripts/turbo.mjs run typecheck",
+    "test": "node scripts/turbo.mjs run test",
+    "setup:node": "node scripts/node-runtime.mjs",
+    "check:boundaries": "node packages/config/boundaries/cli.mjs",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "verify": "node scripts/verify.mjs",
+    "db:ping": "pnpm --filter @triggerx/db run db:ping",
+    "db:indexes": "pnpm --filter @triggerx/db run db:indexes",
+    "db:migrate": "pnpm --filter @triggerx/db run db:migrate"
+  },
+  "devDependencies": {
+    "@triggerx/config": "workspace:*",
+    "prettier": "3.10.1",
+    "turbo": "2.11.13",
+    "typescript": "6.0.3"
+  }
+}

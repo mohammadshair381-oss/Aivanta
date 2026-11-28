@@ -1,0 +1,34 @@
+{
+  "name": "@triggerx/worker",
+  "version": "0.1.0",
+  "private": true,
+  "description": "TriggerX 24/7 worker: scheduler, job consumer and executors",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --clear-screen=false --env-file-if-exists=.env src/main.ts",
+    "build": "tsup",
+    "start": "node --env-file-if-exists=.env dist/main.js",
+    "lint": "eslint . --max-warnings 0",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@triggerx/core": "workspace:*",
+    "@triggerx/db": "workspace:*",
+    "@triggerx/shared": "workspace:*",
+    "mongoose": "9.13.1",
+    "pino": "10.4.0",
+    "pino-pretty": "13.2.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@triggerx/config": "workspace:*",
+    "@types/node": "24.19.4",
+    "eslint": "10.16.0",
+    "mongodb-memory-server-core": "11.4.0",
+    "tsup": "9.0.0",
+    "tsx": "4.23.15",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}

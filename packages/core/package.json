@@ -1,0 +1,28 @@
+{
+  "name": "@triggerx/core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Pure domain logic shared by api and worker: env validation, redaction, logging and (later) templates, schedules, crypto, SSRF guard",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./logger": "./src/logger.ts"
+  },
+  "scripts": {
+    "lint": "eslint . --max-warnings 0",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "pino": "10.4.0",
+    "pino-pretty": "13.2.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@triggerx/config": "workspace:*",
+    "@types/node": "24.19.4",
+    "eslint": "10.16.0",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}

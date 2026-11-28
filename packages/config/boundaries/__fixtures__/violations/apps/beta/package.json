@@ -1,0 +1,6 @@
+{
+  "name": "@fx/beta",
+  "dependencies": {
+    "@fx/alpha": "workspace:*"
+  }
+}

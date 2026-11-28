@@ -1,0 +1,12 @@
+node_modules
+.pnpm-store
+.cache
+.data
+.turbo
+dist
+coverage
+test-results
+playwright-report
+pnpm-lock.yaml
+# Planning/progress docs are hand-formatted (wide tables) — not auto-formatted
+*.md
