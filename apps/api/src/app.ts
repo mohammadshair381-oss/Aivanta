@@ -1,4 +1,6 @@
+import type { ResolveHost } from '@triggerx/core';
 import type { Database, Repositories } from '@triggerx/db';
+import type { ProviderAdapter, ProviderConfig } from '@triggerx/providers';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express, { type Express, Router } from 'express';
@@ -18,6 +20,9 @@ import { authRoutes } from './modules/auth/auth.routes';
 import { createAuthService } from './modules/auth/auth.service';
 import type { PasswordHasher } from './modules/auth/passwords';
 import { createSessionService } from './modules/auth/sessions';
+import { createPricingService } from './modules/providers/pricing.service';
+import { providersRoutes } from './modules/providers/providers.routes';
+import { createProvidersService } from './modules/providers/providers.service';
 import { usersRoutes } from './modules/users/users.routes';
 import { createUsersService } from './modules/users/users.service';
 import { healthRouter } from './routes/health';
@@ -33,6 +38,10 @@ export interface AppDependencies {
   now?: () => Date;
   /** Maximum JSON body size (default 1 MB). */
   jsonBodyLimit?: string;
+  /** DNS resolution used by the outbound URL guard (tests inject a fake). */
+  resolveHost?: ResolveHost;
+  /** Provider adapter factory (tests may inject one). */
+  createProviderAdapter?: (config: ProviderConfig) => ProviderAdapter;
   /** Hook for registering extra routes before the 404/error handlers (tests). */
   configure?: (app: Express) => void;
 }
@@ -82,7 +91,20 @@ export function createApp(deps: AppDependencies): App {
     now: deps.now,
   });
   const usersService = createUsersService({ repos, passwords: deps.passwords, audit });
-  const routes: AnyRoute[] = [...authRoutes(authService), ...usersRoutes(usersService)];
+  const providersService = createProvidersService({
+    repos,
+    config,
+    audit,
+    now: deps.now,
+    resolveHost: deps.resolveHost,
+    createAdapter: deps.createProviderAdapter,
+  });
+  const pricingService = createPricingService({ repos, audit, now: deps.now });
+  const routes: AnyRoute[] = [
+    ...authRoutes(authService),
+    ...usersRoutes(usersService),
+    ...providersRoutes(providersService, pricingService),
+  ];
 
   // Interactive API docs (development only) are mounted before helmet's strict CSP.
   if (config.exposeDocs) {
@@ -133,6 +155,13 @@ export function createApp(deps: AppDependencies): App {
         windowMs: 15 * MINUTE,
         limit: config.rateLimits.authPer15Min,
         message: 'Too many attempts from this network. Try again in a few minutes.',
+      }),
+      providerCalls: createRateLimiter({
+        counters: repos.counters,
+        name: 'provider',
+        windowMs: MINUTE,
+        limit: config.rateLimits.providerCallsPerMinute,
+        message: 'Too many provider calls. Wait a minute and try again.',
       }),
     },
   });

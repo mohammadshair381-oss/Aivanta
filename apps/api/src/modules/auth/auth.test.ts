@@ -62,7 +62,7 @@ describe('registration and bootstrap (P3-04)', () => {
     const admin = await bootstrapAdmin(app);
     expect(
       (await admin.write('patch', apiRoutes.workspaceSettings, { registrationOpen: true })).body,
-    ).toEqual({ registrationOpen: true });
+    ).toEqual({ registrationOpen: true, allowPrivateNetworkProviders: false });
 
     const res = await new TestClient(app).register({ name: 'Vic', email: 'vic@example.com' });
     expect(res.status).toBe(201);
@@ -239,7 +239,7 @@ describe('sign-in protection (P3-08)', () => {
 
   it('rate-limits sign-in attempts per IP address', async () => {
     const { app } = await buildTestApp(db, {
-      config: { rateLimits: { authPer15Min: 3, apiPerMinute: 10_000 } },
+      config: { rateLimits: { authPer15Min: 3, apiPerMinute: 10_000, providerCallsPerMinute: 1_000 } },
     });
     const statuses: number[] = [];
     for (let i = 0; i < 4; i += 1)

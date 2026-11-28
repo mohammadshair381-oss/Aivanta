@@ -5,6 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { generateMasterKey } from '@triggerx/core';
 import { childProcessEnv, startTestReplSet } from '@triggerx/db/testing';
 
 export const LIVE_API_PORT = 4010;
@@ -62,6 +63,8 @@ export async function startLiveStack(): Promise<() => Promise<void>> {
       WEB_ORIGINS: LIVE_WEB_URL,
       LOG_LEVEL: 'warn',
       AUTH_RATE_LIMIT_PER_15_MIN: '1000',
+      // A throwaway key for this run, so provider keys can be stored encrypted.
+      TRIGGERX_MASTER_KEY: generateMasterKey('e2e'),
     }),
   });
   api.stdout?.on('data', (chunk) => (apiOutput += chunk));

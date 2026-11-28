@@ -10,9 +10,9 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 
 | | |
 |---|---|
-| **Current phase** | Phase 4: AI Provider Connections |
-| **State** | Phases 1–3 ✅ complete (2026-11-28; Atlas live checks pending D2). Phase 4 starting. |
-| **Next action** | Build Phase 4, then continue automatically through Phase 12. |
+| **Current phase** | Phase 5: Prompt Management |
+| **State** | Phases 1–4 ✅ complete (2026-11-28; Atlas live checks pending D2). Phase 5 starting. |
+| **Next action** | Build Phase 5, then continue automatically through Phase 12. |
 | **Last updated** | 2026-11-28 |
 
 ## Phase summary
@@ -22,7 +22,7 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 | 1 | Project Foundation | ✅ | 2026-11-28 | 2026-11-28 | 16 / 16 (Atlas live checks pending D2) |
 | 2 | Dashboard UI | ✅ | 2026-11-28 | 2026-11-28 | 11 / 11 |
 | 3 | Backend & Authentication | ✅ | 2026-11-28 | 2026-11-28 | 15 / 15 |
-| 4 | AI Provider Connections | ⬜ | — | — | 0 / 12 |
+| 4 | AI Provider Connections | ✅ | 2026-11-28 | 2026-11-28 | 12 / 12 |
 | 5 | Prompt Management | ⬜ | — | — | 0 / 12 |
 | 6 | Trigger Management | ⬜ | — | — | 0 / 12 |
 | 7 | Scheduling Engine | ⬜ | — | — | 0 / 13 |
@@ -31,7 +31,7 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 | 10 | Workflow Automation | ⬜ | — | — | 0 / 12 |
 | 11 | Monitoring & Security | ⬜ | — | — | 0 / 13 |
 | 12 | Deployment & Final QA | ⬜ | — | — | 0 / 14 |
-| | **Total** | | | | **42 / 160** |
+| | **Total** | | | | **54 / 160** |
 
 ## Blockers & pending approvals
 
@@ -130,7 +130,7 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 | P3-11 | Audit events for identity actions | ✅ | Recorded with `workspaceId`, actor, IP, UA: `workspace.bootstrap`, `user.register`, `user.login` (success/failure + reason), `user.lockout`, `user.logout`, `user.create`, `user.update`, `user.role_change` (from/to), `user.disable`/`enable`, `user.password_change` (success/failure), `user.password_reset`, `settings.update` — asserted across `auth.test.ts` and `users.test.ts` |
 | P3-12 | CORS restriction, body limits, helmet headers | ✅ | `app.test.ts`: CORS only for configured origins; 1 MB JSON limit (413, real process in `main.process.test.ts`); helmet: `default-src 'none'`, nosniff, frame options, HSTS, no-referrer; `x-powered-by` removed |
 | P3-13 | Web wired to live auth + users | ✅ | Live mode default; `RequireAuth` guard with `returnTo` (open-redirect safe); any 401 after sign-in → "Your session has ended" sign-in with return; CSRF header on every write; Register (first-run admin / closed), Profile, Security (password) and Users (add member, role, disable/enable, reset password, open-registration toggle) use the live API. Web tests 31 (incl. `require-auth.test.tsx` 5) |
-| P3-14 | Auth integration tests + multi-role E2E | ✅ | API: 49 integration tests. Live E2E (`specs/live/auth-journey.spec.ts`, real API + replica set + live build): anonymous → sign-in with returnTo; first admin registration; registration closed; sign out/in; admin adds an editor; editor sees "Only admins can manage members" and the API answers 403 for `/api/users` and `/api/settings/workspace`; ended session → notice and return to the page — 6/6 |
+| P3-14 | Auth integration tests + multi-role E2E | ✅ | API: 49 integration tests. Live E2E (`specs/live/auth-journey.spec.ts`, renamed `journey.spec.ts` in Phase 4, real API + replica set + live build): anonymous → sign-in with returnTo; first admin registration; registration closed; sign out/in; admin adds an editor; editor sees "Only admins can manage members" and the API answers 403 for `/api/users` and `/api/settings/workspace`; ended session → notice and return to the page — 6/6 |
 | P3-15 | Workspace-scoped repositories + isolation test | ✅ | `workspaceScoped` Mongoose plugin: `workspaceId` required/indexed, every query and aggregate without it throws `WorkspaceScopeError` unless `{ crossWorkspace: true }`; `repositories.test.ts`: two workspaces — reads, settings, audit and role writes never cross; compound indexes lead with `workspaceId` |
 
 **Notes / known issues:**
@@ -138,24 +138,28 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 - Atlas live checks are still pending (D2); all tests run against the in-memory replica set.
 - Session list/revocation UI, API tokens and TOTP are Phase 11.
 
-## Phase 4 — AI Provider Connections · ⬜
+## Phase 4 — AI Provider Connections · ✅ (2026-11-28)
 
 | ID | Criterion (short) | Status | Evidence |
 |---|---|---|---|
-| P4-01 | Normalized adapter interface (request/response) | ⬜ | |
-| P4-02 | OpenAI, Anthropic, Gemini, OpenRouter, OpenAI-compatible, Mock | ⬜ | |
-| P4-03 | Normalized error taxonomy with `retryable` | ⬜ | |
-| P4-04 | AES-256-GCM credentials, masking, key rotation | ⬜ | |
-| P4-05 | providerConnections CRUD with RBAC | ⬜ | |
-| P4-06 | Test-connection endpoint (30 s timeout) | ⬜ | |
-| P4-07 | Model listing + cache + manual fallback | ⬜ | |
-| P4-08 | Usage normalization + editable pricing / cost estimate (micro-USD) | ⬜ | |
-| P4-09 | Base-URL validation; private addresses only via admin toggle | ⬜ | |
-| P4-10 | Providers UI live | ⬜ | |
-| P4-11 | Mocked-HTTP adapter tests + network guard | ⬜ | |
-| P4-12 | Opt-in live smoke script (never run without approval) | ⬜ | |
+| P4-01 | Normalized adapter interface (request/response) | ✅ | `packages/providers/src/types.ts`: `ProviderAdapter { generate, listModels, testConnection }`; request = system, messages, temperature, maxTokens, topP, stop, `responseFormat` text / JSON (+ JSON Schema), timeout, AbortSignal; result = text, finishReason, input/output tokens, latency, resolved model, provider request ID. Shared suite asserts the mapping for every HTTP adapter (`src/testing/adapter-suite.ts`) |
+| P4-02 | OpenAI, Anthropic, Gemini, OpenRouter, OpenAI-compatible, Mock | ✅ | `src/adapters/{openai,anthropic,gemini,mock}.ts` + `createProvider` factory; OpenRouter and OpenAI-compatible use the OpenAI SDK with a base URL (`max_tokens` instead of `max_completion_tokens`, keyless allowed). Mock: deterministic echo / JSON-from-schema, configurable latency, deterministic failure rate and `mock-error-<category>` models (`mock.test.ts`, 9 tests). SDK retries off; explicit key/base URL so host env vars are never used (ADR-017) |
+| P4-03 | Normalized error taxonomy with `retryable` | ✅ | `src/errors.ts`: 10 categories, `retryable`, `retryAfterMs` from `Retry-After`, `retry-after-ms` or Gemini `RetryInfo`; key-like strings masked. Suite per adapter: 401→auth, 403→permission, 429+quota→quota_exceeded, 429→rate_limited (7000 ms), 400/404→invalid_request, 500/503→provider_unavailable, connection failure→network, deadline→timeout, caller abort→passed through; content filter per provider (OpenAI content_policy, Anthropic refusal, Gemini blockReason/SAFETY) |
+| P4-04 | AES-256-GCM credentials, masking, key rotation | ✅ | `packages/core/src/crypto.ts` Keyring: per-record IV, key ID in payload, AAD bound to workspace + connection (`crypto.test.ts`: tamper, wrong record, unknown key, rotation). `encryptedApiKey` is `select: false`; API returns `sk-…abcd` only. `providers.test.ts`: key absent from create/list/get responses, audit events **and** trace-level logs (checked after every test); DB holds `v1.test.…` decryptable only with the record's AAD. `pnpm secrets:rotate` → `rotateSecrets` (`providers.test.ts` in db: 2 workspaces rotated, idempotent re-run, undecryptable records reported untouched). `TRIGGERX_MASTER_KEY` required in production; missing in dev → 503 on key storage (ADR-018) |
+| P4-05 | providerConnections CRUD with RBAC | ✅ | Workspace-scoped model (unique case-insensitive name per workspace, validated default params). API: list/get for all members; create/update/delete/test/models for admin + editor (authz matrix now 22 routes × 4 callers; `providers.test.ts` viewer 403s, editor allowed); duplicate name 409; key replace/keep/remove rules; audit `provider.create/update/enable/disable/delete/test` |
+| P4-06 | Test-connection endpoint (30 s timeout) | ✅ | `POST /api/providers/:id/test` lists models with a 30 s hard timeout and returns `{ ok, latencyMs, modelCount, error: { category, message, retryable } }` (HTTP 200 either way), updating status/lastTestedAt/lastError. Tests against a local OpenAI-compatible server: success sends the decrypted key and reports 2 models; 401 → auth; non-answering server with a 150 ms limit → timeout; per-IP rate limit → 429 on the 3rd call at limit 2 |
+| P4-07 | Model listing + cache + manual fallback | ✅ | `GET /api/providers/:id/models` (cached on the connection for 1 h, `?refresh=true`): test with a fake clock — cached within TTL (no upstream hit), refresh re-fetches, after TTL a provider 503 returns the cached list plus the error. UI model picker suggests listed models and always accepts a typed ID |
+| P4-08 | Usage normalization + editable pricing / cost estimate (micro-USD) | ✅ | Every adapter returns input/output tokens (null when unknown). `pricing.ts`: USD per 1M tokens → integer micro-USD, exact match beats longest `prefix*`, `null` (not 0) when price or usage unknown (`pricing.test.ts`). Settings → Pricing (`GET` all members, `PUT` admin; duplicate / negative / bad pattern → 400), copy labels costs as estimates; `formatMicroUsd` shows "≈ $…" or "unknown" |
+| P4-09 | Base-URL validation; private addresses only via admin toggle | ✅ | `packages/core/src/net-guard.ts` (`net-guard.test.ts`): http(s) only, no credentials, every resolved address checked; loopback/private allowed only with the admin setting; link-local/metadata always blocked (also via IPv4-mapped IPv6). API: base URL only for OpenAI-compatible; `127.0.0.1`, `[::1]`, a host resolving to 10.x → 400 until `allowPrivateNetworkProviders`; 169.254.169.254 and a host resolving to it → 400 even then; re-checked at call time (setting turned off → test fails with no upstream request) |
+| P4-10 | Providers UI live | ✅ | Providers page: connect (provider-specific form: base URL only for OpenAI-compatible, optional key for keyless types, model picker, default parameters), edit (leave key blank to keep, remove key for keyless, enable/disable), delete with confirmation, test from the row (toast with category) or inside the edit dialog (inline result); admin-only private-network switch; viewers read-only. Settings → Pricing editor. Web tests 40 (+9: `providers-page.test.tsx` 6, `pricing-page.test.tsx` 3). Live E2E (`specs/live/journey.spec.ts`, real stack, Mock provider only): connect → test "Connection works" → edit (5 models listed) → save → inline test; OpenAI key never shown in the page or API; private URL rejected for the editor; admin allows private endpoints and saves pricing (persisted after reload). Screenshots `docs/screenshots/phase-4/` (104: every route + provider dialogs, 1280/375 px, light/dark; reviewed) |
+| P4-11 | Mocked-HTTP adapter tests + network guard | ✅ | `msw/node` with `onUnhandledFrame: 'error'` plus a recorder that fails any test making an unmocked request (`src/testing/network-guard.ts`); `network-guard.test.ts` proves an unmocked OpenAI call is blocked and recorded. 114 provider tests: 5 HTTP adapters × success, request mapping, JSON Schema output, 7 status classes, rate limit, network, timeout, abort, model listing, test connection |
+| P4-12 | Opt-in live smoke script (never run without approval) | ✅ | `pnpm providers:live-smoke` (`src/cli/live-smoke.ts`) refuses unless `--i-understand-this-calls-real-providers` is passed **and** `SMOKE_*` keys are set (only those, never the usual provider env vars); `live-smoke-plan.test.ts` (4). Refusal path checked manually (exit 1, no network). **Not run against real providers** — requires user approval |
 
-**Notes / known issues:** —
+**Notes / known issues:**
+- **DNS rebinding window:** the base URL is checked at save time and before every call, but the SDK resolves the host again when connecting. Pinning connections to the checked address is part of the Phase 11 SSRF hardening (ADR-019).
+- Real provider prices are not shipped (only the Mock provider has a default price); admins enter prices in Settings → Pricing.
+- The worker gets `TRIGGERX_MASTER_KEY` in Phase 8, when it starts calling providers.
+- Live-mode pages whose APIs arrive in later phases still show their error state (unchanged from Phase 3).
 
 ## Phase 5 — Prompt Management · ⬜
 
@@ -331,3 +335,4 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 | 2026-11-28 | 1 | **Phase 1 complete.** Monorepo (pnpm + Turborepo), Express 5 API, worker, React 19 placeholder, MongoDB/Mongoose connection manager with index and migration tooling, boundary checker, env validation and log redaction; 74 tests. Fresh-clone check found and fixed a concurrent test-binary download race, sleep-based tests and a Node 24.15 native crash (ADR-012/013, D5 logged). Atlas live checks pending D2. Local commit `phase 1: Project Foundation complete`. |
 | 2026-11-28 | 2 | **Phase 2 complete.** Tailwind + shadcn/ui design system with light/dark themes, app shell, 23 routes on contract-validated mock data, typed API client, reusable components. Gate: 100 unit/integration tests, initial JS 204.7 KB gz, 265 Playwright E2E tests (routes, states, responsive incl. table-fit guard, axe light/dark, keyboard) — passed twice. Review fixes: AA contrast token, chart focus ring, mobile table columns, route loading skeleton; mock mode moved off the MSW service worker (ADR-014). Local commit `phase 2: Dashboard UI complete`. |
 | 2026-11-28 | 3 | **Phase 3 complete.** Express 5 API with declarative route registry (auth, users, settings), workspace-scoped data layer, argon2id, server-side sessions, synchronizer-token CSRF, Mongo-backed rate limits and account lockout, RBAC with generated authz matrix, audit events, OpenAPI; web wired to live auth with session-expiry handling. Gate: 147 unit/integration tests, 271 E2E incl. a 6-step live journey on the real stack. Found and fixed: duplicate Vitest instances breaking type augmentation, TTL-vs-fake-clock test flaw, template-literal  regex bug, Vite 8 preview lock, memory exhaustion at 6 E2E workers (ADR-015/016). Local commit `phase 3: Backend & Authentication complete`. |
+| 2026-11-28 | 4 | **Phase 4 complete.** `packages/providers` (OpenAI, Anthropic, Gemini, OpenRouter, OpenAI-compatible, Mock) with a normalized interface and error taxonomy; AES-256-GCM keyring with record-bound AAD and `secrets:rotate`; outbound URL guard; `providerConnections` API with test connection, cached model listing and pricing; live Providers and Settings → Pricing UI; opt-in live smoke script (not run). Gate: 300 unit/integration tests (114 provider tests behind a network guard), 283 E2E incl. a 10-step live journey; 104 screenshots reviewed. Found and fixed: SDKs silently reading host env vars (keys, base URLs), Gemini SDK on `/v1`, Anthropic SDK 1.x bearer auth, Mongoose `new` deprecation, truncated CLI stderr on `process.exit`, mobile price inputs without labels (ADR-017/018/019). Local commit `phase 4: AI Provider Connections complete`. |

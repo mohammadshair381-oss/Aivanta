@@ -24,6 +24,7 @@ export const ROUTES: RouteCase[] = [
   { name: 'monitoring', path: '/monitoring', heading: 'Monitoring' },
   { name: 'settings-profile', path: '/settings/profile', heading: 'Settings' },
   { name: 'settings-users', path: '/settings/users', heading: 'Settings' },
+  { name: 'settings-pricing', path: '/settings/pricing', heading: 'Settings' },
   { name: 'settings-security', path: '/settings/security', heading: 'Settings' },
   { name: 'settings-appearance', path: '/settings/appearance', heading: 'Settings' },
   { name: 'login', path: '/login', heading: 'Sign in to TriggerX' },

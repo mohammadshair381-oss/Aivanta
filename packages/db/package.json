@@ -14,7 +14,9 @@
     "test": "vitest run",
     "db:ping": "tsx --env-file-if-exists=../../apps/api/.env src/cli/ping.ts",
     "db:indexes": "tsx --env-file-if-exists=../../apps/api/.env src/cli/indexes.ts",
-    "db:migrate": "tsx --env-file-if-exists=../../apps/api/.env src/cli/migrate.ts"
+    "db:migrate": "tsx --env-file-if-exists=../../apps/api/.env src/cli/migrate.ts",
+    "secrets:rotate": "tsx --env-file-if-exists=../../apps/api/.env src/cli/rotate-secrets.ts",
+    "secrets:generate-key": "tsx src/cli/generate-key.ts"
   },
   "dependencies": {
     "@triggerx/core": "workspace:*",

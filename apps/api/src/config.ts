@@ -1,3 +1,4 @@
+import { Keyring } from '@triggerx/core';
 import type { ApiEnv } from './env';
 
 const MINUTE = 60_000;
@@ -17,9 +18,19 @@ export interface ApiConfig {
     cookieSecure: boolean;
   };
   password: { memoryCost: number; timeCost: number; parallelism: number };
-  rateLimits: { authPer15Min: number; apiPerMinute: number };
+  rateLimits: { authPer15Min: number; apiPerMinute: number; providerCallsPerMinute: number };
   loginThrottle: { maxFailures: number; windowMs: number; lockoutMs: number };
+  /** Encrypts secrets at rest; null when TRIGGERX_MASTER_KEY is not set (development only). */
+  keyring: Keyring | null;
+  providers: {
+    /** Hard timeout for interactive calls such as test connection (P4-06: 30 s). */
+    testTimeoutMs: number;
+    /** How long a connection's model list stays cached (P4-07: 1 h). */
+    modelsCacheTtlMs: number;
+  };
 }
+
+export const DEFAULT_PROVIDER_SETTINGS = { testTimeoutMs: 30_000, modelsCacheTtlMs: 60 * MINUTE };
 
 /** OWASP-recommended argon2id baseline: 19 MiB, 2 iterations, 1 lane. */
 export const DEFAULT_PASSWORD_PARAMS = { memoryCost: 19_456, timeCost: 2, parallelism: 1 };
@@ -40,11 +51,19 @@ export function configFromEnv(env: ApiEnv): ApiConfig {
       cookieSecure,
     },
     password: DEFAULT_PASSWORD_PARAMS,
-    rateLimits: { authPer15Min: env.AUTH_RATE_LIMIT_PER_15_MIN, apiPerMinute: env.API_RATE_LIMIT_PER_MINUTE },
+    rateLimits: {
+      authPer15Min: env.AUTH_RATE_LIMIT_PER_15_MIN,
+      apiPerMinute: env.API_RATE_LIMIT_PER_MINUTE,
+      providerCallsPerMinute: env.PROVIDER_CALL_RATE_LIMIT_PER_MINUTE,
+    },
     loginThrottle: {
       maxFailures: env.LOGIN_MAX_FAILURES,
       windowMs: env.LOGIN_LOCKOUT_MINUTES * MINUTE,
       lockoutMs: env.LOGIN_LOCKOUT_MINUTES * MINUTE,
     },
+    keyring: env.TRIGGERX_MASTER_KEY
+      ? Keyring.fromStrings(env.TRIGGERX_MASTER_KEY, env.TRIGGERX_MASTER_KEY_PREVIOUS)
+      : null,
+    providers: DEFAULT_PROVIDER_SETTINGS,
   };
 }

@@ -17,6 +17,7 @@
     "@node-rs/argon2": "2.2.2",
     "@triggerx/core": "workspace:*",
     "@triggerx/db": "workspace:*",
+    "@triggerx/providers": "workspace:*",
     "@triggerx/shared": "workspace:*",
     "cookie-parser": "1.4.7",
     "cors": "2.8.6",

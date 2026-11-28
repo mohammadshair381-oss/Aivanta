@@ -1,13 +1,10 @@
 // MSW request handlers that emulate the TriggerX REST API (paths from @triggerx/shared).
 import {
-  type ApiError,
-  type ErrorCode,
   type MeResponse,
   type Paginated,
   type User,
   apiRoutes,
   changePasswordRequestSchema,
-  createProviderConnectionSchema,
   createUserRequestSchema,
   loginRequestSchema,
   registerRequestSchema,
@@ -18,8 +15,9 @@ import {
   updateWorkspaceSettingsSchema,
 } from '@triggerx/shared';
 import { http, HttpResponse, delay } from 'msw';
-import type { z } from 'zod';
 import { type MockFixtures, createFixtures } from './fixtures';
+import { providerHandlers } from './provider-handlers';
+import { errorResponse, validationError } from './responses';
 
 /** Session flag that forces list endpoints to fail or return nothing (used by E2E state tests). */
 export const MOCK_SCENARIO_KEY = 'triggerx:mock-scenario';
@@ -32,25 +30,6 @@ export interface MockOptions {
   latencyMs?: number;
   fixtures?: MockFixtures;
   scenario?: () => MockScenario;
-}
-
-let requestCounter = 0;
-const requestId = () => `mock-${(requestCounter += 1)}`;
-
-function errorResponse(status: number, code: ErrorCode, message: string, details?: unknown) {
-  const body: ApiError = {
-    error: { code, message, requestId: requestId(), ...(details ? { details } : {}) },
-  };
-  return HttpResponse.json(body, { status });
-}
-
-function validationError(error: z.ZodError) {
-  return errorResponse(
-    400,
-    'validation_failed',
-    'Request validation failed',
-    error.issues.map((issue) => ({ path: issue.path.join('.'), message: issue.message })),
-  );
 }
 
 function paginate<T>(items: T[], url: URL): Paginated<T> {
@@ -79,7 +58,7 @@ export function createHandlers(options: MockOptions) {
     workspace: { id: 'ws_default', name: 'Acme Automation' },
     csrfToken: 'mock-csrf-token-0000000000',
   });
-  const settings = { registrationOpen: false };
+  const settings = { registrationOpen: false, allowPrivateNetworkProviders: false };
 
   /** List endpoint honouring the error/empty scenarios. */
   const list = <T>(path: string, items: () => T[]) =>
@@ -238,28 +217,7 @@ export function createHandlers(options: MockOptions) {
       data.browserTasks.map(({ steps: _s, viewport: _v, timeoutSeconds: _t, allowedDomains: _a, ...s }) => s),
     ),
     detail(apiRoutes.browserTask, data.browserTasks, 'Browser task'),
-    list(apiRoutes.providers, () => data.providers),
-    http.post(at(apiRoutes.providers), async ({ request }) => {
-      await wait();
-      const parsed = createProviderConnectionSchema.safeParse(await request.json().catch(() => null));
-      if (!parsed.success) return validationError(parsed.error);
-      const key = parsed.data.apiKey;
-      const connection = {
-        id: `prov_${data.providers.length + 1}`,
-        name: parsed.data.name,
-        type: parsed.data.type,
-        baseUrl: parsed.data.baseUrl || null,
-        keyPreview: key ? `${key.slice(0, 3)}…${key.slice(-4)}` : null,
-        defaultModel: parsed.data.defaultModel || null,
-        enabled: true,
-        status: 'untested' as const,
-        lastTestedAt: null,
-        lastError: null,
-        createdAt: new Date().toISOString(),
-      };
-      data.providers.push(connection);
-      return HttpResponse.json(connection, { status: 201 });
-    }),
+    ...providerHandlers({ data, settings, at, wait, list }),
     list(apiRoutes.users, () => data.users),
     http.post(at(apiRoutes.users), async ({ request }) => {
       await wait();

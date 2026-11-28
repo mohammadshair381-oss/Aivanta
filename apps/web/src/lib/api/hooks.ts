@@ -56,6 +56,8 @@ export const queryKeys = {
   browserTasks: ['browserTasks'] as const,
   browserTask: (id: string) => ['browserTask', id] as const,
   providers: ['providers'] as const,
+  providerModels: (id: string) => ['providerModels', id] as const,
+  pricing: ['pricing'] as const,
   users: ['users'] as const,
   registration: ['registration'] as const,
   workspaceSettings: ['workspaceSettings'] as const,

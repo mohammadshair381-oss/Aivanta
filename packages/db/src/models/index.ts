@@ -17,10 +17,12 @@ import {
   counterSchema,
   settingSchema,
 } from './operations';
+import { type ProviderConnectionDoc, providerConnectionSchema } from './providers';
 import { type SystemInfo, systemInfoSchema } from './system-info';
 
 export * from './identity';
 export * from './operations';
+export * from './providers';
 export * from './system-info';
 export * from './workspace-scope';
 
@@ -33,6 +35,7 @@ export interface Models {
   AuditEvent: Model<AuditEventDoc>;
   Setting: Model<SettingDoc>;
   Counter: Model<CounterDoc>;
+  ProviderConnection: Model<ProviderConnectionDoc>;
 }
 
 /** Register every model on a connection. Each phase adds its models here. */
@@ -46,5 +49,9 @@ export function registerModels(connection: Connection): Models {
     AuditEvent: connection.model<AuditEventDoc>('AuditEvent', auditEventSchema),
     Setting: connection.model<SettingDoc>('Setting', settingSchema),
     Counter: connection.model<CounterDoc>('Counter', counterSchema),
+    ProviderConnection: connection.model<ProviderConnectionDoc>(
+      'ProviderConnection',
+      providerConnectionSchema,
+    ),
   };
 }

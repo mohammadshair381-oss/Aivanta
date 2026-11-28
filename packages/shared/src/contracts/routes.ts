@@ -26,6 +26,9 @@ export const apiRoutes = {
   browserTask: (id: string) => `/api/browser-tasks/${encodeURIComponent(id)}`,
   providers: '/api/providers',
   provider: (id: string) => `/api/providers/${encodeURIComponent(id)}`,
+  providerTest: (id: string) => `/api/providers/${encodeURIComponent(id)}/test`,
+  providerModels: (id: string) => `/api/providers/${encodeURIComponent(id)}/models`,
+  pricing: '/api/settings/pricing',
   users: '/api/users',
 } as const;
 

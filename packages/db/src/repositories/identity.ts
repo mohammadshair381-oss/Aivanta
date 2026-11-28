@@ -58,7 +58,7 @@ export function createIdentityRepository(db: Database) {
       patch: Partial<
         Pick<UserDoc, 'name' | 'timezone' | 'status' | 'passwordHash' | 'lastLoginAt' | 'passwordChangedAt'>
       >,
-    ) => User.findByIdAndUpdate(toObjectId(id), { $set: patch }, { new: true }).lean<UserDoc>(),
+    ) => User.findByIdAndUpdate(toObjectId(id), { $set: patch }, { returnDocument: 'after' }).lean<UserDoc>(),
 
     getDefaultWorkspace: () => Workspace.findOne({ slug: DEFAULT_WORKSPACE_SLUG }).lean<WorkspaceDoc>(),
 
@@ -117,7 +117,7 @@ export function createIdentityRepository(db: Database) {
       Membership.findOneAndUpdate(
         { workspaceId: ws(ctx), userId: toObjectId(userId) },
         { $set: { role } },
-        { new: true },
+        { returnDocument: 'after' },
       ).lean<MembershipDoc>(),
 
     /** Active admins of the workspace (used to prevent removing the last one). */

@@ -1,0 +1,30 @@
+{
+  "name": "@triggerx/providers",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AI provider adapters (OpenAI, Anthropic, Gemini, OpenRouter, OpenAI-compatible, Mock) behind one normalized interface",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint . --max-warnings 0",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "live-smoke": "tsx src/cli/live-smoke.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.14.0",
+    "@google/genai": "3.6.1",
+    "openai": "7.65.0"
+  },
+  "devDependencies": {
+    "@triggerx/config": "workspace:*",
+    "@types/node": "24.19.4",
+    "eslint": "10.16.0",
+    "msw": "3.0.8",
+    "tsx": "4.23.15",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}

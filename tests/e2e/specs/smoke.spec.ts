@@ -87,7 +87,8 @@ test('connect provider form validates and adds a connection', async ({ page }) =
   await dialog.getByRole('button', { name: 'Connect', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByText('Connected "E2E Anthropic"')).toBeVisible();
-  await expect(page.getByRole('cell', { name: /E2E Anthropic/ })).toBeVisible();
+  // Anchored: the actions cell's buttons ("Test E2E Anthropic", …) also contain the name.
+  await expect(page.getByRole('cell', { name: /^E2E Anthropic/ })).toBeVisible();
 });
 
 test('sign in and sign out with the mock API', async ({ page }) => {

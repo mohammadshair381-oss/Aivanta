@@ -9,7 +9,7 @@ import type { CsrfGuard } from './csrf';
 
 export type Access = 'public' | 'authenticated' | { roles: readonly Role[] };
 export type HttpMethod = 'get' | 'post' | 'patch' | 'put' | 'delete';
-export type RateLimitName = 'auth';
+export type RateLimitName = 'auth' | 'providerCalls';
 
 export interface HandlerArgs<TBody, TQuery, TParams> {
   body: TBody;

@@ -52,7 +52,8 @@ test.describe('keyboard access', () => {
     await page.getByRole('button', { name: 'Connect provider' }).focus();
     await page.keyboard.press('Enter');
     await expect(page.getByRole('dialog', { name: 'Connect an AI provider' })).toBeVisible();
-    await expect(page.getByLabel('Connection name')).toBeFocused();
+    // Focus starts on the first field: the provider choice, which shapes the rest of the form.
+    await expect(page.getByRole('combobox', { name: 'Provider' })).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Connect provider' })).toBeFocused();

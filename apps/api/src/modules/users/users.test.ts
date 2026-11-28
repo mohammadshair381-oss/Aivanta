@@ -132,10 +132,13 @@ describe('user management (P3-10)', () => {
   it('toggles open registration and audits it', async () => {
     const { app } = await buildTestApp(db);
     const admin = await bootstrapAdmin(app);
-    expect((await admin.get(apiRoutes.workspaceSettings)).body).toEqual({ registrationOpen: false });
+    expect((await admin.get(apiRoutes.workspaceSettings)).body).toEqual({
+      registrationOpen: false,
+      allowPrivateNetworkProviders: false,
+    });
     expect(
       (await admin.write('patch', apiRoutes.workspaceSettings, { registrationOpen: true })).body,
-    ).toEqual({ registrationOpen: true });
+    ).toEqual({ registrationOpen: true, allowPrivateNetworkProviders: false });
     expect((await audit('settings.update'))[0]?.metadata).toEqual({ registrationOpen: true });
   });
 });

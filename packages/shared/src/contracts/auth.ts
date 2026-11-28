@@ -113,6 +113,10 @@ export type UpdateUserRequest = z.input<typeof updateUserRequestSchema>;
 export const resetPasswordRequestSchema = z.object({ password: passwordSchema });
 export type ResetPasswordRequest = z.input<typeof resetPasswordRequestSchema>;
 
-export const workspaceSettingsSchema = z.object({ registrationOpen: z.boolean() });
+export const workspaceSettingsSchema = z.object({
+  registrationOpen: z.boolean(),
+  /** Allow OpenAI-compatible connections to private/loopback addresses (e.g. a local Ollama). */
+  allowPrivateNetworkProviders: z.boolean(),
+});
 export type WorkspaceSettings = z.infer<typeof workspaceSettingsSchema>;
 export const updateWorkspaceSettingsSchema = workspaceSettingsSchema.partial();

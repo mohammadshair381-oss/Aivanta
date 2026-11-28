@@ -1,3 +1,4 @@
+import { generateMasterKey, Keyring } from '@triggerx/core';
 import { createLogger } from '@triggerx/core/logger';
 import { createRepositories, ensureIndexes } from '@triggerx/db';
 import { type TestDatabase, createTestDatabase } from '@triggerx/db/testing';
@@ -6,11 +7,13 @@ import type { Express } from 'express';
 import type { Logger } from 'pino';
 import request from 'supertest';
 import { type AppDependencies, createApp } from './app';
-import type { ApiConfig } from './config';
+import { type ApiConfig, DEFAULT_PROVIDER_SETTINGS } from './config';
 import { createPasswordHasher } from './modules/auth/passwords';
 
 export const silentLogger = createLogger({ service: 'api-test', level: 'silent' });
 export const WEB_ORIGIN = 'http://localhost:5173';
+/** A throwaway master key for the whole test run. */
+export const TEST_KEYRING = Keyring.fromStrings(generateMasterKey('test'));
 export const STRONG_PASSWORD = 'correct horse battery staple';
 
 export function testConfig(overrides: Partial<ApiConfig> = {}): ApiConfig {
@@ -28,8 +31,10 @@ export function testConfig(overrides: Partial<ApiConfig> = {}): ApiConfig {
     },
     // Cheap argon2 parameters keep the suite fast; production uses the OWASP baseline.
     password: { memoryCost: 1024, timeCost: 1, parallelism: 1 },
-    rateLimits: { authPer15Min: 1_000, apiPerMinute: 10_000 },
+    rateLimits: { authPer15Min: 1_000, apiPerMinute: 10_000, providerCallsPerMinute: 1_000 },
     loginThrottle: { maxFailures: 5, windowMs: 15 * 60_000, lockoutMs: 15 * 60_000 },
+    keyring: TEST_KEYRING,
+    providers: DEFAULT_PROVIDER_SETTINGS,
     ...overrides,
   };
 }
@@ -66,6 +71,8 @@ export async function buildTestApp(
     version: '0.0.0-test',
     ...(options.now ? { now: options.now } : {}),
     ...(options.configure ? { configure: options.configure } : {}),
+    ...(options.resolveHost ? { resolveHost: options.resolveHost } : {}),
+    ...(options.createProviderAdapter ? { createProviderAdapter: options.createProviderAdapter } : {}),
     ...(options.jsonBodyLimit ? { jsonBodyLimit: options.jsonBodyLimit } : {}),
   });
   return { app, routes, repos, db };

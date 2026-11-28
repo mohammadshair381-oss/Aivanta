@@ -11,6 +11,8 @@ export const REDACTED_LOG_PATHS = [
   '*.token',
   'apiKey',
   '*.apiKey',
+  'encryptedApiKey',
+  '*.encryptedApiKey',
   'secret',
   '*.secret',
   'mongoUri',

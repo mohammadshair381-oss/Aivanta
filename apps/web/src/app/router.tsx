@@ -162,6 +162,12 @@ export const routes: RouteObject[] = [
             HydrateFallback: PageSkeleton,
           },
           {
+            path: 'pricing',
+            handle: handle('Pricing'),
+            lazy: () => import('@/pages/settings/pricing-page'),
+            HydrateFallback: PageSkeleton,
+          },
+          {
             path: 'security',
             handle: handle('Security'),
             lazy: () => import('@/pages/settings/security-page'),

@@ -1,12 +1,13 @@
 // Database maintenance commands. The thin entry points in this folder (ping.ts, indexes.ts,
 // migrate.ts) are executables: they are the only files in this package that read process.env.
-import { envHelpers, parseEnv } from '@triggerx/core';
+import { envHelpers, Keyring, parseEnv } from '@triggerx/core';
 import { z } from 'zod';
 import type { DbConfigInput } from '../config';
 import { createDatabase } from '../connection';
 import { type IndexReport, ensureIndexes } from '../indexes';
 import type { DbLogger } from '../logger';
 import { type MigrationResult, migrations, runMigrations } from '../migrations';
+import { type RotationReport, rotateSecrets } from '../secrets';
 
 const cliEnvSchema = z.object({
   MONGODB_URI: envHelpers.mongoUri(),
@@ -80,6 +81,39 @@ export async function runMigrate(
   try {
     await db.connect();
     return await runMigrations(db, migrations, logger);
+  } finally {
+    await db.disconnect();
+  }
+}
+
+export const MISSING_MASTER_KEY_HELP = [
+  'TRIGGERX_MASTER_KEY is not configured.',
+  'Generate one with `pnpm secrets:generate-key` and add it to apps/api/.env and apps/worker/.env.',
+].join('\n');
+
+/**
+ * Build the keyring from TRIGGERX_MASTER_KEY (current) and TRIGGERX_MASTER_KEY_PREVIOUS
+ * (comma-separated keys that may still be needed to decrypt older records).
+ */
+export function keyringFromEnv(env: Record<string, string | undefined>): Keyring {
+  const current = env.TRIGGERX_MASTER_KEY?.trim();
+  if (!current) throw new Error(MISSING_MASTER_KEY_HELP);
+  const previous = (env.TRIGGERX_MASTER_KEY_PREVIOUS ?? '')
+    .split(',')
+    .map((value) => value.trim())
+    .filter(Boolean);
+  return Keyring.fromStrings(current, previous);
+}
+
+export async function runRotateSecrets(
+  config: DbConfigInput,
+  keyring: Keyring,
+  logger: DbLogger = consoleLogger,
+): Promise<RotationReport> {
+  const db = createDatabase(config, logger);
+  try {
+    await db.connect();
+    return await rotateSecrets(db, keyring);
   } finally {
     await db.disconnect();
   }

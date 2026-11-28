@@ -76,7 +76,7 @@ describe('workspace isolation (P3-15)', () => {
   });
 
   it('declares workspaceId first in every compound index of workspace-owned models', () => {
-    for (const name of ['Membership', 'AuditEvent', 'Setting'] as const) {
+    for (const name of ['Membership', 'AuditEvent', 'Setting', 'ProviderConnection'] as const) {
       const compound = db.models[name].schema.indexes().filter(([fields]) => Object.keys(fields).length > 1);
       expect(compound.length).toBeGreaterThan(0);
       for (const [fields] of compound) expect(Object.keys(fields)[0]).toBe('workspaceId');

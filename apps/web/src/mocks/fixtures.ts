@@ -100,11 +100,13 @@ export function createFixtures(nowDate: Date = new Date()): MockFixtures {
     baseUrl: p.type === 'openai_compatible' ? 'http://localhost:11434/v1' : null,
     keyPreview: p.keyPreview,
     defaultModel: p.defaultModel,
+    defaultParams: { temperature: index === 0 ? 0.2 : null, maxTokens: null, topP: null },
     enabled: index !== 3,
     status: p.status as ProviderConnection['status'],
     lastTestedAt: p.status === 'untested' ? null : iso(now - (index + 2) * HOUR),
     lastError: p.status === 'error' ? 'Authentication failed: the API key was rejected (401).' : null,
     createdAt: iso(now - (60 - index * 7) * DAY),
+    updatedAt: iso(now - (30 - index * 7) * DAY),
   }));
 
   const promptSeeds = [

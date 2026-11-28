@@ -43,6 +43,12 @@ cp apps/worker/.env.example apps/worker/.env
 # optional: cp apps/web/.env.example apps/web/.env
 ```
 
+Then generate a master key for encrypting provider API keys and put it in `apps/api/.env` as `TRIGGERX_MASTER_KEY` (required in production; without it the API refuses to store keys). Keep a copy somewhere safe: stored keys cannot be recovered without it.
+
+```bash
+pnpm secrets:generate-key
+```
+
 ### 3. Prepare the database
 
 ```bash
@@ -85,6 +91,9 @@ To explore the dashboard without a database or API, run the web app in mock mode
 | `pnpm lint` / `typecheck` / `build` / `format` | Individual checks |
 | `pnpm check:boundaries` | Verify apps never import each other |
 | `pnpm db:ping` / `db:migrate` / `db:indexes` | Database maintenance against the configured database |
+| `pnpm secrets:generate-key` | Print a new master key for `TRIGGERX_MASTER_KEY` |
+| `pnpm secrets:rotate` | Re-encrypt every stored secret with the current key (old keys go in `TRIGGERX_MASTER_KEY_PREVIOUS` until it reports all secrets are current) |
+| `pnpm providers:live-smoke -- --i-understand-this-calls-real-providers` | **Opt-in, costs money:** calls real providers with keys you set in `SMOKE_*` variables. Never part of automated tests |
 
 The first `pnpm test` run downloads the MongoDB 8.0 test binary (~770 MB) into `.cache/mongodb-binaries`; later runs reuse it.
 

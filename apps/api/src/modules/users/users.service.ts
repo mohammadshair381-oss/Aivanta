@@ -13,6 +13,7 @@ import type { AuthContext } from '../../http/auth-context';
 import type { AuditLog } from '../audit';
 import { REGISTRATION_OPEN_KEY } from '../auth/auth.service';
 import type { PasswordHasher } from '../auth/passwords';
+import { ALLOW_PRIVATE_PROVIDERS_KEY } from '../providers/providers.service';
 import { toUserContract } from './mapping';
 
 interface Deps {
@@ -36,7 +37,10 @@ export function createUsersService({ repos, passwords, audit }: Deps) {
   }
 
   async function getWorkspaceSettings(auth: AuthContext): Promise<WorkspaceSettings> {
-    return { registrationOpen: await repos.settings.get(ctx(auth), REGISTRATION_OPEN_KEY, false) };
+    return {
+      registrationOpen: await repos.settings.get(ctx(auth), REGISTRATION_OPEN_KEY, false),
+      allowPrivateNetworkProviders: await repos.settings.get(ctx(auth), ALLOW_PRIVATE_PROVIDERS_KEY, false),
+    };
   }
 
   return {
@@ -169,6 +173,22 @@ export function createUsersService({ repos, passwords, audit }: Deps) {
           targetType: 'setting',
           targetId: REGISTRATION_OPEN_KEY,
           metadata: { registrationOpen: input.registrationOpen },
+        });
+      }
+      if (input.allowPrivateNetworkProviders !== undefined) {
+        await repos.settings.set(
+          ctx(auth),
+          ALLOW_PRIVATE_PROVIDERS_KEY,
+          input.allowPrivateNetworkProviders,
+          auth.userId,
+        );
+        await audit.record(auth.workspaceId, req, {
+          actorUserId: auth.userId,
+          action: 'settings.update',
+          outcome: 'success',
+          targetType: 'setting',
+          targetId: ALLOW_PRIVATE_PROVIDERS_KEY,
+          metadata: { allowPrivateNetworkProviders: input.allowPrivateNetworkProviders },
         });
       }
       return getWorkspaceSettings(auth);

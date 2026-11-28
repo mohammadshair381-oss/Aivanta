@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils';
 const SECTIONS = [
   { to: 'profile', label: 'Profile' },
   { to: 'users', label: 'Users' },
+  { to: 'pricing', label: 'Pricing' },
   { to: 'security', label: 'Security' },
   { to: 'appearance', label: 'Appearance' },
 ];
@@ -12,7 +13,7 @@ const SECTIONS = [
 export function SettingsLayout() {
   return (
     <>
-      <PageHeader title="Settings" description="Your account, workspace members and preferences." />
+      <PageHeader title="Settings" description="Your account, workspace members, pricing and preferences." />
       <nav aria-label="Settings sections" className="-mx-1 flex gap-1 overflow-x-auto border-b px-1">
         {SECTIONS.map((section) => (
           <NavLink

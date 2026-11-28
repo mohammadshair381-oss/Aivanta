@@ -132,3 +132,39 @@ Format: context → decision → consequences. Newest last. Changing an accepted
 **Status:** Accepted (2026-11-28)
 
 **Decision.** Playwright has two kinds of projects: `desktop`/`mobile` against a mock-mode production build (every page and state) and `live` against the real stack — in-memory replica set, the real API process and a live-mode build — started by a global setup only when the live project runs. Both `vite preview` servers pass `--bypass-lock` (Vite 8 allows one preview per project by default). Workers are capped at 4 (`PLAYWRIGHT_WORKERS` overrides): with 6 workers free memory on the 8 GB dev machine fell to 0.09 GB and paging stalled a static request for 27 s; with 4 it stays ≥ 0.58 GB.
+
+## ADR-017 — Provider adapters: official SDKs behind one normalized interface, with environment isolation
+
+**Status:** Accepted (2026-11-28)
+
+**Context.** Phase 4 needs OpenAI, Anthropic, Google Gemini, OpenRouter, any OpenAI-compatible endpoint and a deterministic Mock behind one interface that later phases (playground, executor, browser AI steps) call without provider-specific code.
+
+**Decision.**
+- `packages/providers` exposes `createProvider(config)` → `ProviderAdapter { generate, listModels, testConnection }` with a normalized request (system, messages, temperature, maxTokens, topP, stop, text/JSON + JSON Schema, timeout, AbortSignal) and response (text, finishReason, input/output tokens, latency, resolved model, provider request ID).
+- SDKs: `openai` 7.65.0 (also used for OpenRouter and OpenAI-compatible servers via `baseURL`), `@anthropic-ai/sdk` 1.14.0, `@google/genai` 3.6.1. Structured output: OpenAI `json_schema` response format, Anthropic a forced tool call whose input schema is the JSON Schema, Gemini `responseJsonSchema`.
+- **SDK retries are disabled** (`maxRetries: 0`); TriggerX owns timeouts (an AbortSignal deadline per call) and, from Phase 8, the retry policy, so attempts are counted and visible.
+- **Environment isolation:** every SDK client gets an explicit API key, base URL (and `vertexai: false` for Gemini); a hosted provider without a key is rejected before the SDK is built. This stops the SDKs from silently using `OPENAI_API_KEY`, `ANTHROPIC_BASE_URL`, credential files and similar settings of the host.
+- **Errors** map onto one taxonomy (`auth`, `permission`, `rate_limited` + `retryAfterMs`, `quota_exceeded`, `invalid_request`, `content_filtered`, `timeout`, `provider_unavailable`, `network`, `unknown`) with a `retryable` flag. A caller abort is passed through as a cancellation, not a provider error. Messages are shortened and key-like strings masked.
+- **Pricing:** USD per million tokens, so cost in integer micro-USD is `inputTokens × inPrice + outputTokens × outPrice`; unknown price or usage gives `null`, never 0. Only the Mock provider ships with a price; admins enter real prices in Settings → Pricing, because built-in prices go stale.
+
+**Consequences.** Adding a provider means one adapter plus the shared behaviour suite (`src/testing/adapter-suite.ts`). Tests mock HTTP with `msw/node` and a network guard; the SDK versions are pinned, and their wire format is covered by those tests.
+
+## ADR-018 — Secrets at rest: AES-256-GCM keyring with key IDs, record-bound AAD and online rotation
+
+**Status:** Accepted (2026-11-28)
+
+**Decision.** `Keyring` in `packages/core` encrypts with AES-256-GCM, a random 96-bit IV per value, and the payload format `v1.<keyId>.<iv>.<tag>.<ciphertext>`. The additional authenticated data binds each ciphertext to its record (`providerConnections:<workspaceId>:<connectionId>`), so a value copied to another record or workspace fails to decrypt. Keys come from `TRIGGERX_MASTER_KEY` (`<keyId>:<base64 32 bytes>`, required in production) plus `TRIGGERX_MASTER_KEY_PREVIOUS` (decrypt-only). `pnpm secrets:rotate` re-encrypts every record under the current key with compare-and-set updates, skips records already current, reports records no configured key can decrypt (by ID only), and is safe to interrupt and re-run. `pnpm secrets:generate-key` prints a new key. Without a key in development the API still starts but refuses to store API keys (503 with instructions). The encrypted field is `select: false` and never leaves the API; responses carry only a mask (`sk-…abcd`).
+
+**Consequences.** Losing the master key makes stored provider keys unrecoverable (users re-enter them). The worker will need the same key from Phase 8, when it calls providers.
+
+## ADR-019 — Outbound URL guard and provider calls from the API
+
+**Status:** Accepted (2026-11-28)
+
+**Decision.**
+- `assertSafeUrl` in `packages/core` allows only http(s) URLs without embedded credentials. It resolves the host and checks **every** returned address. Link-local, unspecified, multicast, documentation and reserved ranges (including cloud metadata `169.254.169.254`) are always blocked. Loopback and private ranges (RFC 1918, CGNAT, ULA, `::1`) are allowed only when the caller says so. IPv4-mapped IPv6 addresses are judged by their IPv4 part.
+- Provider base URLs exist only for the OpenAI-compatible type (hosted providers use their official endpoints). Private addresses need the admin-only workspace setting `allowPrivateNetworkProviders` (off by default). The check runs when a URL is saved **and again before every call**.
+- Test connection and model listing are the interactive exception to "the API does no background work" (CLAUDE.md §2.3.6): a 30 s hard timeout and a separate per-IP rate limit (`PROVIDER_CALL_RATE_LIMIT_PER_MINUTE`, default 30). A provider failure is returned as a normal result (`{ ok: false, error: { category, message, retryable } }`), not as an HTTP 5xx, so the UI can show it clearly. Model lists are cached on the connection for 1 h; when listing fails the cached list (if any) is returned with the error, and the UI always accepts a typed model ID.
+- Provider connections are hard-deleted (with an audit event) so a deleted key does not linger in the database.
+
+**Consequences.** A DNS answer can still change between the check and the SDK's own connection (DNS rebinding). Pinning the connection to the checked address is part of the Phase 11 SSRF hardening; it is listed as a known issue for Phase 4.
