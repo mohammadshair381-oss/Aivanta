@@ -13,6 +13,7 @@ const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx',
 const SKIP_DIRS = new Set([
   'node_modules',
   'dist',
+  'dist-e2e',
   'build',
   'coverage',
   '.turbo',

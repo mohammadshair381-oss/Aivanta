@@ -251,7 +251,8 @@ When stopping, add the blocker to PROGRESS.md → "Blockers & pending approvals"
 | `pnpm db:migrate` | Apply pending data migrations |
 | `pnpm dev` | Run web + api + worker together (Turborepo) |
 | `pnpm dev:web` / `dev:api` / `dev:worker` | Run one app alone |
-| `pnpm verify` | **Phase gate:** boundary check + lint + typecheck + tests + build (via Turborepo) |
+| `pnpm verify` | **Phase gate:** boundary check + formatting + lint + typecheck + tests + build (with bundle budget) + E2E (via Turborepo) |
+| `pnpm screenshots` | Regenerate UI review screenshots (`docs/screenshots/`) |
 | `pnpm test` / `pnpm test:e2e` | Unit+integration tests / end-to-end tests |
 | `pnpm setup:node` | Windows: fetch the pinned project-local Node 24.22.3 (auto-used when system Node < 24.22 — ADR-013) |
 | `pnpm lint` / `typecheck` / `build` / `format` | Individual checks |

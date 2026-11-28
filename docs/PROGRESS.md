@@ -10,9 +10,9 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 
 | | |
 |---|---|
-| **Current phase** | Phase 2: Dashboard UI |
-| **State** | Phase 1 ✅ complete (2026-11-28; Atlas live checks pending D2). Phase 2 starting. |
-| **Next action** | Build Phase 2, then continue automatically through Phase 12. |
+| **Current phase** | Phase 3: Backend & Authentication |
+| **State** | Phases 1–2 ✅ complete (2026-11-28; Atlas live checks pending D2). Phase 3 starting. |
+| **Next action** | Build Phase 3, then continue automatically through Phase 12. |
 | **Last updated** | 2026-11-28 |
 
 ## Phase summary
@@ -20,7 +20,7 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 | # | Phase | Status | Started | Completed | Criteria met |
 |---|---|---|---|---|---|
 | 1 | Project Foundation | ✅ | 2026-11-28 | 2026-11-28 | 16 / 16 (Atlas live checks pending D2) |
-| 2 | Dashboard UI | ⬜ | — | — | 0 / 11 |
+| 2 | Dashboard UI | ✅ | 2026-11-28 | 2026-11-28 | 11 / 11 |
 | 3 | Backend & Authentication | ⬜ | — | — | 0 / 15 |
 | 4 | AI Provider Connections | ⬜ | — | — | 0 / 12 |
 | 5 | Prompt Management | ⬜ | — | — | 0 / 12 |
@@ -31,7 +31,7 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 | 10 | Workflow Automation | ⬜ | — | — | 0 / 12 |
 | 11 | Monitoring & Security | ⬜ | — | — | 0 / 13 |
 | 12 | Deployment & Final QA | ⬜ | — | — | 0 / 14 |
-| | **Total** | | | | **16 / 160** |
+| | **Total** | | | | **27 / 160** |
 
 ## Blockers & pending approvals
 
@@ -91,23 +91,27 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 - `packages/queue` contains only the job-status model; the `JobQueue` interface and MongoDB implementation are Phase 8 work (placeholder by design).
 - Phase 1 screenshots used `pnpm dlx playwright@1.65.1` with browsers in `.cache/ms-playwright`; the Playwright E2E harness is set up in Phase 2.
 
-## Phase 2 — Dashboard UI · ⬜
+## Phase 2 — Dashboard UI · ✅ (2026-11-28)
 
 | ID | Criterion (short) | Status | Evidence |
 |---|---|---|---|
-| P2-01 | Tailwind tokens, shadcn/ui, light/dark theme toggle | ⬜ | |
-| P2-02 | App shell, sidebar, top bar, breadcrumbs, routing, 404 | ⬜ | |
-| P2-03 | Responsive at 360/768/1280/1920 px | ⬜ | |
-| P2-04 | Reusable component library | ⬜ | |
-| P2-05 | Typed API client + MSW mock mode toggle | ⬜ | |
-| P2-06 | All pages built against mock data | ⬜ | |
-| P2-07 | Search/filter, empty, loading, error states on lists | ⬜ | |
-| P2-08 | Keyboard a11y + axe zero serious/critical | ⬜ | |
-| P2-09 | Component tests + E2E route smoke (no console errors) | ⬜ | |
-| P2-10 | Screenshots reviewed (desktop/mobile × light/dark) | ⬜ | |
-| P2-11 | Code-split, initial JS ≤ 300 KB gz | ⬜ | |
+| P2-01 | Tailwind tokens, shadcn/ui, light/dark theme toggle | ✅ | Tailwind CSS 4.3 + shadcn/ui (Radix, "radix-nova" preset, 29 components) with CSS-variable tokens in `src/index.css`; light-theme `--muted-foreground` darkened to 0.5 for AA contrast. `next-themes` toggle (Light/Dark/System, default System) persisted under `triggerx-theme`; `theme-toggle.test.tsx` (2) proves persistence and restore |
+| P2-02 | App shell, sidebar, top bar, breadcrumbs, routing, 404 | ✅ | `components/layout/*`: collapsible shadcn sidebar (9 sections in 3 groups, `aria-current`), top bar (sidebar toggle, breadcrumbs from route `handle`, theme toggle, user menu), skip link, React Router 8 data router; unknown paths → "Page not found". E2E: desktop nav through all 9 sections, mobile drawer, breadcrumbs back-link |
+| P2-03 | Responsive at 360/768/1280/1920 px | ✅ | `responsive.spec.ts`: 23 routes × 4 widths — no horizontal page scroll **and** no table wider than its container (regression guard added after review found hidden mobile columns); navigation usable at every width (drawer < 768 px) — 96/96 passed |
+| P2-04 | Reusable component library | ✅ | DataTable (search, sort with `aria-sort`, pagination + page size, empty/no-results/loading/error), form fields (react-hook-form + zod + shadcn Field), Dialog, ConfirmDialog, Sheet drawer (run quick view), Tabs, Sonner toasts, StatusBadge, CodeEditor (lazy CodeMirror 6), JsonViewer, LogViewer, StatCard, chart (shadcn chart + Recharts) |
+| P2-05 | Typed API client + MSW mock mode toggle | ✅ | `lib/api/client.ts` validates every response with the `packages/shared` zod contracts and maps the error envelope to `ApiRequestError`; TanStack Query hooks in `lib/api/hooks.ts`; `VITE_API_MODE=mock\|live` (validated). Mock mode = MSW handlers resolved in-page for the API origin (ADR-014). `client.test.ts` (5), `handlers.test.ts` (3: fixtures satisfy every contract, deterministic, validation errors) |
+| P2-06 | All pages built against mock data | ✅ | Login, Register, Dashboard, Runs + Run detail, Triggers + editor (new/edit), Prompts + editor, Workflows + builder shell, Browser Tasks + editor, Providers + connect dialog, Monitoring, Settings (Profile, Users, Security, Appearance), Not Found — 23 routes, all in `smoke.spec.ts` |
+| P2-07 | Search/filter, empty, loading, error states on lists | ✅ | `states.spec.ts` for all 7 list pages: search → "No results", empty state with call to action, loading skeleton (`slow` scenario), error alert with request ID + Retry that recovers; plus error/retry on Dashboard and Monitoring |
+| P2-08 | Keyboard a11y + axe zero serious/critical | ✅ | `a11y.spec.ts`: axe (WCAG 2.0/2.1 A+AA) on 23 routes × light/dark = 46 scans, zero serious/critical after fixing contrast tokens; `keyboard.spec.ts`: every Tab stop has a visible focus indicator on 6 pages (chart focus ring added), skip link, dialog open/Escape/focus return |
+| P2-09 | Component tests + E2E route smoke (no console errors) | ✅ | Vitest (26): DataTable (5), ConfirmDialog (3), ThemeToggle (2), login form validation (3 + schema), API client (5), mock handlers (3), formatters (4). Playwright: every route on desktop + mobile with an auto-fixture that fails on any console error or page error |
+| P2-10 | Screenshots reviewed (desktop/mobile × light/dark) | ✅ | 92 screenshots in `docs/screenshots/phase-2/` (`pnpm screenshots`). Review found and fixed: hidden table columns on mobile (Runs actions, Triggers state, Providers status), nowrap cells widening tables |
+| P2-11 | Code-split, initial JS ≤ 300 KB gz | ✅ | Every route lazy-loaded (own chunk, skeleton while loading); CodeMirror, Recharts and the mock API in separate lazy chunks. `scripts/check-bundle.mjs` runs on every build: "initial JS 204.7 KB gzipped (budget 300 KB)" |
 
-**Notes / known issues:** —
+**Notes / known issues:**
+- Saving in the trigger, prompt and browser-task editors, cancel/re-run on run detail, and the password form are UI-only in Phase 2 (toast confirmation). They are wired to the live API in Phases 3–8 together with their backends.
+- The workflow page is a read-only "builder shell"; the visual editor is Phase 10.
+- Mock data uses illustrative model names; real model lists come from providers in Phase 4.
+- E2E runs only Chromium for now; Firefox and WebKit are added in Phase 12 (P12-08).
 
 ## Phase 3 — Backend & Authentication · ⬜
 
@@ -322,3 +326,4 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 | 2026-11-28 | 0 | **Revision 2** (user corrections): MongoDB Atlas + Mongoose replace PostgreSQL/Drizzle; Express 5 replaces Fastify; modular MongoDB job queue; Turborepo added; at-least-once reliability model with deduplication and idempotency; workspace-ready data model; local phase commits approved. Rewrote the affected criteria and added P3-15, P8-17 and P8-18 (157 → 160 criteria). Logged open decisions D1–D4. |
 | 2026-11-28 | 1 | User approved the architecture and all 160 criteria; D1 and D4 approved, D2 and D3 deferred. Phase 1 started. |
 | 2026-11-28 | 1 | **Phase 1 complete.** Monorepo (pnpm + Turborepo), Express 5 API, worker, React 19 placeholder, MongoDB/Mongoose connection manager with index and migration tooling, boundary checker, env validation and log redaction; 74 tests. Fresh-clone check found and fixed a concurrent test-binary download race, sleep-based tests and a Node 24.15 native crash (ADR-012/013, D5 logged). Atlas live checks pending D2. Local commit `phase 1: Project Foundation complete`. |
+| 2026-11-28 | 2 | **Phase 2 complete.** Tailwind + shadcn/ui design system with light/dark themes, app shell, 23 routes on contract-validated mock data, typed API client, reusable components. Gate: 100 unit/integration tests, initial JS 204.7 KB gz, 265 Playwright E2E tests (routes, states, responsive incl. table-fit guard, axe light/dark, keyboard) — passed twice. Review fixes: AA contrast token, chart focus ring, mobile table columns, route loading skeleton; mock mode moved off the MSW service worker (ADR-014). Local commit `phase 2: Dashboard UI complete`. |

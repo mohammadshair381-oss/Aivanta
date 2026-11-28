@@ -1,0 +1,25 @@
+/** REST paths shared by the web client, the mock layer and (from Phase 3) the API. */
+export const apiRoutes = {
+  auth: {
+    me: '/api/auth/me',
+    login: '/api/auth/login',
+    register: '/api/auth/register',
+    logout: '/api/auth/logout',
+  },
+  profile: '/api/me/profile',
+  dashboard: '/api/dashboard/summary',
+  monitoring: '/api/monitoring/overview',
+  runs: '/api/runs',
+  run: (id: string) => `/api/runs/${encodeURIComponent(id)}`,
+  triggers: '/api/triggers',
+  trigger: (id: string) => `/api/triggers/${encodeURIComponent(id)}`,
+  prompts: '/api/prompts',
+  prompt: (id: string) => `/api/prompts/${encodeURIComponent(id)}`,
+  workflows: '/api/workflows',
+  workflow: (id: string) => `/api/workflows/${encodeURIComponent(id)}`,
+  browserTasks: '/api/browser-tasks',
+  browserTask: (id: string) => `/api/browser-tasks/${encodeURIComponent(id)}`,
+  providers: '/api/providers',
+  provider: (id: string) => `/api/providers/${encodeURIComponent(id)}`,
+  users: '/api/users',
+} as const;

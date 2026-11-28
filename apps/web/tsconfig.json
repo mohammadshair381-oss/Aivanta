@@ -2,7 +2,10 @@
   "extends": "@triggerx/config/tsconfig.react.json",
   "compilerOptions": {
     "types": ["vite/client", "node"],
-    "allowImportingTsExtensions": true
+    "allowImportingTsExtensions": true,
+    "paths": {
+      "@/*": ["./src/*"]
+    }
   },
   "include": ["src/**/*.ts", "src/**/*.tsx", "vite.config.ts", "vitest.config.ts"]
 }

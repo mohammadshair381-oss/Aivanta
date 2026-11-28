@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Phase gate: boundary check → formatting → lint → typecheck → tests → build.
+// Phase gate: boundary check → formatting → lint → typecheck → tests → build → E2E.
 // Stops at the first failing step and exits non-zero.
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
@@ -14,6 +14,7 @@ const steps = [
   ['Typecheck', 'pnpm run typecheck'],
   ['Tests', 'pnpm run test'],
   ['Build', 'pnpm run build'],
+  ['E2E', 'pnpm run test:e2e'],
 ];
 
 const started = Date.now();

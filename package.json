@@ -24,7 +24,9 @@
     "verify": "node scripts/verify.mjs",
     "db:ping": "pnpm --filter @triggerx/db run db:ping",
     "db:indexes": "pnpm --filter @triggerx/db run db:indexes",
-    "db:migrate": "pnpm --filter @triggerx/db run db:migrate"
+    "db:migrate": "pnpm --filter @triggerx/db run db:migrate",
+    "test:e2e": "node scripts/turbo.mjs run test:e2e",
+    "screenshots": "node scripts/turbo.mjs run screenshots"
   },
   "devDependencies": {
     "@triggerx/config": "workspace:*",

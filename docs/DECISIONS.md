@@ -102,3 +102,13 @@ Format: context → decision → consequences. Newest last. Changing an accepted
 
 **Consequences.** Reliable gate without system changes. Once the system Node is ≥ 24.22 the pinned runtime is no longer used and `.cache/node` can be deleted. Production deployment (Phase 12) must specify Node ≥ 24.22.
 
+
+## ADR-014 — Dashboard mock mode: MSW handlers resolved in-page, no service worker
+
+**Status:** Accepted (2026-11-28)
+
+**Context.** Phase 2 builds the whole UI against mock data (`VITE_API_MODE=mock`) using MSW handlers that implement the shared REST contracts. MSW's service worker routes *every* same-origin request (JS chunks, fonts) through a main-thread round trip; E2E traces showed 8–10 s per route chunk under CPU load, leaving pages blank on first visit.
+
+**Decision.** Mock mode wraps `window.fetch`: requests to the API origin are answered by `getResponse(handlers, request)` (MSW's documented utility); everything else goes straight to the network. No service worker is registered, and the mock module is lazy-loaded only in mock mode. The same handlers serve Vitest through `msw/node`. A session flag (`triggerx:mock-scenario` = `error` | `empty` | `slow`) drives the E2E state tests.
+
+**Consequences.** Mock mode is fast and deterministic, and leaves no stale service-worker registrations in developers' browsers. Mocked requests do not appear in the browser's Network panel. From Phase 3 the default is the live API; mock mode stays available for UI work and E2E state tests.

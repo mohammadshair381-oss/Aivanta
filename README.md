@@ -63,13 +63,21 @@ pnpm dev          # web + api + worker
 
 Run one app alone with `pnpm dev:web`, `pnpm dev:api` or `pnpm dev:worker`.
 
+To explore the dashboard without a database or API, run the web app in mock mode — it serves realistic sample data from an in-browser mock of the REST API:
+
+```bash
+# PowerShell: $env:VITE_API_MODE="mock"; pnpm dev:web     Git Bash: VITE_API_MODE=mock pnpm dev:web
+```
+
 ## Commands
 
 | Command | Purpose |
 |---|---|
 | `pnpm dev` / `dev:web` / `dev:api` / `dev:worker` | Run the apps in watch mode |
-| `pnpm verify` | Full quality gate: boundary check, formatting, lint, typecheck, tests, build |
+| `pnpm verify` | Full quality gate: boundary check, formatting, lint, typecheck, tests, build (incl. bundle budget), E2E |
 | `pnpm test` | Unit + integration tests (uses an in-memory MongoDB replica set, never Atlas) |
+| `pnpm test:e2e` | Playwright end-to-end tests of the dashboard (production build in mock mode; Chromium is downloaded into `.cache/ms-playwright`) |
+| `pnpm screenshots` | Regenerate the UI review screenshots in `docs/screenshots/` |
 | `pnpm setup:node` | Windows only: download the pinned project-local Node runtime (used automatically when needed) |
 | `pnpm lint` / `typecheck` / `build` / `format` | Individual checks |
 | `pnpm check:boundaries` | Verify apps never import each other |

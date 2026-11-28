@@ -1,0 +1,43 @@
+/** Every route of the dashboard with the h1 it must render (fixture data is deterministic). */
+export interface RouteCase {
+  name: string;
+  path: string;
+  heading: string | RegExp;
+}
+
+export const ROUTES: RouteCase[] = [
+  { name: 'dashboard', path: '/', heading: 'Dashboard' },
+  { name: 'runs', path: '/runs', heading: 'Runs' },
+  { name: 'run-detail', path: '/runs/run_1000', heading: 'Daily news digest' },
+  { name: 'triggers', path: '/triggers', heading: 'Triggers' },
+  { name: 'trigger-new', path: '/triggers/new', heading: 'New trigger' },
+  { name: 'trigger-edit', path: '/triggers/trg_1', heading: 'Morning news briefing' },
+  { name: 'prompts', path: '/prompts', heading: 'Prompts' },
+  { name: 'prompt-new', path: '/prompts/new', heading: 'New prompt' },
+  { name: 'prompt-edit', path: '/prompts/prm_1', heading: 'Daily news digest' },
+  { name: 'workflows', path: '/workflows', heading: 'Workflows' },
+  { name: 'workflow-builder', path: '/workflows/wf_1', heading: 'Daily digest' },
+  { name: 'browser-tasks', path: '/browser-tasks', heading: 'Browser Tasks' },
+  { name: 'browser-task-new', path: '/browser-tasks/new', heading: 'New browser task' },
+  { name: 'browser-task-edit', path: '/browser-tasks/bt_1', heading: 'Competitor price check' },
+  { name: 'providers', path: '/providers', heading: 'Providers' },
+  { name: 'monitoring', path: '/monitoring', heading: 'Monitoring' },
+  { name: 'settings-profile', path: '/settings/profile', heading: 'Settings' },
+  { name: 'settings-users', path: '/settings/users', heading: 'Settings' },
+  { name: 'settings-security', path: '/settings/security', heading: 'Settings' },
+  { name: 'settings-appearance', path: '/settings/appearance', heading: 'Settings' },
+  { name: 'login', path: '/login', heading: 'Sign in to TriggerX' },
+  { name: 'register', path: '/register', heading: 'Create a TriggerX account' },
+  { name: 'not-found', path: '/no-such-page', heading: 'Page not found' },
+];
+
+/** List pages and the empty-state title each shows when there is no data. */
+export const LIST_PAGES = [
+  { path: '/runs', heading: 'Runs', emptyTitle: 'No runs yet' },
+  { path: '/triggers', heading: 'Triggers', emptyTitle: 'No triggers yet' },
+  { path: '/prompts', heading: 'Prompts', emptyTitle: 'No prompts yet' },
+  { path: '/workflows', heading: 'Workflows', emptyTitle: 'No workflows yet' },
+  { path: '/browser-tasks', heading: 'Browser Tasks', emptyTitle: 'No browser tasks yet' },
+  { path: '/providers', heading: 'Providers', emptyTitle: 'No providers connected' },
+  { path: '/settings/users', heading: 'Settings', emptyTitle: 'No members' },
+];

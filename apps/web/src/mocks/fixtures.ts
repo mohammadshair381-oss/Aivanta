@@ -1,0 +1,515 @@
+// Deterministic, realistic mock data for VITE_API_MODE=mock (Phase 2). Times are relative to `now`
+// so the dashboard always looks live; a seeded PRNG keeps the data identical between runs.
+import type {
+  BrowserTaskDetail,
+  DashboardSummary,
+  MonitoringOverview,
+  PromptDetail,
+  ProviderConnection,
+  RunDetail,
+  RunStatus,
+  TriggerDetail,
+  TriggerType,
+  User,
+  WorkflowDetail,
+} from '@triggerx/shared';
+
+function prng(seed: number) {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const iso = (ms: number) => new Date(ms).toISOString();
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+const DAY = 24 * HOUR;
+
+export interface MockFixtures {
+  users: User[];
+  providers: ProviderConnection[];
+  prompts: PromptDetail[];
+  triggers: TriggerDetail[];
+  workflows: WorkflowDetail[];
+  browserTasks: BrowserTaskDetail[];
+  runs: RunDetail[];
+  dashboard: DashboardSummary;
+  monitoring: MonitoringOverview;
+}
+
+export function createFixtures(nowDate: Date = new Date()): MockFixtures {
+  const now = nowDate.getTime();
+  const rand = prng(42);
+  const pick = <T>(items: readonly T[]): T => items[Math.floor(rand() * items.length)] as T;
+
+  const users: User[] = [
+    ['Avery Admin', 'avery@example.com', 'admin'],
+    ['Eli Editor', 'eli@example.com', 'editor'],
+    ['Sam Viewer', 'sam@example.com', 'viewer'],
+    ['Robin Ops', 'robin@example.com', 'editor'],
+    ['Former Member', 'former@example.com', 'viewer'],
+  ].map(([name, email, role], index) => ({
+    id: `usr_${index + 1}`,
+    name: name as string,
+    email: email as string,
+    role: role as User['role'],
+    status: index === 4 ? 'disabled' : 'active',
+    timezone: index % 2 === 0 ? 'Europe/Berlin' : 'America/New_York',
+    createdAt: iso(now - (90 - index * 10) * DAY),
+    lastLoginAt: index === 4 ? null : iso(now - (index + 1) * 3 * HOUR),
+  }));
+
+  const providers: ProviderConnection[] = [
+    {
+      name: 'OpenAI production',
+      type: 'openai',
+      keyPreview: 'sk-…4f2a',
+      defaultModel: 'gpt-4.1',
+      status: 'ok',
+    },
+    {
+      name: 'Anthropic',
+      type: 'anthropic',
+      keyPreview: 'sk-ant-…91cd',
+      defaultModel: 'claude-sonnet-5-5',
+      status: 'ok',
+    },
+    {
+      name: 'Gemini',
+      type: 'gemini',
+      keyPreview: 'AIza…k3Lm',
+      defaultModel: 'gemini-2.5-pro',
+      status: 'error',
+    },
+    {
+      name: 'Local Ollama',
+      type: 'openai_compatible',
+      keyPreview: null,
+      defaultModel: 'llama3.1',
+      status: 'untested',
+    },
+  ].map((p, index) => ({
+    id: `prov_${index + 1}`,
+    name: p.name,
+    type: p.type as ProviderConnection['type'],
+    baseUrl: p.type === 'openai_compatible' ? 'http://localhost:11434/v1' : null,
+    keyPreview: p.keyPreview,
+    defaultModel: p.defaultModel,
+    enabled: index !== 3,
+    status: p.status as ProviderConnection['status'],
+    lastTestedAt: p.status === 'untested' ? null : iso(now - (index + 2) * HOUR),
+    lastError: p.status === 'error' ? 'Authentication failed: the API key was rejected (401).' : null,
+    createdAt: iso(now - (60 - index * 7) * DAY),
+  }));
+
+  const promptSeeds = [
+    ['Daily news digest', 'Summarise the top stories into a short briefing.', ['news', 'daily'], 'markdown'],
+    ['Support ticket triage', 'Classify an incoming ticket by urgency and team.', ['support'], 'json'],
+    [
+      'Release notes writer',
+      'Turn merged PR titles into customer-facing release notes.',
+      ['engineering'],
+      'markdown',
+    ],
+    ['Lead enrichment', 'Extract company size and industry from a website summary.', ['sales'], 'json'],
+    ['Meeting summary', 'Summarise a transcript into decisions and action items.', ['internal'], 'markdown'],
+    ['Sentiment check', 'Score customer feedback sentiment from -1 to 1.', ['support', 'analytics'], 'json'],
+    ['SEO title ideas', 'Suggest five SEO-friendly titles for an article.', ['marketing'], 'text'],
+    ['Weekly KPI report', 'Write a narrative for this week’s KPI numbers.', ['reporting'], 'markdown'],
+    ['Translate to German', 'Translate the given text to German, keeping tone.', ['localization'], 'text'],
+    ['Legacy classifier', 'Old classifier kept for reference.', ['archive'], 'json'],
+  ] as const;
+
+  const prompts: PromptDetail[] = promptSeeds.map(([name, description, tags, outputFormat], index) => {
+    const provider = providers[index % 3] as ProviderConnection;
+    const versionsCount = (index % 4) + 1;
+    return {
+      id: `prm_${index + 1}`,
+      name,
+      description,
+      tags: [...tags],
+      latestVersion: versionsCount,
+      connection: { id: provider.id, name: provider.name, type: provider.type },
+      model: provider.defaultModel,
+      outputFormat,
+      archived: index === promptSeeds.length - 1,
+      updatedAt: iso(now - (index * 9 + 2) * HOUR),
+      systemPrompt: 'You are a precise, concise assistant. Never invent facts.',
+      template:
+        outputFormat === 'json'
+          ? `Analyse the following input and answer with JSON only.\n\nInput:\n{{input}}\n\nLanguage: {{language | default: "en"}}`
+          : `Write a ${name.toLowerCase()} for {{audience}}.\n\nSource material:\n{{input}}`,
+      variables: [
+        { name: 'input', type: 'string', required: true, defaultValue: null, description: 'Source text' },
+        outputFormat === 'json'
+          ? {
+              name: 'language',
+              type: 'string',
+              required: false,
+              defaultValue: 'en',
+              description: 'Answer language',
+            }
+          : {
+              name: 'audience',
+              type: 'string',
+              required: true,
+              defaultValue: 'the team',
+              description: 'Who reads it',
+            },
+      ],
+      temperature: outputFormat === 'json' ? 0 : 0.7,
+      maxTokens: 1024,
+      versions: Array.from({ length: versionsCount }, (_, v) => ({
+        version: versionsCount - v,
+        author: (users[v % 2] as User).name,
+        note: v === versionsCount - 1 ? 'Initial version' : `Refined wording (rev ${versionsCount - v})`,
+        createdAt: iso(now - (index * 9 + 2 + v * 30) * HOUR),
+      })),
+    };
+  });
+
+  const triggerSeeds: [string, TriggerType, string | null][] = [
+    ['Morning news briefing', 'schedule', 'Every weekday at 07:30 (Europe/Berlin)'],
+    ['Ticket webhook', 'webhook', null],
+    ['Weekly KPI narrative', 'schedule', 'Every Monday at 09:00 (Europe/Berlin)'],
+    ['Lead enrichment on signup', 'webhook', null],
+    ['Summarise after triage', 'event', null],
+    ['Release notes (manual)', 'manual', null],
+    ['Hourly sentiment sweep', 'schedule', 'Every hour at minute 5 (UTC)'],
+    ['Competitor price scrape', 'schedule', 'Every day at 06:00 (America/New_York)'],
+    ['SEO ideas on demand', 'manual', null],
+    ['Paused translation job', 'schedule', 'Every 30 minutes'],
+    ['Daily digest workflow', 'schedule', 'Every day at 18:00 (Europe/Berlin)'],
+    ['Escalation workflow', 'event', null],
+  ];
+
+  const statuses: RunStatus[] = [
+    'succeeded',
+    'succeeded',
+    'succeeded',
+    'succeeded',
+    'failed',
+    'succeeded',
+    'running',
+    'timed_out',
+    'succeeded',
+    'queued',
+    'cancelled',
+    'retry_scheduled',
+  ];
+
+  const triggers: TriggerDetail[] = triggerSeeds.map(([name, type, scheduleDescription], index) => {
+    const target =
+      index === 7
+        ? { type: 'browser_task' as const, id: 'bt_1', name: 'Competitor price check' }
+        : index >= 10
+          ? {
+              type: 'workflow' as const,
+              id: `wf_${index - 9}`,
+              name: index === 10 ? 'Daily digest' : 'Ticket escalation',
+            }
+          : {
+              type: 'prompt' as const,
+              id: (prompts[index % 9] as PromptDetail).id,
+              name: (prompts[index % 9] as PromptDetail).name,
+            };
+    const enabled = index !== 9;
+    return {
+      id: `trg_${index + 1}`,
+      name,
+      description: `${name} — ${target.type.replace('_', ' ')} trigger.`,
+      enabled,
+      type,
+      target,
+      scheduleDescription,
+      nextFireAt: type === 'schedule' && enabled ? iso(now + (index + 1) * 47 * MIN) : null,
+      lastFiredAt: index === 5 ? null : iso(now - (index + 1) * 53 * MIN),
+      lastRunStatus: index === 5 ? null : (statuses[index % statuses.length] as RunStatus),
+      tags: index % 3 === 0 ? ['production'] : index % 3 === 1 ? ['beta'] : [],
+      updatedAt: iso(now - (index + 3) * 5 * HOUR),
+      schedule:
+        type === 'schedule'
+          ? {
+              kind: index === 9 ? 'interval' : 'cron',
+              cron:
+                index === 9
+                  ? null
+                  : [
+                      '30 7 * * 1-5',
+                      '',
+                      '0 9 * * 1',
+                      '',
+                      '',
+                      '',
+                      '5 * * * *',
+                      '0 6 * * *',
+                      '',
+                      '',
+                      '0 18 * * *',
+                    ][index] || '0 * * * *',
+              intervalSeconds: index === 9 ? 1800 : null,
+              runAt: null,
+              timezone: index === 7 ? 'America/New_York' : index === 6 ? 'UTC' : 'Europe/Berlin',
+            }
+          : null,
+      webhookUrl: type === 'webhook' ? `https://triggerx.example.com/hooks/trg_${index + 1}` : null,
+      inputMapping:
+        type === 'webhook' ? { input: '{{payload.body}}' } : { input: 'Latest items from the feed' },
+      retry: { maxAttempts: 3, backoffSeconds: 30 },
+      timeoutSeconds: 120,
+      concurrencyPolicy: index % 2 === 0 ? 'skip_if_running' : 'allow',
+      recentRuns: [],
+    };
+  });
+
+  const workflows: WorkflowDetail[] = [
+    ['Daily digest', 'Scrape sources, summarise with AI, post to a webhook.', 6],
+    ['Ticket escalation', 'Classify tickets and notify the on-call channel for urgent ones.', 7],
+    ['Lead enrichment pipeline', 'For each new lead: scrape site, enrich with AI, POST to CRM.', 8],
+    ['Content repurposing', 'Turn a blog post into social snippets.', 5],
+    ['Draft: invoice reminders', 'Work in progress.', 3],
+  ].map(([name, description, nodeCount], index) => ({
+    id: `wf_${index + 1}`,
+    name: name as string,
+    description: description as string,
+    enabled: index !== 4,
+    version: (index % 3) + 1,
+    nodeCount: nodeCount as number,
+    lastRunStatus: index === 4 ? null : (pick(['succeeded', 'succeeded', 'failed'] as const) as RunStatus),
+    tags: index < 2 ? ['production'] : [],
+    updatedAt: iso(now - (index + 1) * 11 * HOUR),
+    nodes: [
+      { id: 'n1', type: 'start', label: 'Trigger input' },
+      {
+        id: 'n2',
+        type: index === 1 ? 'prompt' : 'browser_task',
+        label: index === 1 ? 'Classify ticket' : 'Scrape sources',
+      },
+      {
+        id: 'n3',
+        type: index === 1 ? 'condition' : 'prompt',
+        label: index === 1 ? 'Is urgent?' : 'Summarise',
+      },
+      { id: 'n4', type: 'notify', label: 'Post to webhook' },
+      { id: 'n5', type: 'end', label: 'Done' },
+    ],
+    edges: [
+      { from: 'n1', to: 'n2', label: null },
+      { from: 'n2', to: 'n3', label: null },
+      { from: 'n3', to: 'n4', label: index === 1 ? 'yes' : null },
+      { from: 'n4', to: 'n5', label: null },
+    ],
+  }));
+
+  const browserTasks: BrowserTaskDetail[] = [
+    ['Competitor price check', 'https://shop.example.com/products', 8],
+    ['Status page snapshot', 'https://status.example.com', 3],
+    ['Job board scrape', 'https://jobs.example.com/search?q=ai', 6],
+    ['Login + export report', 'https://app.example.com/login', 9],
+  ].map(([name, startUrl, stepCount], index) => ({
+    id: `bt_${index + 1}`,
+    name: name as string,
+    description: `Browser automation: ${(name as string).toLowerCase()}.`,
+    startUrl: startUrl as string,
+    stepCount: stepCount as number,
+    version: index + 1,
+    lastRunStatus: index === 3 ? 'failed' : 'succeeded',
+    tags: index === 0 ? ['production'] : [],
+    updatedAt: iso(now - (index + 2) * 7 * HOUR),
+    steps: [
+      { id: 's1', type: 'goto', label: 'Open start page', selector: null, value: startUrl as string },
+      {
+        id: 's2',
+        type: 'wait_for',
+        label: 'Wait for product grid',
+        selector: '[data-testid="grid"]',
+        value: null,
+      },
+      { id: 's3', type: 'extract', label: 'Extract prices', selector: '.price', value: 'text' },
+      { id: 's4', type: 'screenshot', label: 'Capture page', selector: null, value: 'page' },
+    ],
+    viewport: { width: 1280, height: 800 },
+    timeoutSeconds: 90,
+    allowedDomains: [new URL(startUrl as string).hostname],
+  }));
+
+  const runs: RunDetail[] = Array.from({ length: 64 }, (_, index) => {
+    const trigger = triggers[index % triggers.length] as TriggerDetail;
+    const status =
+      index < 2
+        ? index === 0
+          ? 'running'
+          : 'queued'
+        : (statuses[(index * 7) % statuses.length] as RunStatus);
+    const createdAt = now - index * 37 * MIN - Math.floor(rand() * 10) * MIN;
+    const started = status === 'queued' ? null : createdAt + 2_000;
+    const durationMs = status === 'queued' || status === 'running' ? null : 800 + Math.floor(rand() * 14_000);
+    const finished = started !== null && durationMs !== null ? started + durationMs : null;
+    const isPrompt = trigger.target.type === 'prompt';
+    const inputTokens = isPrompt && durationMs ? 300 + Math.floor(rand() * 2_500) : null;
+    const outputTokens = isPrompt && durationMs ? 80 + Math.floor(rand() * 900) : null;
+    const failed = status === 'failed' || status === 'timed_out';
+    const attempt = status === 'retry_scheduled' ? 2 : failed ? 3 : status === 'queued' ? 0 : 1;
+    const error = failed
+      ? status === 'timed_out'
+        ? { category: 'timeout' as const, message: 'Run exceeded its 120 s timeout.' }
+        : {
+            category: 'rate_limited' as const,
+            message: 'Provider rate limit reached (429). Retries exhausted.',
+          }
+      : status === 'retry_scheduled'
+        ? { category: 'provider_unavailable' as const, message: 'Provider returned 503; retrying in 30 s.' }
+        : null;
+    const runId = `run_${String(1000 - index)}`;
+    return {
+      id: runId,
+      status,
+      trigger: { id: trigger.id, name: trigger.name, type: trigger.type },
+      target: trigger.target,
+      attempt,
+      maxAttempts: 3,
+      createdAt: iso(createdAt),
+      startedAt: started === null ? null : iso(started),
+      finishedAt: finished === null ? null : iso(finished),
+      durationMs,
+      inputTokens,
+      outputTokens,
+      costMicroUsd: inputTokens && outputTokens ? Math.round(inputTokens * 2.5 + outputTokens * 10) : null,
+      error,
+      input: { input: `Sample payload #${index + 1}`, source: trigger.type },
+      renderedPrompt: isPrompt
+        ? `Write a summary for the team.\n\nSource material:\nSample payload #${index + 1}`
+        : null,
+      output:
+        status === 'succeeded'
+          ? index % 2 === 0
+            ? { format: 'json', text: null, json: { urgency: 'high', team: 'billing', confidence: 0.92 } }
+            : {
+                format: 'markdown',
+                text: '## Briefing\n\n- Revenue up 4% week over week\n- Two incidents resolved',
+              }
+          : null,
+      provider: isPrompt ? 'OpenAI production' : null,
+      model: isPrompt ? 'gpt-4.1' : null,
+      attempts: Array.from({ length: attempt }, (_, a) => ({
+        number: a + 1,
+        status: a + 1 < attempt ? 'failed' : status,
+        startedAt: iso(createdAt + 2_000 + a * 30_000),
+        finishedAt: a + 1 < attempt || finished ? iso(createdAt + 2_000 + a * 30_000 + 1_500) : null,
+        durationMs: a + 1 < attempt ? 1_500 : durationMs,
+        workerId: `worker-${(a % 2) + 1}`,
+        error:
+          a + 1 < attempt ? { category: 'rate_limited' as const, message: 'HTTP 429 from provider' } : error,
+      })),
+      logs: [
+        { at: iso(createdAt), level: 'info', message: 'Run queued', data: { trigger: trigger.name } },
+        ...(started === null
+          ? []
+          : [
+              {
+                at: iso(started),
+                level: 'info' as const,
+                message: 'Run started',
+                data: { workerId: 'worker-1' },
+              },
+              { at: iso(started + 300), level: 'debug' as const, message: 'Rendered prompt (1 variable)' },
+            ]),
+        ...(failed
+          ? [
+              {
+                at: iso((finished ?? started ?? createdAt) - 10),
+                level: 'error' as const,
+                message: error?.message ?? 'Failed',
+              },
+            ]
+          : []),
+        ...(finished === null
+          ? []
+          : [
+              {
+                at: iso(finished),
+                level: failed ? ('warn' as const) : ('info' as const),
+                message: `Run ${status.replace('_', ' ')}`,
+              },
+            ]),
+      ],
+    };
+  });
+
+  for (const trigger of triggers)
+    trigger.recentRuns = runs.filter((r) => r.trigger?.id === trigger.id).slice(0, 5);
+
+  const dayRuns = runs.filter((r) => now - Date.parse(r.createdAt) < DAY);
+  const finishedDay = dayRuns.filter((r) =>
+    ['succeeded', 'failed', 'timed_out', 'cancelled'].includes(r.status),
+  );
+  const succeededDay = finishedDay.filter((r) => r.status === 'succeeded');
+
+  const dashboard: DashboardSummary = {
+    stats: {
+      runs24h: dayRuns.length,
+      failedRuns24h: dayRuns.filter((r) => r.status === 'failed' || r.status === 'timed_out').length,
+      successRate24h: finishedDay.length ? succeededDay.length / finishedDay.length : null,
+      activeTriggers: triggers.filter((t) => t.enabled).length,
+      costTodayMicroUsd: dayRuns.reduce((sum, r) => sum + (r.costMicroUsd ?? 0), 0),
+    },
+    runsByHour: Array.from({ length: 24 }, (_, h) => {
+      const hourStart = now - (23 - h) * HOUR;
+      const inHour = dayRuns.filter((r) => Math.abs(Date.parse(r.createdAt) - hourStart) < HOUR / 2);
+      return {
+        hour: iso(hourStart - (hourStart % HOUR)),
+        succeeded: inHour.filter((r) => r.status === 'succeeded').length + Math.floor(rand() * 4),
+        failed: inHour.filter((r) => r.status === 'failed' || r.status === 'timed_out').length,
+      };
+    }),
+    recentRuns: runs.slice(0, 8),
+    upcomingFires: triggers
+      .filter((t) => t.nextFireAt)
+      .sort((a, b) => Date.parse(a.nextFireAt as string) - Date.parse(b.nextFireAt as string))
+      .slice(0, 6)
+      .map((t) => ({ triggerId: t.id, triggerName: t.name, fireAt: t.nextFireAt as string })),
+  };
+
+  const monitoring: MonitoringOverview = {
+    workers: [
+      {
+        id: 'worker-1',
+        status: 'online',
+        version: '0.1.0',
+        lastHeartbeatAt: iso(now - 4_000),
+        runsInFlight: 2,
+      },
+      {
+        id: 'worker-2',
+        status: 'online',
+        version: '0.1.0',
+        lastHeartbeatAt: iso(now - 9_000),
+        runsInFlight: 1,
+      },
+      {
+        id: 'worker-3',
+        status: 'stale',
+        version: '0.1.0',
+        lastHeartbeatAt: iso(now - 75_000),
+        runsInFlight: 0,
+      },
+    ],
+    queue: { depth: 7, oldestAgeSeconds: 42, deadLettered: 1 },
+    scheduler: { leaderId: 'worker-1', lastTickAt: iso(now - 600), lagMs: 180 },
+    providers: providers.slice(0, 3).map((p, index) => ({
+      connectionId: p.id,
+      name: p.name,
+      type: p.type,
+      requests24h: [412, 188, 23][index] as number,
+      errorRate24h: [0.012, 0.004, 0.35][index] as number,
+      p95LatencyMs: [2_400, 3_100, null][index] as number | null,
+    })),
+  };
+
+  return { users, providers, prompts, triggers, workflows, browserTasks, runs, dashboard, monitoring };
+}
