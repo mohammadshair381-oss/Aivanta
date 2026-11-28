@@ -1,5 +1,11 @@
 import {
+  type ChangePasswordRequest,
   type CreateProviderConnection,
+  type CreateUserRequest,
+  type MeResponse,
+  type ResetPasswordRequest,
+  type UpdateUserRequest,
+  type WorkspaceSettings,
   type LoginRequest,
   type RegisterRequest,
   type RunStatus,
@@ -12,6 +18,7 @@ import {
   meResponseSchema,
   monitoringOverviewSchema,
   promptDetailSchema,
+  registrationStatusSchema,
   promptListSchema,
   providerConnectionListSchema,
   providerConnectionSchema,
@@ -20,12 +27,15 @@ import {
   triggerDetailSchema,
   triggerListSchema,
   userListSchema,
+  userSchema,
+  workspaceSettingsSchema,
   workflowDetailSchema,
   workflowListSchema,
 } from '@triggerx/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { config } from '@/config';
 import { apiRequest, apiRequestVoid, withQuery } from './client';
+import { setCsrfToken } from './session';
 
 /** Lists are loaded in one page for now; server-side pagination arrives with the live API. */
 const LIST_PAGE_SIZE = 100;
@@ -47,6 +57,8 @@ export const queryKeys = {
   browserTask: (id: string) => ['browserTask', id] as const,
   providers: ['providers'] as const,
   users: ['users'] as const,
+  registration: ['registration'] as const,
+  workspaceSettings: ['workspaceSettings'] as const,
 };
 
 const listPath = (path: string, extra: Record<string, string | undefined> = {}) =>
@@ -67,7 +79,8 @@ export const useApiHealth = () =>
 export const useMe = () =>
   useQuery({
     queryKey: queryKeys.me,
-    queryFn: ({ signal }) => apiRequest(apiRoutes.auth.me, meResponseSchema, { signal }),
+    queryFn: async ({ signal }) =>
+      rememberSession(await apiRequest(apiRoutes.auth.me, meResponseSchema, { signal })),
     retry: false,
   });
 
@@ -171,11 +184,24 @@ export function useCreateProvider() {
   });
 }
 
+/** Keep the CSRF token from every session response. */
+function rememberSession(me: MeResponse): MeResponse {
+  setCsrfToken(me.csrfToken);
+  return me;
+}
+
+export const useRegistrationStatus = () =>
+  useQuery({
+    queryKey: queryKeys.registration,
+    queryFn: ({ signal }) => apiRequest(apiRoutes.auth.registration, registrationStatusSchema, { signal }),
+    retry: false,
+  });
+
 export function useLogin() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (body: LoginRequest) =>
-      apiRequest(apiRoutes.auth.login, meResponseSchema, { method: 'POST', body }),
+    mutationFn: async (body: LoginRequest) =>
+      rememberSession(await apiRequest(apiRoutes.auth.login, meResponseSchema, { method: 'POST', body })),
     onSuccess: (me) => client.setQueryData(queryKeys.me, me),
   });
 }
@@ -183,8 +209,8 @@ export function useLogin() {
 export function useRegister() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (body: RegisterRequest) =>
-      apiRequest(apiRoutes.auth.register, meResponseSchema, { method: 'POST', body }),
+    mutationFn: async (body: RegisterRequest) =>
+      rememberSession(await apiRequest(apiRoutes.auth.register, meResponseSchema, { method: 'POST', body })),
     onSuccess: (me) => client.setQueryData(queryKeys.me, me),
   });
 }
@@ -193,15 +219,65 @@ export function useLogout() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: () => apiRequestVoid(apiRoutes.auth.logout, { method: 'POST' }),
-    onSuccess: () => client.clear(),
+    onSettled: () => {
+      setCsrfToken('');
+      client.clear();
+    },
   });
 }
 
 export function useUpdateProfile() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (body: UpdateProfileRequest) =>
-      apiRequest(apiRoutes.profile, meResponseSchema, { method: 'PATCH', body }),
+    mutationFn: async (body: UpdateProfileRequest) =>
+      rememberSession(await apiRequest(apiRoutes.profile, meResponseSchema, { method: 'PATCH', body })),
     onSuccess: (me) => client.setQueryData(queryKeys.me, me),
+  });
+}
+
+export const useChangePassword = () =>
+  useMutation({
+    mutationFn: (body: ChangePasswordRequest) => apiRequestVoid(apiRoutes.password, { method: 'POST', body }),
+  });
+
+// --- user management (admins) ---------------------------------------------------------------
+
+export function useCreateUser() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateUserRequest) =>
+      apiRequest(apiRoutes.users, userSchema, { method: 'POST', body }),
+    onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.users }),
+  });
+}
+
+export function useUpdateUser() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...body }: UpdateUserRequest & { id: string }) =>
+      apiRequest(apiRoutes.user(id), userSchema, { method: 'PATCH', body }),
+    onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.users }),
+  });
+}
+
+export const useResetUserPassword = () =>
+  useMutation({
+    mutationFn: ({ id, ...body }: ResetPasswordRequest & { id: string }) =>
+      apiRequestVoid(apiRoutes.userPassword(id), { method: 'POST', body }),
+  });
+
+export const useWorkspaceSettings = (enabled = true) =>
+  useQuery({
+    queryKey: queryKeys.workspaceSettings,
+    queryFn: ({ signal }) => apiRequest(apiRoutes.workspaceSettings, workspaceSettingsSchema, { signal }),
+    enabled,
+  });
+
+export function useUpdateWorkspaceSettings() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Partial<WorkspaceSettings>) =>
+      apiRequest(apiRoutes.workspaceSettings, workspaceSettingsSchema, { method: 'PATCH', body }),
+    onSuccess: (settings) => client.setQueryData(queryKeys.workspaceSettings, settings),
   });
 }

@@ -6,10 +6,16 @@ import {
   type Paginated,
   type User,
   apiRoutes,
+  changePasswordRequestSchema,
   createProviderConnectionSchema,
+  createUserRequestSchema,
   loginRequestSchema,
   registerRequestSchema,
+  resetPasswordRequestSchema,
+  routePattern,
   updateProfileRequestSchema,
+  updateUserRequestSchema,
+  updateWorkspaceSettingsSchema,
 } from '@triggerx/shared';
 import { http, HttpResponse, delay } from 'msw';
 import type { z } from 'zod';
@@ -71,7 +77,9 @@ export function createHandlers(options: MockOptions) {
   const me = (): MeResponse => ({
     user: currentUser as User,
     workspace: { id: 'ws_default', name: 'Acme Automation' },
+    csrfToken: 'mock-csrf-token-0000000000',
   });
+  const settings = { registrationOpen: false };
 
   /** List endpoint honouring the error/empty scenarios. */
   const list = <T>(path: string, items: () => T[]) =>
@@ -85,7 +93,7 @@ export function createHandlers(options: MockOptions) {
 
   // Route helpers URL-encode their argument, so build the ":id" pattern from a placeholder.
   const detail = <T extends { id: string }>(pathFor: (id: string) => string, items: T[], label: string) =>
-    http.get(at(pathFor('__id__').replace('__id__', ':id')), async ({ params }) => {
+    http.get(at(routePattern(pathFor)), async ({ params }) => {
       await wait();
       const item = items.find((candidate) => candidate.id === params.id);
       return item ? HttpResponse.json(item) : errorResponse(404, 'not_found', `${label} not found`);
@@ -253,5 +261,66 @@ export function createHandlers(options: MockOptions) {
       return HttpResponse.json(connection, { status: 201 });
     }),
     list(apiRoutes.users, () => data.users),
+    http.post(at(apiRoutes.users), async ({ request }) => {
+      await wait();
+      const parsed = createUserRequestSchema.safeParse(await request.json().catch(() => null));
+      if (!parsed.success) return validationError(parsed.error);
+      if (data.users.some((u) => u.email === parsed.data.email)) {
+        return errorResponse(409, 'conflict', 'An account with this email already exists');
+      }
+      const user: User = {
+        id: `usr_${data.users.length + 1}`,
+        name: parsed.data.name,
+        email: parsed.data.email,
+        role: parsed.data.role,
+        status: 'active',
+        timezone: 'UTC',
+        createdAt: new Date().toISOString(),
+        lastLoginAt: null,
+      };
+      data.users.push(user);
+      return HttpResponse.json(user, { status: 201 });
+    }),
+    http.patch(at(routePattern(apiRoutes.user)), async ({ params, request }) => {
+      await wait();
+      const user = data.users.find((u) => u.id === params.id);
+      if (!user) return errorResponse(404, 'not_found', 'User not found');
+      const parsed = updateUserRequestSchema.safeParse(await request.json().catch(() => null));
+      if (!parsed.success) return validationError(parsed.error);
+      Object.assign(user, Object.fromEntries(Object.entries(parsed.data).filter(([, v]) => v !== undefined)));
+      return HttpResponse.json(user);
+    }),
+    http.post(at(routePattern(apiRoutes.userPassword)), async ({ params, request }) => {
+      await wait();
+      if (!data.users.some((u) => u.id === params.id))
+        return errorResponse(404, 'not_found', 'User not found');
+      const parsed = resetPasswordRequestSchema.safeParse(await request.json().catch(() => null));
+      if (!parsed.success) return validationError(parsed.error);
+      return new HttpResponse(null, { status: 204 });
+    }),
+    http.get(at(apiRoutes.workspaceSettings), async () => {
+      await wait();
+      return HttpResponse.json(settings);
+    }),
+    http.patch(at(apiRoutes.workspaceSettings), async ({ request }) => {
+      await wait();
+      const parsed = updateWorkspaceSettingsSchema.safeParse(await request.json().catch(() => null));
+      if (!parsed.success) return validationError(parsed.error);
+      Object.assign(settings, parsed.data);
+      return HttpResponse.json(settings);
+    }),
+    http.get(at(apiRoutes.auth.registration), async () => {
+      await wait();
+      return HttpResponse.json({ bootstrap: false, open: settings.registrationOpen });
+    }),
+    http.post(at(apiRoutes.password), async ({ request }) => {
+      await wait();
+      const parsed = changePasswordRequestSchema.safeParse(await request.json().catch(() => null));
+      if (!parsed.success) return validationError(parsed.error);
+      if (parsed.data.currentPassword === parsed.data.newPassword) {
+        return errorResponse(400, 'bad_request', 'Choose a password different from your current one');
+      }
+      return new HttpResponse(null, { status: 204 });
+    }),
   ];
 }

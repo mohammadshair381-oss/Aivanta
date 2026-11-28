@@ -1,8 +1,17 @@
 import { EnvValidationError } from '@triggerx/core';
 import { createLogger } from '@triggerx/core/logger';
-import { DatabaseConnectionError, createDatabase } from '@triggerx/db';
+import {
+  DatabaseConnectionError,
+  createDatabase,
+  createRepositories,
+  ensureIndexes,
+  migrations,
+  runMigrations,
+} from '@triggerx/db';
 import { createApp } from './app';
+import { configFromEnv } from './config';
 import { loadApiEnv } from './env';
+import { createPasswordHasher } from './modules/auth/passwords';
 import { type RunningServer, startHttpServer } from './server';
 import { API_VERSION } from './version';
 
@@ -19,6 +28,7 @@ function loadEnvOrExit() {
 }
 
 const env = loadEnvOrExit();
+const config = configFromEnv(env);
 const logger = createLogger({
   service: 'api',
   level: env.LOG_LEVEL,
@@ -75,12 +85,18 @@ process.on('uncaughtException', (err) => {
 
 try {
   await db.connect();
-  const app = createApp({
+  if (env.DB_AUTO_MIGRATE ?? env.NODE_ENV === 'development') {
+    const result = await runMigrations(db, migrations, logger);
+    await ensureIndexes(db);
+    logger.info({ applied: result.applied }, 'database migrations and indexes up to date');
+  }
+  const { app } = createApp({
     logger,
     db,
+    repos: createRepositories(db),
+    passwords: await createPasswordHasher(config.password),
+    config,
     version: API_VERSION,
-    webOrigins: env.WEB_ORIGINS,
-    nodeEnv: env.NODE_ENV,
   });
   server = await startHttpServer(app, {
     host: env.API_HOST,

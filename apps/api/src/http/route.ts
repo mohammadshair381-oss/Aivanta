@@ -1,0 +1,122 @@
+// Declarative route registry. One table drives routing, authorization, CSRF, validation,
+// response shaping (unknown fields are stripped), the OpenAPI document and the authz-matrix test.
+import type { Role } from '@triggerx/shared';
+import type { Request, RequestHandler, Response, Router } from 'express';
+import { ZodError, type z } from 'zod';
+import { ForbiddenError, UnauthorizedError, ValidationError } from '../errors';
+import type { AuthContext } from './auth-context';
+import type { CsrfGuard } from './csrf';
+
+export type Access = 'public' | 'authenticated' | { roles: readonly Role[] };
+export type HttpMethod = 'get' | 'post' | 'patch' | 'put' | 'delete';
+export type RateLimitName = 'auth';
+
+export interface HandlerArgs<TBody, TQuery, TParams> {
+  body: TBody;
+  query: TQuery;
+  params: TParams;
+  auth: AuthContext | null;
+  req: Request;
+  res: Response;
+}
+
+export interface HandlerResult {
+  status?: number;
+  body?: unknown;
+}
+
+export interface RouteDefinition<
+  TBody extends z.ZodType = z.ZodType,
+  TQuery extends z.ZodType = z.ZodType,
+  TParams extends z.ZodType = z.ZodType,
+> {
+  method: HttpMethod;
+  /** Express-style path, e.g. /api/users/:id */
+  path: string;
+  summary: string;
+  tag: string;
+  access: Access;
+  body?: TBody;
+  query?: TQuery;
+  params?: TParams;
+  response: { status: 200 | 201 | 204; schema?: z.ZodType; description?: string };
+  rateLimit?: RateLimitName;
+  handler: (
+    args: HandlerArgs<z.output<TBody>, z.output<TQuery>, z.output<TParams>>,
+  ) => Promise<HandlerResult | void>;
+}
+
+// Each route keeps its own precise types; the registry stores them type-erased.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- heterogeneous registry of typed routes
+export type AnyRoute = RouteDefinition<any, any, any>;
+
+export function defineRoute<TBody extends z.ZodType, TQuery extends z.ZodType, TParams extends z.ZodType>(
+  route: RouteDefinition<TBody, TQuery, TParams>,
+): AnyRoute {
+  return route;
+}
+
+const STATE_CHANGING = new Set<HttpMethod>(['post', 'patch', 'put', 'delete']);
+
+export function isStateChanging(method: HttpMethod): boolean {
+  return STATE_CHANGING.has(method);
+}
+
+/** Require an authenticated caller (routes with access !== 'public' always have one). */
+export function mustAuth(auth: AuthContext | null): AuthContext {
+  if (!auth) throw new UnauthorizedError();
+  return auth;
+}
+
+function parse<T extends z.ZodType>(schema: T | undefined, value: unknown, location: string): unknown {
+  if (!schema) return {};
+  try {
+    return schema.parse(value);
+  } catch (err) {
+    if (err instanceof ZodError) {
+      throw new ValidationError(
+        err.issues.map((issue) => ({ path: [location, ...issue.path].join('.'), message: issue.message })),
+      );
+    }
+    throw err;
+  }
+}
+
+export interface MountDependencies {
+  csrf: CsrfGuard;
+  rateLimiters: Record<RateLimitName, RequestHandler>;
+}
+
+export function mountRoutes(router: Router, routes: readonly AnyRoute[], deps: MountDependencies): void {
+  for (const route of routes) {
+    const handlers: RequestHandler[] = [];
+    if (route.rateLimit) handlers.push(deps.rateLimiters[route.rateLimit]);
+
+    handlers.push(async (req, res) => {
+      // 1. Authorization
+      if (route.access !== 'public') {
+        if (!req.auth) throw new UnauthorizedError();
+        if (typeof route.access === 'object' && !route.access.roles.includes(req.auth.role)) {
+          throw new ForbiddenError();
+        }
+      }
+      // 2. CSRF (origin check always; synchronizer token for cookie-authenticated callers)
+      if (isStateChanging(route.method)) deps.csrf(req);
+      // 3. Validation
+      const params = parse(route.params, req.params, 'params');
+      const query = parse(route.query, req.query, 'query');
+      const body = parse(route.body, req.body ?? {}, 'body');
+      // 4. Handler + response shaping
+      const result = (await route.handler({ body, query, params, auth: req.auth, req, res })) ?? {};
+      const status = result.status ?? route.response.status;
+      if (status === 204 || !route.response.schema) {
+        res.status(status).end();
+        return;
+      }
+      // Parsing the response strips any field not in the contract (e.g. internal ids or hashes).
+      res.status(status).json(route.response.schema.parse(result.body));
+    });
+
+    router[route.method](route.path, ...handlers);
+  }
+}

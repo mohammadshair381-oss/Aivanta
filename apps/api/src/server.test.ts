@@ -1,9 +1,8 @@
 import http from 'node:http';
 import { describe, expect, it } from 'vitest';
 import { PortInUseError, startHttpServer } from './server';
-import { buildTestApp, silentLogger } from './test-helpers';
-
-const fakeDb = { isConnected: () => true, ping: async () => ({ latencyMs: 0 }) };
+import express from 'express';
+import { silentLogger } from './test-helpers';
 
 function get(port: number, path: string): Promise<{ status: number; body: string }> {
   return new Promise((resolve, reject) => {
@@ -21,15 +20,11 @@ describe('startHttpServer', () => {
   it('lets in-flight requests finish during graceful shutdown and then refuses new ones', async () => {
     let markReceived: () => void = () => undefined;
     const received = new Promise<void>((resolve) => (markReceived = resolve));
-    const app = buildTestApp({
-      db: fakeDb,
-      configure: (a) => {
-        a.get('/slow', async (_req, res) => {
-          markReceived();
-          await new Promise((resolve) => setTimeout(resolve, 300));
-          res.json({ done: true });
-        });
-      },
+    const app = express();
+    app.get('/slow', async (_req, res) => {
+      markReceived();
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      res.json({ done: true });
     });
     const running = await startHttpServer(app, {
       host: '127.0.0.1',
@@ -49,7 +44,7 @@ describe('startHttpServer', () => {
   });
 
   it('reports a clear error when the port is already in use', async () => {
-    const app = buildTestApp({ db: fakeDb });
+    const app = express();
     const first = await startHttpServer(app, {
       host: '127.0.0.1',
       port: 0,

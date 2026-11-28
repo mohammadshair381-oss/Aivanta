@@ -5,6 +5,7 @@ node_modules
 .turbo
 dist
 dist-e2e
+dist-e2e-live
 coverage
 test-results
 playwright-report

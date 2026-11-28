@@ -1,3 +1,4 @@
+import { InvalidIdError } from '@triggerx/db';
 import type { ApiError, ErrorCode } from '@triggerx/shared';
 import type { ErrorRequestHandler, RequestHandler } from 'express';
 import { ZodError } from 'zod';
@@ -14,6 +15,10 @@ interface ResolvedError {
 function resolveError(err: unknown, exposeInternals: boolean): ResolvedError {
   if (err instanceof AppError) {
     return { status: err.status, code: err.code, message: err.message, details: err.details, expected: true };
+  }
+  // A malformed id can never match a resource: answer like any other missing resource.
+  if (err instanceof InvalidIdError) {
+    return { status: 404, code: 'not_found', message: 'Resource not found', expected: true };
   }
   if (err instanceof ZodError) {
     return {

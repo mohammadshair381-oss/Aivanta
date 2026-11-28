@@ -1,6 +1,7 @@
-import { type ErrorCode, apiErrorSchema } from '@triggerx/shared';
+import { CSRF_HEADER, type ErrorCode, apiErrorSchema } from '@triggerx/shared';
 import type { z } from 'zod';
 import { config } from '@/config';
+import { getCsrfToken } from './session';
 
 /** Error thrown for non-2xx responses, carrying the API's error envelope. */
 export class ApiRequestError extends Error {
@@ -49,6 +50,8 @@ async function send(path: string, options: RequestOptions): Promise<Response> {
       headers: {
         Accept: 'application/json',
         ...(options.body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        // Every state-changing request carries the session's CSRF token (synchronizer token pattern).
+        ...((options.method ?? 'GET') === 'GET' ? {} : { [CSRF_HEADER]: getCsrfToken() }),
       },
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
     });

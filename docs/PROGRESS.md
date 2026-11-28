@@ -10,9 +10,9 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 
 | | |
 |---|---|
-| **Current phase** | Phase 3: Backend & Authentication |
-| **State** | Phases 1–2 ✅ complete (2026-11-28; Atlas live checks pending D2). Phase 3 starting. |
-| **Next action** | Build Phase 3, then continue automatically through Phase 12. |
+| **Current phase** | Phase 4: AI Provider Connections |
+| **State** | Phases 1–3 ✅ complete (2026-11-28; Atlas live checks pending D2). Phase 4 starting. |
+| **Next action** | Build Phase 4, then continue automatically through Phase 12. |
 | **Last updated** | 2026-11-28 |
 
 ## Phase summary
@@ -21,7 +21,7 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 |---|---|---|---|---|---|
 | 1 | Project Foundation | ✅ | 2026-11-28 | 2026-11-28 | 16 / 16 (Atlas live checks pending D2) |
 | 2 | Dashboard UI | ✅ | 2026-11-28 | 2026-11-28 | 11 / 11 |
-| 3 | Backend & Authentication | ⬜ | — | — | 0 / 15 |
+| 3 | Backend & Authentication | ✅ | 2026-11-28 | 2026-11-28 | 15 / 15 |
 | 4 | AI Provider Connections | ⬜ | — | — | 0 / 12 |
 | 5 | Prompt Management | ⬜ | — | — | 0 / 12 |
 | 6 | Trigger Management | ⬜ | — | — | 0 / 12 |
@@ -31,7 +31,7 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 | 10 | Workflow Automation | ⬜ | — | — | 0 / 12 |
 | 11 | Monitoring & Security | ⬜ | — | — | 0 / 13 |
 | 12 | Deployment & Final QA | ⬜ | — | — | 0 / 14 |
-| | **Total** | | | | **27 / 160** |
+| | **Total** | | | | **42 / 160** |
 
 ## Blockers & pending approvals
 
@@ -113,27 +113,30 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 - Mock data uses illustrative model names; real model lists come from providers in Phase 4.
 - E2E runs only Chromium for now; Firefox and WebKit are added in Phase 12 (P12-08).
 
-## Phase 3 — Backend & Authentication · ⬜
+## Phase 3 — Backend & Authentication · ✅ (2026-11-28)
 
 | ID | Criterion (short) | Status | Evidence |
 |---|---|---|---|
-| P3-01 | Layered Express 5 API, shared contracts, error envelope, request IDs | ⬜ | |
-| P3-02 | OpenAPI (zod-to-openapi) + Swagger UI at `/docs` (dev only) | ⬜ | |
-| P3-03 | workspaces/memberships/users/sessions/auditEvents/settings models + indexes | ⬜ | |
-| P3-04 | First user creates default workspace as admin; registration closed | ⬜ | |
-| P3-05 | argon2id, password policy, no hash/password leakage | ⬜ | |
-| P3-06 | MongoDB sessions, secure cookie, expiry, logout | ⬜ | |
-| P3-07 | CSRF protection (tested) | ⬜ | |
-| P3-08 | Rate limit (Mongo store), lockout, no user enumeration | ⬜ | |
-| P3-09 | RBAC via memberships + authz matrix test | ⬜ | |
-| P3-10 | User management + own profile/password | ⬜ | |
-| P3-11 | Audit events for identity actions | ⬜ | |
-| P3-12 | CORS restriction, body limits, helmet headers | ⬜ | |
-| P3-13 | Web wired to live auth + users | ⬜ | |
-| P3-14 | Auth integration tests + multi-role E2E | ⬜ | |
-| P3-15 | Workspace-scoped repositories + isolation test | ⬜ | |
+| P3-01 | Layered Express 5 API, shared contracts, error envelope, request IDs | ✅ | Routers (route registry `http/route.ts`) → services (`modules/*/…service.ts`) → repositories (`packages/db/src/repositories`). Every route validates params/query/body with shared zod contracts and parses its response through the contract (unknown fields stripped); one error middleware; request id on every response (`app.test.ts`, 13 tests) |
+| P3-02 | OpenAPI (zod-to-openapi) + Swagger UI at `/docs` (dev only) | ✅ | `http/openapi.ts` builds OpenAPI 3.1 from the route registry; `app.test.ts` "serves OpenAPI docs only in development": `/openapi.json` 404 outside dev, 200 with `/api/users/{id}` in dev, `/docs/` 200 |
+| P3-03 | workspaces/memberships/users/sessions/auditEvents/settings models + indexes | ✅ | `packages/db/src/models/{identity,operations}.ts`: unique `users.email`, unique `{workspaceId,userId}` memberships, unique `sessions.tokenHash` + TTL on `expiresAt`, audit/settings indexes led by `workspaceId`, counters TTL; verified in `repositories.test.ts` (TTL + uniqueness tests) |
+| P3-04 | First user creates default workspace as admin; registration closed | ✅ | `auth.test.ts`: first sign-up → role admin, "My workspace", registration status flips to closed, second sign-up 403; admin toggle opens sign-up (viewer role); raced bootstrap leaves exactly one workspace (`repositories.test.ts`) |
+| P3-05 | argon2id, password policy, no hash/password leakage | ✅ | argon2id OWASP baseline (19 MiB, t=2, p=1), min 12 chars (400 with field details); `passwordHash` is `select: false`; test scans every response body **and** trace-level logs: no password, no `$argon2id$`, no `passwordHash` |
+| P3-06 | MongoDB sessions, secure cookie, expiry, logout | ✅ | Cookie `tx_session` httpOnly + SameSite=Lax + Path=/; `__Host-tx_session` + Secure when `COOKIE_SECURE`; only SHA-256 of the token stored; fake-clock test: activity every 20 min keeps a 30-min-idle session alive until the 2-h absolute limit, idle 31 min → 401; logout deletes the session (replayed cookie → 401) |
+| P3-07 | CSRF protection (tested) | ✅ | `csrf.test.ts` (5): missing/wrong `X-CSRF-Token` → 403; foreign Origin → 403 even with a valid token; `Sec-Fetch-Site: cross-site` without Origin → 403; cross-origin sign-up (login CSRF) → 403; GET needs no token |
+| P3-08 | Rate limit (Mongo store), lockout, no user enumeration | ✅ | `auth.test.ts`: identical "Invalid email or password" for unknown email / wrong password / disabled account; 5 consecutive failures → 429 lockout for 15 min (also for unknown emails), right password refused while locked, allowed after 16 min; success resets the count; per-IP auth limit → 429 with RateLimit headers; counters are atomic under 20 concurrent hits (`repositories.test.ts`) |
+| P3-09 | RBAC via memberships + authz matrix test | ✅ | `authz-matrix.test.ts` generated from the route registry: 13 routes × {anonymous, viewer, editor, admin} → 401/403/allowed exactly as declared; role changes apply on the next request (`users.test.ts`) |
+| P3-10 | User management + own profile/password | ✅ | `users.test.ts` (7): list/create (409 on duplicate)/rename/role change; disable signs the member out everywhere; reset password revokes sessions; last active admin protected (409) and no self-disable; unknown or malformed ids → 404. Profile update + invalid timezone 400; password change keeps the current session and revokes the others |
+| P3-11 | Audit events for identity actions | ✅ | Recorded with `workspaceId`, actor, IP, UA: `workspace.bootstrap`, `user.register`, `user.login` (success/failure + reason), `user.lockout`, `user.logout`, `user.create`, `user.update`, `user.role_change` (from/to), `user.disable`/`enable`, `user.password_change` (success/failure), `user.password_reset`, `settings.update` — asserted across `auth.test.ts` and `users.test.ts` |
+| P3-12 | CORS restriction, body limits, helmet headers | ✅ | `app.test.ts`: CORS only for configured origins; 1 MB JSON limit (413, real process in `main.process.test.ts`); helmet: `default-src 'none'`, nosniff, frame options, HSTS, no-referrer; `x-powered-by` removed |
+| P3-13 | Web wired to live auth + users | ✅ | Live mode default; `RequireAuth` guard with `returnTo` (open-redirect safe); any 401 after sign-in → "Your session has ended" sign-in with return; CSRF header on every write; Register (first-run admin / closed), Profile, Security (password) and Users (add member, role, disable/enable, reset password, open-registration toggle) use the live API. Web tests 31 (incl. `require-auth.test.tsx` 5) |
+| P3-14 | Auth integration tests + multi-role E2E | ✅ | API: 49 integration tests. Live E2E (`specs/live/auth-journey.spec.ts`, real API + replica set + live build): anonymous → sign-in with returnTo; first admin registration; registration closed; sign out/in; admin adds an editor; editor sees "Only admins can manage members" and the API answers 403 for `/api/users` and `/api/settings/workspace`; ended session → notice and return to the page — 6/6 |
+| P3-15 | Workspace-scoped repositories + isolation test | ✅ | `workspaceScoped` Mongoose plugin: `workspaceId` required/indexed, every query and aggregate without it throws `WorkspaceScopeError` unless `{ crossWorkspace: true }`; `repositories.test.ts`: two workspaces — reads, settings, audit and role writes never cross; compound indexes lead with `workspaceId` |
 
-**Notes / known issues:** —
+**Notes / known issues:**
+- Live-mode pages whose APIs arrive in later phases (dashboard, runs, triggers, prompts, workflows, browser tasks, providers, monitoring) show their error state ("Route … not found") until those phases.
+- Atlas live checks are still pending (D2); all tests run against the in-memory replica set.
+- Session list/revocation UI, API tokens and TOTP are Phase 11.
 
 ## Phase 4 — AI Provider Connections · ⬜
 
@@ -327,3 +330,4 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 | 2026-11-28 | 1 | User approved the architecture and all 160 criteria; D1 and D4 approved, D2 and D3 deferred. Phase 1 started. |
 | 2026-11-28 | 1 | **Phase 1 complete.** Monorepo (pnpm + Turborepo), Express 5 API, worker, React 19 placeholder, MongoDB/Mongoose connection manager with index and migration tooling, boundary checker, env validation and log redaction; 74 tests. Fresh-clone check found and fixed a concurrent test-binary download race, sleep-based tests and a Node 24.15 native crash (ADR-012/013, D5 logged). Atlas live checks pending D2. Local commit `phase 1: Project Foundation complete`. |
 | 2026-11-28 | 2 | **Phase 2 complete.** Tailwind + shadcn/ui design system with light/dark themes, app shell, 23 routes on contract-validated mock data, typed API client, reusable components. Gate: 100 unit/integration tests, initial JS 204.7 KB gz, 265 Playwright E2E tests (routes, states, responsive incl. table-fit guard, axe light/dark, keyboard) — passed twice. Review fixes: AA contrast token, chart focus ring, mobile table columns, route loading skeleton; mock mode moved off the MSW service worker (ADR-014). Local commit `phase 2: Dashboard UI complete`. |
+| 2026-11-28 | 3 | **Phase 3 complete.** Express 5 API with declarative route registry (auth, users, settings), workspace-scoped data layer, argon2id, server-side sessions, synchronizer-token CSRF, Mongo-backed rate limits and account lockout, RBAC with generated authz matrix, audit events, OpenAPI; web wired to live auth with session-expiry handling. Gate: 147 unit/integration tests, 271 E2E incl. a 6-step live journey on the real stack. Found and fixed: duplicate Vitest instances breaking type augmentation, TTL-vs-fake-clock test flaw, template-literal  regex bug, Vite 8 preview lock, memory exhaustion at 6 E2E workers (ADR-015/016). Local commit `phase 3: Backend & Authentication complete`. |

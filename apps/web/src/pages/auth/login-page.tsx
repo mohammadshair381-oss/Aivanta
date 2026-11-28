@@ -1,8 +1,10 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { type LoginRequest, loginRequestSchema } from '@triggerx/shared';
+import { InfoIcon } from 'lucide-react';
 import { useForm } from 'react-hook-form';
-import { Link, useNavigate } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { TextField } from '@/components/common/form-fields';
+import { safeReturnTo } from '@/components/layout/require-auth';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { FieldGroup } from '@/components/ui/field';
@@ -14,6 +16,9 @@ export function LoginPage() {
   useDocumentTitle('Sign in');
   const login = useLogin();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const expired = params.get('expired') === '1';
+  const returnTo = safeReturnTo(params.get('returnTo')) ?? '/';
   const form = useForm<LoginRequest>({
     resolver: zodResolver(loginRequestSchema),
     defaultValues: { email: '', password: '' },
@@ -22,7 +27,7 @@ export function LoginPage() {
   const onSubmit = form.handleSubmit(async (values) => {
     try {
       await login.mutateAsync(values);
-      navigate('/');
+      navigate(returnTo, { replace: true });
     } catch {
       // The error is shown below the form.
     }
@@ -37,6 +42,12 @@ export function LoginPage() {
       </CardHeader>
       <CardContent>
         <form onSubmit={onSubmit} noValidate className="space-y-6">
+          {expired && !login.error ? (
+            <p role="status" className="flex items-start gap-2 rounded-md border bg-muted/50 p-3 text-sm">
+              <InfoIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              Your session has ended. Sign in again to continue.
+            </p>
+          ) : null}
           <FieldGroup>
             <TextField control={form.control} name="email" label="Email" type="email" autoComplete="email" />
             <TextField

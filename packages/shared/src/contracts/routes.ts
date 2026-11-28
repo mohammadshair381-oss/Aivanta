@@ -4,9 +4,14 @@ export const apiRoutes = {
     me: '/api/auth/me',
     login: '/api/auth/login',
     register: '/api/auth/register',
+    registration: '/api/auth/registration',
     logout: '/api/auth/logout',
   },
   profile: '/api/me/profile',
+  password: '/api/me/password',
+  workspaceSettings: '/api/settings/workspace',
+  user: (id: string) => `/api/users/${encodeURIComponent(id)}`,
+  userPassword: (id: string) => `/api/users/${encodeURIComponent(id)}/password`,
   dashboard: '/api/dashboard/summary',
   monitoring: '/api/monitoring/overview',
   runs: '/api/runs',
@@ -23,3 +28,11 @@ export const apiRoutes = {
   provider: (id: string) => `/api/providers/${encodeURIComponent(id)}`,
   users: '/api/users',
 } as const;
+
+/**
+ * Router pattern for an id-taking route helper: `routePattern(apiRoutes.user)` → "/api/users/:id".
+ * (The helpers URL-encode their argument, so ":id" cannot be passed to them directly.)
+ */
+export function routePattern(build: (id: string) => string, param = 'id'): string {
+  return build('__param__').replace('__param__', `:${param}`);
+}

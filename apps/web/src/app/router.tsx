@@ -1,6 +1,7 @@
 import { type RouteObject, createBrowserRouter } from 'react-router';
 import { AppShell } from '@/components/layout/app-shell';
 import { AuthLayout } from '@/components/layout/auth-layout';
+import { RequireAuth } from '@/components/layout/require-auth';
 import type { RouteHandle } from '@/components/layout/breadcrumbs';
 import { PageSkeleton } from '@/components/common/states';
 import { NotFoundPage, RouteErrorPage } from '@/pages/not-found-page';
@@ -22,7 +23,11 @@ export const routes: RouteObject[] = [
   },
   {
     path: '/',
-    element: <AppShell />,
+    element: (
+      <RequireAuth>
+        <AppShell />
+      </RequireAuth>
+    ),
     errorElement: <RouteErrorPage />,
     handle: handle('Dashboard'),
     children: [

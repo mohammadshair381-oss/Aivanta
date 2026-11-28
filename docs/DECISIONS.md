@@ -112,3 +112,23 @@ Format: context → decision → consequences. Newest last. Changing an accepted
 **Decision.** Mock mode wraps `window.fetch`: requests to the API origin are answered by `getResponse(handlers, request)` (MSW's documented utility); everything else goes straight to the network. No service worker is registered, and the mock module is lazy-loaded only in mock mode. The same handlers serve Vitest through `msw/node`. A session flag (`triggerx:mock-scenario` = `error` | `empty` | `slow`) drives the E2E state tests.
 
 **Consequences.** Mock mode is fast and deterministic, and leaves no stale service-worker registrations in developers' browsers. Mocked requests do not appear in the browser's Network panel. From Phase 3 the default is the live API; mock mode stays available for UI work and E2E state tests.
+
+## ADR-015 — Authentication: server-side sessions, synchronizer-token CSRF, Mongo-backed abuse limits
+
+**Status:** Accepted (2026-11-28)
+
+**Decision.**
+- **Sessions:** 256-bit random opaque token in an httpOnly, SameSite=Lax cookie (`__Host-` prefixed and Secure when `COOKIE_SECURE`); only its SHA-256 hash is stored. Sliding idle expiry (refreshed at most once a minute) capped by an absolute lifetime; a TTL index removes expired sessions. Every request re-reads the user and membership, so disabling a user or changing a role takes effect immediately.
+- **Passwords:** argon2id at the OWASP baseline (19 MiB, t=2, p=1), minimum 12 characters; unknown accounts are checked against a dummy hash so timing does not reveal whether an email exists.
+- **CSRF:** state-changing requests must come from an allowed `Origin` (or no cross-site `Sec-Fetch-Site`), and cookie-authenticated ones must echo the session's CSRF token in `X-CSRF-Token`. The token is returned by `/api/auth/me` and sign-in, held in memory by the SPA, and stored in the session document (useless without the hashed session token).
+- **Abuse limits:** per-IP limits (`express-rate-limit` with a MongoDB store, so they hold across instances) for all API calls and, more tightly, for sign-in/sign-up/password change. Per-account lockout after 5 consecutive failures for 15 minutes — applied to unknown emails too, with one generic error message, so neither responses nor lockouts reveal which accounts exist.
+- **Authorization:** a declarative route registry (`apps/api/src/http/route.ts`) carries each route's access level (`public` / `authenticated` / roles); the same table drives routing, validation, response shaping (responses are parsed by their contract, which strips unknown fields), OpenAPI and a generated authorization-matrix test.
+- **Bootstrap:** the first registration creates the default workspace, user and admin membership in one transaction; a unique workspace slug makes concurrent bootstraps safe. Registration is then closed unless an admin opens it (new members join as viewers). The workspace always keeps at least one active admin.
+
+**Consequences.** API tokens, session listing/revocation UI and TOTP arrive in Phase 11 on top of the same session model.
+
+## ADR-016 — E2E runs mock and live projects with bounded parallelism
+
+**Status:** Accepted (2026-11-28)
+
+**Decision.** Playwright has two kinds of projects: `desktop`/`mobile` against a mock-mode production build (every page and state) and `live` against the real stack — in-memory replica set, the real API process and a live-mode build — started by a global setup only when the live project runs. Both `vite preview` servers pass `--bypass-lock` (Vite 8 allows one preview per project by default). Workers are capped at 4 (`PLAYWRIGHT_WORKERS` overrides): with 6 workers free memory on the 8 GB dev machine fell to 0.09 GB and paging stalled a static request for 27 s; with 4 it stays ≥ 0.58 GB.

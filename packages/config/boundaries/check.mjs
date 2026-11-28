@@ -14,6 +14,7 @@ const SKIP_DIRS = new Set([
   'node_modules',
   'dist',
   'dist-e2e',
+  'dist-e2e-live',
   'build',
   'coverage',
   '.turbo',

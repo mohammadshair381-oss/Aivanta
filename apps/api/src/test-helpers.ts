@@ -1,15 +1,147 @@
 import { createLogger } from '@triggerx/core/logger';
+import { createRepositories, ensureIndexes } from '@triggerx/db';
+import { type TestDatabase, createTestDatabase } from '@triggerx/db/testing';
+import { CSRF_HEADER, type MeResponse, apiRoutes } from '@triggerx/shared';
 import type { Express } from 'express';
+import type { Logger } from 'pino';
+import request from 'supertest';
 import { type AppDependencies, createApp } from './app';
+import type { ApiConfig } from './config';
+import { createPasswordHasher } from './modules/auth/passwords';
 
 export const silentLogger = createLogger({ service: 'api-test', level: 'silent' });
+export const WEB_ORIGIN = 'http://localhost:5173';
+export const STRONG_PASSWORD = 'correct horse battery staple';
 
-export function buildTestApp(overrides: Partial<AppDependencies> & Pick<AppDependencies, 'db'>): Express {
-  return createApp({
-    logger: silentLogger,
-    version: '0.0.0-test',
-    webOrigins: ['http://localhost:5173'],
+export function testConfig(overrides: Partial<ApiConfig> = {}): ApiConfig {
+  return {
     nodeEnv: 'test',
+    webOrigins: [WEB_ORIGIN],
+    trustProxyHops: 0,
+    exposeDocs: false,
+    session: {
+      idleTimeoutMs: 60 * 60_000,
+      maxAgeMs: 24 * 60 * 60_000,
+      touchIntervalMs: 60_000,
+      cookieName: 'tx_session',
+      cookieSecure: false,
+    },
+    // Cheap argon2 parameters keep the suite fast; production uses the OWASP baseline.
+    password: { memoryCost: 1024, timeCost: 1, parallelism: 1 },
+    rateLimits: { authPer15Min: 1_000, apiPerMinute: 10_000 },
+    loginThrottle: { maxFailures: 5, windowMs: 15 * 60_000, lockoutMs: 15 * 60_000 },
     ...overrides,
+  };
+}
+
+export interface TestApp {
+  app: Express;
+  routes: ReturnType<typeof createApp>['routes'];
+  repos: ReturnType<typeof createRepositories>;
+  db: TestDatabase;
+}
+
+export async function openTestDatabase(uri: string, label: string): Promise<TestDatabase> {
+  const db = await createTestDatabase(uri, label);
+  await ensureIndexes(db);
+  return db;
+}
+
+export async function clearDatabase(db: TestDatabase): Promise<void> {
+  await Promise.all(Object.values(db.connection.collections).map((c) => c.deleteMany({})));
+}
+
+export async function buildTestApp(
+  db: TestDatabase,
+  options: Partial<Omit<AppDependencies, 'config'>> & { config?: Partial<ApiConfig>; logger?: Logger } = {},
+): Promise<TestApp> {
+  const config = testConfig(options.config);
+  const repos = createRepositories(db);
+  const { app, routes } = createApp({
+    logger: options.logger ?? silentLogger,
+    db: options.db ?? db,
+    repos,
+    passwords: await createPasswordHasher(config.password),
+    config,
+    version: '0.0.0-test',
+    ...(options.now ? { now: options.now } : {}),
+    ...(options.configure ? { configure: options.configure } : {}),
+    ...(options.jsonBodyLimit ? { jsonBodyLimit: options.jsonBodyLimit } : {}),
   });
+  return { app, routes, repos, db };
+}
+
+/** A signed-in browser-like client: keeps cookies and sends Origin + CSRF token on writes. */
+export class TestClient {
+  readonly agent: ReturnType<typeof request.agent>;
+  csrfToken = '';
+  me: MeResponse | null = null;
+
+  constructor(app: Express) {
+    this.agent = request.agent(app);
+  }
+
+  private remember(body: unknown) {
+    const me = body as MeResponse;
+    if (me?.csrfToken) {
+      this.csrfToken = me.csrfToken;
+      this.me = me;
+    }
+  }
+
+  async register(input: { name: string; email: string; password?: string }) {
+    const res = await this.agent
+      .post(apiRoutes.auth.register)
+      .set('origin', WEB_ORIGIN)
+      .send({ password: STRONG_PASSWORD, ...input });
+    this.remember(res.body);
+    return res;
+  }
+
+  async login(email: string, password = STRONG_PASSWORD) {
+    const res = await this.agent
+      .post(apiRoutes.auth.login)
+      .set('origin', WEB_ORIGIN)
+      .send({ email, password });
+    this.remember(res.body);
+    return res;
+  }
+
+  get(path: string) {
+    return this.agent.get(path).set('origin', WEB_ORIGIN);
+  }
+
+  write(method: 'post' | 'patch' | 'put' | 'delete', path: string, body?: object) {
+    const req = this.agent[method](path).set('origin', WEB_ORIGIN).set(CSRF_HEADER, this.csrfToken);
+    return body === undefined ? req : req.send(body);
+  }
+}
+
+/** Register the first account (workspace admin) and return a signed-in client. */
+export async function bootstrapAdmin(app: Express, email = 'admin@example.com'): Promise<TestClient> {
+  const client = new TestClient(app);
+  const res = await client.register({ name: 'Ada Admin', email });
+  if (res.status !== 201) throw new Error(`bootstrap failed: ${res.status} ${JSON.stringify(res.body)}`);
+  return client;
+}
+
+/** Create a member as admin and return a signed-in client for them. */
+export async function addMember(
+  app: Express,
+  admin: TestClient,
+  role: 'admin' | 'editor' | 'viewer',
+  email = `${role}-${Math.random().toString(36).slice(2, 8)}@example.com`,
+): Promise<TestClient> {
+  const created = await admin.write('post', apiRoutes.users, {
+    name: `${role} user`,
+    email,
+    role,
+    password: STRONG_PASSWORD,
+  });
+  if (created.status !== 201)
+    throw new Error(`create member failed: ${created.status} ${JSON.stringify(created.body)}`);
+  const client = new TestClient(app);
+  const login = await client.login(email);
+  if (login.status !== 200) throw new Error(`member login failed: ${login.status}`);
+  return client;
 }

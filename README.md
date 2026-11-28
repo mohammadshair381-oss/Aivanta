@@ -57,9 +57,12 @@ pnpm db:indexes   # creates declared indexes
 pnpm dev          # web + api + worker
 ```
 
-- Dashboard: http://localhost:5173
+- Dashboard: http://localhost:5173 — on first run open **/register**: the first account becomes the workspace admin; registration then closes (admins add members under Settings → Users, or reopen sign-up there)
 - API health: http://localhost:4000/health
+- API reference (development only): http://localhost:4000/docs
 - Worker health (local only): http://127.0.0.1:4100/health
+
+In development the API applies database migrations and indexes at startup (`DB_AUTO_MIGRATE`); production deployments run `pnpm db:migrate` and `pnpm db:indexes` explicitly.
 
 Run one app alone with `pnpm dev:web`, `pnpm dev:api` or `pnpm dev:worker`.
 

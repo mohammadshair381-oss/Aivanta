@@ -36,3 +36,4 @@ Thumbs.db
 
 # Web E2E build output
 dist-e2e/
+dist-e2e-live/

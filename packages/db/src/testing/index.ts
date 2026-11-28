@@ -6,13 +6,6 @@ import type { DbLogger } from '../logger';
 export * from './child-env';
 export * from './replset';
 
-declare module 'vitest' {
-  export interface ProvidedContext {
-    /** Replica-set URI started by the package's vitest global setup. */
-    mongoUri: string;
-  }
-}
-
 /** Unique database name per test file so files can run in parallel on one replica set. */
 export function testDbName(label: string): string {
   const safe = label.replace(/[^A-Za-z0-9_]/g, '_').slice(0, 30);

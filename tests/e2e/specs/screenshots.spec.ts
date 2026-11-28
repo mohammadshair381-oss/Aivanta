@@ -11,7 +11,8 @@ const outputDir = path.resolve(
   '..',
   'docs',
   'screenshots',
-  'phase-2',
+  // Folder per phase, e.g. SCREENSHOTS_DIR=phase-3 pnpm screenshots (default: latest UI review).
+  process.env.SCREENSHOTS_DIR ?? 'phase-3',
 );
 
 const VIEWPORTS = [

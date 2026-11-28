@@ -1,28 +1,55 @@
+import type { Database, Repositories } from '@triggerx/db';
+import cookieParser from 'cookie-parser';
 import cors from 'cors';
-import express, { type Express } from 'express';
+import express, { type Express, Router } from 'express';
+import helmet from 'helmet';
 import type { Logger } from 'pino';
 import { pinoHttp } from 'pino-http';
+import swaggerUi from 'swagger-ui-express';
+import type { ApiConfig } from './config';
+import { createCsrfGuard } from './http/csrf';
+import { buildOpenApiDocument } from './http/openapi';
+import { createRateLimiter } from './http/rate-limit';
+import { type AnyRoute, mountRoutes } from './http/route';
 import { createErrorHandler, notFoundHandler } from './middleware/error-handler';
 import { REQUEST_ID_HEADER, assignRequestId } from './middleware/request-id';
-import { type HealthDependencies, healthRouter } from './routes/health';
+import { createAuditLog } from './modules/audit';
+import { authRoutes } from './modules/auth/auth.routes';
+import { createAuthService } from './modules/auth/auth.service';
+import type { PasswordHasher } from './modules/auth/passwords';
+import { createSessionService } from './modules/auth/sessions';
+import { usersRoutes } from './modules/users/users.routes';
+import { createUsersService } from './modules/users/users.service';
+import { healthRouter } from './routes/health';
 
 export interface AppDependencies {
   logger: Logger;
-  db: HealthDependencies['db'];
+  db: Pick<Database, 'isConnected' | 'ping'>;
+  repos: Repositories;
+  passwords: PasswordHasher;
+  config: ApiConfig;
   version: string;
-  webOrigins: readonly string[];
-  nodeEnv: 'development' | 'test' | 'production';
   startedAt?: number;
+  now?: () => Date;
   /** Maximum JSON body size (default 1 MB). */
   jsonBodyLimit?: string;
-  /** Hook for registering extra routes before the 404/error handlers (used by later phases and tests). */
+  /** Hook for registering extra routes before the 404/error handlers (tests). */
   configure?: (app: Express) => void;
 }
 
-export function createApp(deps: AppDependencies): Express {
+export interface App {
+  app: Express;
+  /** Every API route, for OpenAPI and the authorization-matrix test. */
+  routes: readonly AnyRoute[];
+}
+
+const MINUTE = 60_000;
+
+export function createApp(deps: AppDependencies): App {
+  const { config, repos } = deps;
   const app = express();
   app.disable('x-powered-by');
-  app.set('trust proxy', false);
+  app.set('trust proxy', config.trustProxyHops);
 
   app.use(
     pinoHttp({
@@ -43,19 +70,76 @@ export function createApp(deps: AppDependencies): Express {
     }),
   );
 
+  // Every route of this app, built from the module registries.
+  const audit = createAuditLog(repos);
+  const sessions = createSessionService({ repos, config, now: deps.now });
+  const authService = createAuthService({
+    repos,
+    config,
+    sessions,
+    passwords: deps.passwords,
+    audit,
+    now: deps.now,
+  });
+  const usersService = createUsersService({ repos, passwords: deps.passwords, audit });
+  const routes: AnyRoute[] = [...authRoutes(authService), ...usersRoutes(usersService)];
+
+  // Interactive API docs (development only) are mounted before helmet's strict CSP.
+  if (config.exposeDocs) {
+    const document = buildOpenApiDocument(routes, deps.version);
+    app.get('/openapi.json', (_req, res) => {
+      res.json(document);
+    });
+    app.use('/docs', swaggerUi.serve, swaggerUi.setup(document));
+  }
+
+  app.use(
+    helmet({
+      // The API only serves JSON; lock it down completely.
+      contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } },
+      crossOriginResourcePolicy: { policy: 'same-site' },
+    }),
+  );
   app.use(
     cors({
-      origin: [...deps.webOrigins],
+      origin: [...config.webOrigins],
       credentials: true,
       exposedHeaders: [REQUEST_ID_HEADER],
     }),
   );
+  app.use(cookieParser());
   app.use(express.json({ limit: deps.jsonBodyLimit ?? '1mb' }));
 
   app.use(healthRouter({ db: deps.db, version: deps.version, startedAt: deps.startedAt ?? Date.now() }));
+
+  const apiRouter = Router();
+  apiRouter.use(
+    '/api',
+    createRateLimiter({
+      counters: repos.counters,
+      name: 'api',
+      windowMs: MINUTE,
+      limit: config.rateLimits.apiPerMinute,
+      message: 'Too many requests. Slow down and try again shortly.',
+    }),
+    sessions.middleware(),
+  );
+  mountRoutes(apiRouter, routes, {
+    csrf: createCsrfGuard(config.webOrigins),
+    rateLimiters: {
+      auth: createRateLimiter({
+        counters: repos.counters,
+        name: 'auth',
+        windowMs: 15 * MINUTE,
+        limit: config.rateLimits.authPer15Min,
+        message: 'Too many attempts from this network. Try again in a few minutes.',
+      }),
+    },
+  });
+  app.use(apiRouter);
   deps.configure?.(app);
 
   app.use(notFoundHandler);
-  app.use(createErrorHandler({ exposeInternals: deps.nodeEnv === 'development' }));
-  return app;
+  app.use(createErrorHandler({ exposeInternals: config.nodeEnv === 'development' }));
+  return { app, routes };
 }

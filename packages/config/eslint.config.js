@@ -12,6 +12,7 @@ export default defineConfig(
       '**/node_modules/**',
       '**/dist/**',
       '**/dist-e2e/**',
+      '**/dist-e2e-live/**',
       '**/coverage/**',
       '**/.turbo/**',
       '**/.cache/**',

@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { PASSWORD_MIN_LENGTH } from '@triggerx/shared';
+import { PASSWORD_MIN_LENGTH, changePasswordRequestSchema } from '@triggerx/shared';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';
@@ -7,16 +7,11 @@ import { TextField } from '@/components/common/form-fields';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { FieldGroup } from '@/components/ui/field';
+import { ApiRequestError, describeError } from '@/lib/api/client';
+import { useChangePassword } from '@/lib/api/hooks';
 
-export const changePasswordSchema = z
-  .object({
-    currentPassword: z.string().min(1, 'Enter your current password'),
-    newPassword: z
-      .string()
-      .min(PASSWORD_MIN_LENGTH, `Use at least ${PASSWORD_MIN_LENGTH} characters`)
-      .max(200),
-    confirmPassword: z.string(),
-  })
+export const changePasswordSchema = changePasswordRequestSchema
+  .extend({ confirmPassword: z.string() })
   .refine((v) => v.newPassword === v.confirmPassword, {
     path: ['confirmPassword'],
     message: 'Passwords do not match',
@@ -25,17 +20,31 @@ export const changePasswordSchema = z
     path: ['newPassword'],
     message: 'Choose a different password',
   });
-type ChangePassword = z.infer<typeof changePasswordSchema>;
+type ChangePassword = z.input<typeof changePasswordSchema>;
 
 export function SecurityPage() {
+  const changePassword = useChangePassword();
   const form = useForm<ChangePassword>({
     resolver: zodResolver(changePasswordSchema),
     defaultValues: { currentPassword: '', newPassword: '', confirmPassword: '' },
   });
 
-  const onSubmit = form.handleSubmit(() => {
-    toast.success('Password changed');
-    form.reset();
+  const onSubmit = form.handleSubmit(async ({ confirmPassword: _confirm, ...values }) => {
+    try {
+      await changePassword.mutateAsync(values);
+      toast.success('Password changed. Your other sessions were signed out.');
+      form.reset();
+    } catch (error) {
+      if (
+        error instanceof ApiRequestError &&
+        error.status === 400 &&
+        /current password/i.test(error.message)
+      ) {
+        form.setError('currentPassword', { message: error.message });
+      } else {
+        toast.error(describeError(error));
+      }
+    }
   });
 
   return (
@@ -72,7 +81,9 @@ export function SecurityPage() {
               autoComplete="new-password"
             />
           </FieldGroup>
-          <Button type="submit">Change password</Button>
+          <Button type="submit" disabled={changePassword.isPending}>
+            {changePassword.isPending ? 'Saving…' : 'Change password'}
+          </Button>
         </form>
       </CardContent>
     </Card>

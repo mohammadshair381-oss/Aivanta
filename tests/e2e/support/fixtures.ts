@@ -5,17 +5,17 @@ export const THEME_KEY = 'triggerx-theme';
 
 /**
  * Every test fails if the page logs a console error or throws an uncaught exception.
- * Specs that deliberately trigger HTTP errors list the expected messages in `allowedConsoleErrors`.
+ * Specs that deliberately trigger HTTP errors set `allowedConsoleError` (a single RegExp: Playwright
+ * treats array-valued options as [value, options] tuples).
  */
-export const test = base.extend<{ consoleErrors: string[]; allowedConsoleErrors: RegExp[] }>({
-  allowedConsoleErrors: [[], { option: true }],
+export const test = base.extend<{ consoleErrors: string[]; allowedConsoleError: RegExp | null }>({
+  allowedConsoleError: [null, { option: true }],
   consoleErrors: [
-    async ({ page, allowedConsoleErrors }, use) => {
+    async ({ page, allowedConsoleError }, use) => {
       const errors: string[] = [];
       page.on('console', (message) => {
         const text = message.text();
-        if (message.type() === 'error' && !allowedConsoleErrors.some((pattern) => pattern.test(text)))
-          errors.push(text);
+        if (message.type() === 'error' && !allowedConsoleError?.test(text)) errors.push(text);
       });
       page.on('pageerror', (error) => errors.push(`pageerror: ${error.message}`));
       await use(errors);
@@ -25,8 +25,10 @@ export const test = base.extend<{ consoleErrors: string[]; allowedConsoleErrors:
   ],
 });
 
-/** Browser log line for a deliberately failed request with the given HTTP status. */
-export const failedRequest = (status: number) => new RegExp(`Failed to load resource: .*status of ${status}`);
+/** Browser log line for a deliberately failed request with any of the given HTTP statuses. */
+export const failedRequest = (...statuses: number[]) =>
+  // `\\b` (escaped): inside a template literal a bare `\b` would be a backspace character.
+  new RegExp(`Failed to load resource: .*status of (${statuses.join('|')})\\b`);
 
 export { expect };
 
