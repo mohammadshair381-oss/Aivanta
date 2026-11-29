@@ -27,10 +27,16 @@ export interface ApiConfig {
     testTimeoutMs: number;
     /** How long a connection's model list stays cached (P4-07: 1 h). */
     modelsCacheTtlMs: number;
+    /** Hard timeout for a prompt playground run (P5-07: 60 s). */
+    playgroundTimeoutMs: number;
   };
 }
 
-export const DEFAULT_PROVIDER_SETTINGS = { testTimeoutMs: 30_000, modelsCacheTtlMs: 60 * MINUTE };
+export const DEFAULT_PROVIDER_SETTINGS = {
+  testTimeoutMs: 30_000,
+  modelsCacheTtlMs: 60 * MINUTE,
+  playgroundTimeoutMs: 60_000,
+};
 
 /** OWASP-recommended argon2id baseline: 19 MiB, 2 iterations, 1 lane. */
 export const DEFAULT_PASSWORD_PARAMS = { memoryCost: 19_456, timeCost: 2, parallelism: 1 };

@@ -81,7 +81,7 @@ export function toProviderContract(doc: ProviderConnectionDoc): ProviderConnecti
   };
 }
 
-function callError(error: ProviderError): ProviderCallError {
+export function callError(error: ProviderError): ProviderCallError {
   return { category: error.category, message: error.message, retryable: error.retryable };
 }
 
@@ -177,6 +177,9 @@ export function createProvidersService({ repos, config, audit, now = () => new D
   }
 
   return {
+    /** Adapter for an interactive call by another module (e.g. the prompt playground). */
+    openAdapter: adapterFor,
+
     async list(auth: AuthContext): Promise<ProviderConnection[]> {
       return (await repos.providers.list(ctx(auth))).map(toProviderContract);
     },

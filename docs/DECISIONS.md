@@ -168,3 +168,20 @@ Format: context → decision → consequences. Newest last. Changing an accepted
 - Provider connections are hard-deleted (with an audit event) so a deleted key does not linger in the database.
 
 **Consequences.** A DNS answer can still change between the check and the SDK's own connection (DNS rebinding). Pinning the connection to the checked address is part of the Phase 11 SSRF hardening; it is listed as a known issue for Phase 4.
+
+## ADR-020 — Prompt templates, versions and the playground
+
+**Status:** Accepted (2026-11-29)
+
+**Context.** Phase 5 needs reusable prompt templates that are safe to render with untrusted input (webhook payloads arrive in Phase 6), immutable history with diff and restore, and an interactive playground.
+
+**Decision.**
+- **Own template language, not a general engine.** `packages/core/src/template` implements `{{ path | filter }}` with dotted paths and array indexes, five fixed filters (`upper`, `lower`, `trim`, `json`, `default(literal)`) and `\{{` escaping. There are no expressions, calls or loops. Values are read only through own properties of plain objects and arrays. `__proto__`, `prototype` and `constructor` are rejected at parse time, and input is copied into prototype-free objects. Handlebars/Liquid/Nunjucks were rejected: their helpers, partials and prototype-access options are attack surface this feature does not need. Templates are limited to 50,000 characters and rendered output to 1 MB.
+- **Typed variables:** `string | number | boolean | json | enum`, each with required, default (stored as text and parsed by type), description and enum options. Definitions are inferred from usage (dotted path or `json` → json; numeric/boolean `default(…)` → number/boolean) and synced in the editor while typing; definitions the user already has are kept, and mismatches are warnings. A template variable without a definition is a save-time validation error.
+- **Versions:** the `prompts` document holds the current definition for listing; every save writes an immutable `promptVersions` snapshot (name, description, tags, content and settings), in one transaction with a compare-and-set on `latestVersion`. A stale `baseVersion` gets 409, so concurrent editors cannot overwrite each other. Version documents reject every update operation. Restoring copies an old snapshot into a new version (`restoredFrom`). Prompts are archived (`archivedAt`), never deleted; archived prompts are read-only.
+- **JSON output** is validated with **Ajv 8** (`ajv@8.20.0`, the de facto JSON Schema validator; compiled validators cached by schema text, schemas over 100 KB rejected). Schemas are checked at save time; model output wrapped in a Markdown code fence is accepted.
+- **Playground** is the second interactive provider call allowed in the API (CLAUDE.md §2.3.6): editors only, the per-IP provider-call rate limit, a 60 s hard timeout. It runs the editor's current (possibly unsaved) content, stores the last 20 runs per prompt (`playgroundRuns`), and reports provider failures as part of the result. Cost uses the Settings → Pricing table and is labelled an estimate.
+- **Import/export** files carry `format: "triggerx.prompts"` and `schemaVersion: 1`. Connections travel by name and type (IDs differ between installations). On import, every prompt is validated before any is created, name clashes get a numeric suffix, and unmatched connections are reported.
+- **Diff** is a small line-based LCS in `packages/shared` (no dependency); the web compares two version snapshots field by field.
+
+**Consequences.** The template language can grow (e.g. more filters) without breaking existing templates; anything that would execute code stays out. The editor imports the template engine through `@triggerx/core/template` (pure, no Node built-ins), so mock mode and the API render identically.

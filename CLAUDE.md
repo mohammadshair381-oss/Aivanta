@@ -254,6 +254,7 @@ When stopping, add the blocker to PROGRESS.md → "Blockers & pending approvals"
 | `pnpm verify` | **Phase gate:** boundary check + formatting + lint + typecheck + tests + build (with bundle budget) + E2E (via Turborepo) |
 | `pnpm screenshots` | Regenerate UI review screenshots (`docs/screenshots/`) |
 | `pnpm test` / `pnpm test:e2e` | Unit+integration tests / end-to-end tests |
+| `pnpm coverage` | Line coverage per package; fails below the §3.4 targets (run at every phase gate) |
 | `pnpm setup:node` | Windows: fetch the pinned project-local Node 24.22.3 (auto-used when system Node < 24.22 — ADR-013) |
 | `pnpm secrets:generate-key` / `secrets:rotate` | Create a master key / re-encrypt stored secrets under the current key (ADR-018) |
 | `pnpm providers:live-smoke` | Opt-in real-provider check; needs an explicit flag and user keys — **never run without user approval** |

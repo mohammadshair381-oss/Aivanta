@@ -17,6 +17,7 @@
     "lint": "node scripts/turbo.mjs run lint",
     "typecheck": "node scripts/turbo.mjs run typecheck",
     "test": "node scripts/turbo.mjs run test",
+    "coverage": "node scripts/coverage.mjs",
     "setup:node": "node scripts/node-runtime.mjs",
     "check:boundaries": "node packages/config/boundaries/cli.mjs",
     "format": "prettier --write .",
@@ -33,6 +34,7 @@
   },
   "devDependencies": {
     "@triggerx/config": "workspace:*",
+    "@vitest/coverage-v8": "5.1.2",
     "prettier": "3.10.1",
     "turbo": "2.11.13",
     "typescript": "6.0.3"

@@ -1,85 +1,293 @@
+// Prompt editor (P5-10): template with highlighting, variables, model settings, playground and
+// version history. Viewers and archived prompts are read-only.
 import { zodResolver } from '@hookform/resolvers/zod';
-import { type PromptDetail, outputFormatSchema } from '@triggerx/shared';
-import { SaveIcon } from 'lucide-react';
-import { useEffect, useId } from 'react';
-import { Controller, useForm, useWatch } from 'react-hook-form';
-import { Link, useParams } from 'react-router';
+import type { PromptDetail } from '@triggerx/shared';
+import { ArchiveIcon, ArchiveRestoreIcon, CopyIcon, DownloadIcon } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { type UseFormReturn, useForm, useFormState, useWatch } from 'react-hook-form';
+import { useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
-import { z } from 'zod';
-import { CodeEditor } from '@/components/common/code-editor';
-import { SelectField, TextField } from '@/components/common/form-fields';
 import { PageHeader } from '@/components/common/page-header';
 import { ErrorState, PageSkeleton } from '@/components/common/states';
+import { UnsavedChangesGuard } from '@/components/common/unsaved-changes-guard';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { FieldGroup } from '@/components/ui/field';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { usePrompt, useProviders } from '@/lib/api/hooks';
-import { formatDateTime } from '@/lib/format';
+import { TextField } from '@/components/common/form-fields';
+import { ApiRequestError, describeError } from '@/lib/api/client';
+import { usePrompt } from '@/lib/api/hooks';
+import {
+  fetchPromptExport,
+  useCreatePrompt,
+  useDuplicatePrompt,
+  useSavePrompt,
+  useSetPromptArchived,
+} from '@/lib/api/prompt-hooks';
+import { downloadJson } from '@/lib/download';
+import { usePermissions } from '@/lib/permissions';
+import { PlaygroundPanel } from './editor/playground-panel';
+import {
+  EMPTY_PROMPT_FORM,
+  type PromptFormValues,
+  formFromDetail,
+  promptFormSchema,
+  snapshotFromForm,
+} from './editor/prompt-form';
+import { SaveVersionDialog } from './editor/save-dialog';
+import { SettingsPanel } from './editor/settings-panel';
+import { TemplatePanel } from './editor/template-panel';
+import { VariablesPanel } from './editor/variables-panel';
+import { VersionsPanel } from './editor/versions-panel';
 
-const promptFormSchema = z.object({
-  name: z.string().trim().min(1, 'Name is required').max(100),
-  description: z.string().max(500),
-  systemPrompt: z.string().max(20_000),
-  template: z.string().trim().min(1, 'The template cannot be empty').max(50_000),
-  connectionId: z.string().min(1, 'Choose a provider connection'),
-  model: z.string().trim().min(1, 'Model is required').max(120),
-  temperature: z.number({ error: 'Enter a number' }).min(0, 'Minimum is 0').max(2, 'Maximum is 2'),
-  maxTokens: z
-    .number({ error: 'Enter a number' })
-    .int('Whole numbers only')
-    .min(1, 'Minimum is 1')
-    .max(200_000),
-  outputFormat: outputFormatSchema,
-});
-type PromptForm = z.infer<typeof promptFormSchema>;
+/** Show API field errors on the form; anything else becomes a toast. */
+function applyApiError(form: UseFormReturn<PromptFormValues>, error: unknown) {
+  if (error instanceof ApiRequestError && Array.isArray(error.details)) {
+    const issues = error.details as Array<{ path: string; message: string }>;
+    for (const issue of issues) {
+      const field = issue.path.replace(/^body\./, '').split('.')[0] ?? '';
+      const target =
+        field === 'tags'
+          ? 'tagsText'
+          : field === 'settings'
+            ? issue.path.includes('jsonSchema')
+              ? 'jsonSchemaText'
+              : 'model'
+            : field;
+      if (target in EMPTY_PROMPT_FORM)
+        form.setError(target as keyof PromptFormValues, { message: issue.message });
+    }
+    toast.error(issues.map((i) => i.message).join('; '));
+    return;
+  }
+  toast.error(describeError(error));
+}
 
-const EMPTY: PromptForm = {
-  name: '',
-  description: '',
-  systemPrompt: '',
-  template: 'Summarise the following for {{audience}}:\n\n{{input}}',
-  connectionId: '',
-  model: '',
-  temperature: 0.7,
-  maxTokens: 1024,
-  outputFormat: 'markdown',
-};
+function DetailsCard({ form, readOnly }: { form: UseFormReturn<PromptFormValues>; readOnly: boolean }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Details</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <fieldset disabled={readOnly} className="contents">
+          <FieldGroup>
+            <TextField control={form.control} name="name" label="Name" />
+            <TextField control={form.control} name="description" label="Description" multiline rows={2} />
+            <TextField
+              control={form.control}
+              name="tagsText"
+              label="Tags"
+              placeholder="news, daily"
+              description="Comma-separated."
+            />
+          </FieldGroup>
+        </fieldset>
+      </CardContent>
+    </Card>
+  );
+}
 
-const toForm = (p: PromptDetail): PromptForm => ({
-  name: p.name,
-  description: p.description,
-  systemPrompt: p.systemPrompt,
-  template: p.template,
-  connectionId: p.connection?.id ?? '',
-  model: p.model ?? '',
-  temperature: p.temperature,
-  maxTokens: p.maxTokens,
-  outputFormat: p.outputFormat,
-});
+function EditorForm({ prompt }: { prompt: PromptDetail | null }) {
+  const navigate = useNavigate();
+  const { canEdit } = usePermissions();
+  const form = useForm<PromptFormValues>({
+    resolver: zodResolver(promptFormSchema),
+    defaultValues: prompt ? formFromDetail(prompt) : EMPTY_PROMPT_FORM,
+  });
+  const { isDirty } = useFormState({ control: form.control });
+  const variables = useWatch({ control: form.control, name: 'variables' });
+  const createPrompt = useCreatePrompt();
+  const savePrompt = useSavePrompt();
+  const duplicate = useDuplicatePrompt();
+  const setArchived = useSetPromptArchived();
+  // Set after creating a prompt; navigation waits until the reset form is no longer dirty.
+  const [redirectTo, setRedirectTo] = useState<string | null>(null);
+  useEffect(() => {
+    if (redirectTo && !isDirty) void navigate(redirectTo, { replace: true });
+  }, [redirectTo, isDirty, navigate]);
+  const archived = prompt?.archived ?? false;
+  const readOnly = !canEdit || archived;
 
-/** Variables referenced as {{name}} or {{name | filter}} in the template. */
-export function detectVariables(template: string): string[] {
-  const names = [...template.matchAll(/\{\{\s*([A-Za-z_][A-Za-z0-9_]*)/g)].map((m) => m[1] as string);
-  return [...new Set(names)];
+  // A newer version from the server (save, restore) replaces the form content.
+  const loadedVersion = useRef(prompt?.latestVersion);
+  useEffect(() => {
+    if (prompt && prompt.latestVersion !== loadedVersion.current) {
+      loadedVersion.current = prompt.latestVersion;
+      form.reset(formFromDetail(prompt));
+    }
+  }, [prompt, form]);
+
+  const save = (note: string) =>
+    new Promise<boolean>((resolve) => {
+      void form.handleSubmit(
+        async (values) => {
+          try {
+            if (prompt) {
+              const saved = await savePrompt.mutateAsync({
+                id: prompt.id,
+                ...snapshotFromForm(values),
+                note,
+                baseVersion: prompt.latestVersion,
+              });
+              loadedVersion.current = saved.latestVersion;
+              form.reset(formFromDetail(saved));
+              toast.success(`Saved version ${saved.latestVersion}`);
+            } else {
+              const created = await createPrompt.mutateAsync({ ...snapshotFromForm(values), note });
+              form.reset(formFromDetail(created));
+              toast.success(`Prompt "${created.name}" created`);
+              setRedirectTo(`/prompts/${created.id}`);
+            }
+            resolve(true);
+          } catch (error) {
+            applyApiError(form, error);
+            resolve(false);
+          }
+        },
+        () => {
+          toast.error('Fix the highlighted fields first');
+          resolve(false);
+        },
+      )();
+    });
+
+  const editor = (
+    <div className="grid gap-6 lg:grid-cols-3">
+      <div className="space-y-6 lg:col-span-2">
+        <TemplatePanel control={form.control} readOnly={readOnly} />
+        <VariablesPanel form={form} readOnly={readOnly} />
+      </div>
+      <div className="space-y-6">
+        <DetailsCard form={form} readOnly={readOnly} />
+        <SettingsPanel control={form.control} readOnly={readOnly} />
+      </div>
+    </div>
+  );
+
+  return (
+    <>
+      <UnsavedChangesGuard when={isDirty && !readOnly} />
+      <PageHeader
+        title={prompt ? prompt.name : 'New prompt'}
+        description={
+          prompt ? (
+            <span className="flex flex-wrap items-center gap-2">
+              Version {prompt.latestVersion}
+              {archived ? <Badge variant="secondary">Archived — read-only</Badge> : null}
+              {isDirty && !readOnly ? <Badge variant="outline">Unsaved changes</Badge> : null}
+            </span>
+          ) : (
+            'A reusable, versioned prompt template.'
+          )
+        }
+        actions={
+          <div className="flex flex-wrap gap-2">
+            {prompt ? (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() =>
+                  void fetchPromptExport([prompt.id]).then(
+                    (file) =>
+                      downloadJson(
+                        file,
+                        `prompt-${prompt.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.json`,
+                      ),
+                    (error: unknown) => toast.error(describeError(error)),
+                  )
+                }
+              >
+                <DownloadIcon aria-hidden="true" />
+                Export
+              </Button>
+            ) : null}
+            {prompt && canEdit ? (
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={duplicate.isPending}
+                  onClick={() =>
+                    duplicate.mutate(prompt.id, {
+                      onSuccess: (copy) => {
+                        toast.success(`Created "${copy.name}"`);
+                        void navigate(`/prompts/${copy.id}`);
+                      },
+                      onError: (error) => toast.error(describeError(error)),
+                    })
+                  }
+                >
+                  <CopyIcon aria-hidden="true" />
+                  Duplicate
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={setArchived.isPending}
+                  onClick={() =>
+                    setArchived.mutate(
+                      { id: prompt.id, archived: !archived },
+                      {
+                        onSuccess: () => toast.success(archived ? 'Prompt restored' : 'Prompt archived'),
+                        onError: (error) => toast.error(describeError(error)),
+                      },
+                    )
+                  }
+                >
+                  {archived ? <ArchiveRestoreIcon aria-hidden="true" /> : <ArchiveIcon aria-hidden="true" />}
+                  {archived ? 'Restore' : 'Archive'}
+                </Button>
+              </>
+            ) : null}
+            {!readOnly ? (
+              <SaveVersionDialog
+                nextVersion={(prompt?.latestVersion ?? 0) + 1}
+                disabled={Boolean(prompt) && !isDirty}
+                pending={savePrompt.isPending || createPrompt.isPending}
+                onSave={save}
+              />
+            ) : null}
+          </div>
+        }
+      />
+      {prompt ? (
+        <Tabs defaultValue="editor">
+          <TabsList>
+            <TabsTrigger value="editor">Editor</TabsTrigger>
+            <TabsTrigger value="playground">Playground</TabsTrigger>
+            <TabsTrigger value="versions">Versions ({prompt.versions.length})</TabsTrigger>
+          </TabsList>
+          {/* forceMount keeps the editor's state while other tabs are open. */}
+          <TabsContent value="editor" forceMount className="pt-2 data-[state=inactive]:hidden">
+            {editor}
+          </TabsContent>
+          <TabsContent value="playground" className="pt-2">
+            <PlaygroundPanel
+              promptId={prompt.id}
+              baseVersion={prompt.latestVersion}
+              getContent={() => snapshotFromForm(form.getValues())}
+              variables={variables}
+              canRun={canEdit && !archived}
+            />
+          </TabsContent>
+          <TabsContent value="versions" className="pt-2">
+            <VersionsPanel prompt={prompt} canEdit={canEdit && !archived} isDirty={isDirty} />
+          </TabsContent>
+        </Tabs>
+      ) : (
+        editor
+      )}
+    </>
+  );
 }
 
 export function PromptEditorPage() {
   const { promptId } = useParams();
-  const isNew = !promptId;
   const { data: prompt, isPending, error, refetch } = usePrompt(promptId);
-  const providers = useProviders();
-  const templateId = useId();
-  const form = useForm<PromptForm>({ resolver: zodResolver(promptFormSchema), defaultValues: EMPTY });
-  const { control, handleSubmit, reset } = form;
-  const template = useWatch({ control, name: 'template' });
-
-  useEffect(() => {
-    if (prompt) reset(toForm(prompt));
-  }, [prompt, reset]);
-
-  if (!isNew && error) {
+  if (!promptId) return <EditorForm prompt={null} />;
+  if (error) {
     return (
       <>
         <PageHeader title="Prompt" />
@@ -87,159 +295,9 @@ export function PromptEditorPage() {
       </>
     );
   }
-  if (!isNew && isPending) return <PageSkeleton />;
-
-  const onSubmit = handleSubmit((values) => {
-    toast.success(isNew ? `Prompt "${values.name}" created` : `Saved a new version of "${values.name}"`);
-    reset(values);
-  });
-
-  const variables = detectVariables(template);
-
-  return (
-    <>
-      <PageHeader
-        title={isNew ? 'New prompt' : (prompt?.name ?? 'Prompt')}
-        description={isNew ? 'A reusable, versioned prompt template.' : `Version ${prompt?.latestVersion}`}
-      />
-      <Tabs defaultValue="editor">
-        <TabsList>
-          <TabsTrigger value="editor">Editor</TabsTrigger>
-          {!isNew ? <TabsTrigger value="versions">Versions</TabsTrigger> : null}
-        </TabsList>
-        <TabsContent value="editor" className="pt-2">
-          <form onSubmit={onSubmit} noValidate className="grid gap-6 lg:grid-cols-3">
-            <div className="space-y-6 lg:col-span-2">
-              <Card>
-                <CardHeader>
-                  <CardTitle>Template</CardTitle>
-                  <CardDescription>
-                    Use <code>{'{{variable}}'}</code> placeholders. Values come from the trigger input.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <FieldGroup>
-                    <TextField
-                      control={control}
-                      name="systemPrompt"
-                      label="System prompt"
-                      multiline
-                      rows={3}
-                    />
-                    <Controller
-                      control={control}
-                      name="template"
-                      render={({ field, fieldState }) => (
-                        <Field data-invalid={fieldState.invalid || undefined}>
-                          <FieldLabel id={templateId}>Prompt template</FieldLabel>
-                          <CodeEditor
-                            value={field.value}
-                            onChange={field.onChange}
-                            label="Prompt template"
-                            minHeight="14rem"
-                          />
-                          <FieldError errors={[fieldState.error]} />
-                        </Field>
-                      )}
-                    />
-                  </FieldGroup>
-                </CardContent>
-              </Card>
-            </div>
-            <div className="space-y-6">
-              <Card>
-                <CardHeader>
-                  <CardTitle>Details</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <FieldGroup>
-                    <TextField control={control} name="name" label="Name" />
-                    <TextField control={control} name="description" label="Description" multiline rows={2} />
-                  </FieldGroup>
-                </CardContent>
-              </Card>
-              <Card>
-                <CardHeader>
-                  <CardTitle>Model</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <FieldGroup>
-                    <SelectField
-                      control={control}
-                      name="connectionId"
-                      label="Provider connection"
-                      options={(providers.data?.items ?? []).map((p) => ({ value: p.id, label: p.name }))}
-                    />
-                    <TextField control={control} name="model" label="Model" placeholder="e.g. gpt-4.1" />
-                    <div className="grid grid-cols-2 gap-4">
-                      <TextField control={control} name="temperature" label="Temperature" type="number" />
-                      <TextField control={control} name="maxTokens" label="Max tokens" type="number" />
-                    </div>
-                    <SelectField
-                      control={control}
-                      name="outputFormat"
-                      label="Output format"
-                      options={outputFormatSchema.options.map((value) => ({
-                        value,
-                        label: value.toUpperCase(),
-                      }))}
-                    />
-                  </FieldGroup>
-                </CardContent>
-              </Card>
-              <Card>
-                <CardHeader>
-                  <CardTitle>Variables</CardTitle>
-                  <CardDescription>Detected from the template.</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  {variables.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">No variables used.</p>
-                  ) : (
-                    <ul className="flex flex-wrap gap-1.5" aria-label="Detected variables">
-                      {variables.map((name) => (
-                        <li key={name}>
-                          <Badge variant="secondary" className="font-mono">
-                            {name}
-                          </Badge>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </CardContent>
-              </Card>
-              <div className="flex gap-2">
-                <Button type="submit">
-                  <SaveIcon aria-hidden="true" />
-                  {isNew ? 'Create prompt' : 'Save version'}
-                </Button>
-                <Button variant="outline" asChild>
-                  <Link to="/prompts">Cancel</Link>
-                </Button>
-              </div>
-            </div>
-          </form>
-        </TabsContent>
-        {prompt ? (
-          <TabsContent value="versions" className="pt-2">
-            <ol className="divide-y rounded-lg border" aria-label="Version history">
-              {prompt.versions.map((version) => (
-                <li key={version.version} className="flex flex-wrap items-center justify-between gap-2 p-3">
-                  <div>
-                    <p className="font-medium">Version {version.version}</p>
-                    <p className="text-sm text-muted-foreground">{version.note}</p>
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    {version.author} · {formatDateTime(version.createdAt)}
-                  </p>
-                </li>
-              ))}
-            </ol>
-          </TabsContent>
-        ) : null}
-      </Tabs>
-    </>
-  );
+  if (isPending) return <PageSkeleton />;
+  // Keyed by ID so switching prompts (e.g. after duplicating) starts a fresh form.
+  return <EditorForm key={prompt.id} prompt={prompt} />;
 }
 
 export { PromptEditorPage as Component };

@@ -17,11 +17,20 @@ import {
   counterSchema,
   settingSchema,
 } from './operations';
+import {
+  type PlaygroundRunDoc,
+  type PromptDoc,
+  type PromptVersionDoc,
+  playgroundRunSchema,
+  promptSchema,
+  promptVersionSchema,
+} from './prompts';
 import { type ProviderConnectionDoc, providerConnectionSchema } from './providers';
 import { type SystemInfo, systemInfoSchema } from './system-info';
 
 export * from './identity';
 export * from './operations';
+export * from './prompts';
 export * from './providers';
 export * from './system-info';
 export * from './workspace-scope';
@@ -36,6 +45,9 @@ export interface Models {
   Setting: Model<SettingDoc>;
   Counter: Model<CounterDoc>;
   ProviderConnection: Model<ProviderConnectionDoc>;
+  Prompt: Model<PromptDoc>;
+  PromptVersion: Model<PromptVersionDoc>;
+  PlaygroundRun: Model<PlaygroundRunDoc>;
 }
 
 /** Register every model on a connection. Each phase adds its models here. */
@@ -53,5 +65,8 @@ export function registerModels(connection: Connection): Models {
       'ProviderConnection',
       providerConnectionSchema,
     ),
+    Prompt: connection.model<PromptDoc>('Prompt', promptSchema),
+    PromptVersion: connection.model<PromptVersionDoc>('PromptVersion', promptVersionSchema),
+    PlaygroundRun: connection.model<PlaygroundRunDoc>('PlaygroundRun', playgroundRunSchema),
   };
 }

@@ -20,6 +20,10 @@ import { authRoutes } from './modules/auth/auth.routes';
 import { createAuthService } from './modules/auth/auth.service';
 import type { PasswordHasher } from './modules/auth/passwords';
 import { createSessionService } from './modules/auth/sessions';
+import { createPlaygroundService } from './modules/prompts/playground.service';
+import { promptsRoutes } from './modules/prompts/prompts.routes';
+import { createPromptsService } from './modules/prompts/prompts.service';
+import { createPromptTransferService } from './modules/prompts/transfer.service';
 import { createPricingService } from './modules/providers/pricing.service';
 import { providersRoutes } from './modules/providers/providers.routes';
 import { createProvidersService } from './modules/providers/providers.service';
@@ -100,10 +104,25 @@ export function createApp(deps: AppDependencies): App {
     createAdapter: deps.createProviderAdapter,
   });
   const pricingService = createPricingService({ repos, audit, now: deps.now });
+  const promptsService = createPromptsService({ repos, audit });
+  const playgroundService = createPlaygroundService({
+    repos,
+    config,
+    prompts: promptsService,
+    providers: providersService,
+    pricing: pricingService,
+  });
+  const transferService = createPromptTransferService({
+    repos,
+    audit,
+    prompts: promptsService,
+    now: deps.now,
+  });
   const routes: AnyRoute[] = [
     ...authRoutes(authService),
     ...usersRoutes(usersService),
     ...providersRoutes(providersService, pricingService),
+    ...promptsRoutes(promptsService, playgroundService, transferService),
   ];
 
   // Interactive API docs (development only) are mounted before helmet's strict CSP.

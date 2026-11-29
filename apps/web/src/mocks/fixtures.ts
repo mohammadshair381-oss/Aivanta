@@ -144,10 +144,17 @@ export function createFixtures(nowDate: Date = new Date()): MockFixtures {
       systemPrompt: 'You are a precise, concise assistant. Never invent facts.',
       template:
         outputFormat === 'json'
-          ? `Analyse the following input and answer with JSON only.\n\nInput:\n{{input}}\n\nLanguage: {{language | default: "en"}}`
+          ? `Analyse the following input and answer with JSON only.\n\nInput:\n{{input}}\n\nLanguage: {{ language | default("en") }}`
           : `Write a ${name.toLowerCase()} for {{audience}}.\n\nSource material:\n{{input}}`,
       variables: [
-        { name: 'input', type: 'string', required: true, defaultValue: null, description: 'Source text' },
+        {
+          name: 'input',
+          type: 'string',
+          required: true,
+          defaultValue: null,
+          description: 'Source text',
+          options: [],
+        },
         outputFormat === 'json'
           ? {
               name: 'language',
@@ -155,6 +162,7 @@ export function createFixtures(nowDate: Date = new Date()): MockFixtures {
               required: false,
               defaultValue: 'en',
               description: 'Answer language',
+              options: [],
             }
           : {
               name: 'audience',
@@ -162,14 +170,31 @@ export function createFixtures(nowDate: Date = new Date()): MockFixtures {
               required: true,
               defaultValue: 'the team',
               description: 'Who reads it',
+              options: [],
             },
       ],
-      temperature: outputFormat === 'json' ? 0 : 0.7,
-      maxTokens: 1024,
+      settings: {
+        connectionId: provider.id,
+        model: provider.defaultModel,
+        temperature: outputFormat === 'json' ? 0 : 0.7,
+        maxTokens: 1024,
+        topP: null,
+        outputFormat,
+        jsonSchema:
+          outputFormat === 'json'
+            ? {
+                type: 'object',
+                properties: { summary: { type: 'string' }, score: { type: 'number' } },
+                required: ['summary'],
+              }
+            : null,
+      },
+      createdAt: iso(now - (index * 9 + 2 + versionsCount * 30) * HOUR),
       versions: Array.from({ length: versionsCount }, (_, v) => ({
         version: versionsCount - v,
         author: (users[v % 2] as User).name,
         note: v === versionsCount - 1 ? 'Initial version' : `Refined wording (rev ${versionsCount - v})`,
+        restoredFrom: null,
         createdAt: iso(now - (index * 9 + 2 + v * 30) * HOUR),
       })),
     };

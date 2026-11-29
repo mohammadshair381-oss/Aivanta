@@ -16,6 +16,7 @@ export function ModelPicker({
   onBlur,
   error,
   placeholder,
+  label = 'Default model',
 }: {
   /** Saved connection to load models from; omitted while creating a connection. */
   connectionId?: string;
@@ -24,6 +25,7 @@ export function ModelPicker({
   onBlur?: () => void;
   error?: { message?: string };
   placeholder?: string;
+  label?: string;
 }) {
   const id = useId();
   const listId = `${id}-models`;
@@ -45,7 +47,7 @@ export function ModelPicker({
 
   return (
     <Field data-invalid={error ? true : undefined}>
-      <FieldLabel htmlFor={id}>Default model</FieldLabel>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
       <div className="flex gap-2">
         <Input
           id={id}

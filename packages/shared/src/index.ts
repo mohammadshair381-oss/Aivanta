@@ -10,3 +10,4 @@ export * from './contracts/providers';
 export * from './contracts/routes';
 export * from './contracts/runs';
 export * from './contracts/triggers';
+export * from './diff';

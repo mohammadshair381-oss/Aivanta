@@ -10,10 +10,10 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 
 | | |
 |---|---|
-| **Current phase** | Phase 5: Prompt Management |
-| **State** | Phases 1–4 ✅ complete (2026-11-28; Atlas live checks pending D2). Phase 5 starting. |
-| **Next action** | Build Phase 5, then continue automatically through Phase 12. |
-| **Last updated** | 2026-11-28 |
+| **Current phase** | Phase 6: Trigger Management |
+| **State** | Phases 1–5 ✅ complete (2026-11-29; Atlas live checks pending D2). Phase 6 starting. |
+| **Next action** | Build Phase 6, then continue automatically through Phase 12. |
+| **Last updated** | 2026-11-29 |
 
 ## Phase summary
 
@@ -23,7 +23,7 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 | 2 | Dashboard UI | ✅ | 2026-11-28 | 2026-11-28 | 11 / 11 |
 | 3 | Backend & Authentication | ✅ | 2026-11-28 | 2026-11-28 | 15 / 15 |
 | 4 | AI Provider Connections | ✅ | 2026-11-28 | 2026-11-28 | 12 / 12 |
-| 5 | Prompt Management | ⬜ | — | — | 0 / 12 |
+| 5 | Prompt Management | ✅ | 2026-11-28 | 2026-11-29 | 12 / 12 |
 | 6 | Trigger Management | ⬜ | — | — | 0 / 12 |
 | 7 | Scheduling Engine | ⬜ | — | — | 0 / 13 |
 | 8 | 24/7 Execution Engine | ⬜ | — | — | 0 / 18 |
@@ -31,7 +31,7 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 | 10 | Workflow Automation | ⬜ | — | — | 0 / 12 |
 | 11 | Monitoring & Security | ⬜ | — | — | 0 / 13 |
 | 12 | Deployment & Final QA | ⬜ | — | — | 0 / 14 |
-| | **Total** | | | | **54 / 160** |
+| | **Total** | | | | **66 / 160** |
 
 ## Blockers & pending approvals
 
@@ -161,24 +161,27 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 - The worker gets `TRIGGERX_MASTER_KEY` in Phase 8, when it starts calling providers.
 - Live-mode pages whose APIs arrive in later phases still show their error state (unchanged from Phase 3).
 
-## Phase 5 — Prompt Management · ⬜
+## Phase 5 — Prompt Management · ✅ (2026-11-29)
 
 | ID | Criterion (short) | Status | Evidence |
 |---|---|---|---|
-| P5-01 | prompts / promptVersions / tags, soft delete | ⬜ | |
-| P5-02 | Safe template engine (no code exec, no prototype access) | ⬜ | |
-| P5-03 | Typed variable definitions + auto-detection | ⬜ | |
-| P5-04 | Model + output-format settings | ⬜ | |
-| P5-05 | Immutable versions, diff, restore | ⬜ | |
-| P5-06 | Render-preview endpoint | ⬜ | |
-| P5-07 | Playground run (60 s timeout) + history | ⬜ | |
-| P5-08 | JSON output schema validation | ⬜ | |
-| P5-09 | Search/filter/sort, duplicate, archive, import/export | ⬜ | |
-| P5-10 | Prompt editor UI | ⬜ | |
-| P5-11 | RBAC read-only viewers + audit | ⬜ | |
-| P5-12 | Template-safety, versioning, playground tests + E2E | ⬜ | |
+| P5-01 | Workspace-scoped `prompts` + immutable `promptVersions`, indexes, archive | ✅ | `packages/db/src/models/prompts.ts`: unique `{workspaceId, nameKey}`, `{workspaceId, archivedAt, updatedAt}`, `{workspaceId, archivedAt, nameKey}`, `{workspaceId, tags, updatedAt}`; versions unique `{workspaceId, promptId, version}`. `prompts.test.ts` (db, 10): no `COLLSCAN` for the three list queries; archive (`archivedAt`) instead of delete, archived prompts read-only; workspace isolation; compound indexes lead with `workspaceId` (`repositories.test.ts`) |
+| P5-02 | Safe template engine: paths, defaults, fixed filters, no code/prototype access, unknown vars are errors | ✅ | `packages/core/src/template/*`: `{{ path \| filter }}`, dotted paths and `[i]`, filters `upper/lower/trim/json/default(...)`, `\{{` escape. `template.test.ts` (16): syntax errors with line/column; `__proto__`/`prototype`/`constructor` rejected at parse time; inherited, class-instance, getter, function and Date properties never read; `__proto__`/`constructor` payloads do not pollute; code-like input rendered as text; size limits. Unknown variables are errors in rendering and block saves (API `prompts.test.ts`: `{{ stranger }}` → 400, `{{ text.__proto__ }}` → 400) |
+| P5-03 | Typed variable definitions, auto-detected, mismatch warnings | ✅ | `analyzeVariables`: type inferred from usage (dotted path/`json` → json, numeric/boolean default → number/boolean), existing definitions kept, warnings for unused, object use of non-json, enum without options, bad defaults (`template.test.ts`); editor syncs definitions while typing (`prompt-editor-page.test.tsx` "detects variables…": `customer` → json, `max` → number) and lists warnings; preview endpoint returns them |
+| P5-04 | Model settings: connection, model, temperature, max tokens, top-p, system prompt, output format + JSON Schema | ✅ | `promptSettingsSchema` + Mongoose sub-schema with ranges; connection must belong to the workspace (400 otherwise); JSON Schema only for JSON output and compiled with Ajv at save (invalid → 400). Settings panel: connection, model picker (listed models or typed ID), parameters, output format, JSON Schema editor |
+| P5-05 | Immutable versions with author + note; list, diff any two, restore → new version | ✅ | Save = transaction with compare-and-set on `latestVersion` (stale `baseVersion` → 409); 3 concurrent saves from one base → exactly one wins (db test); update/findOneAndUpdate/save on a version → `ImmutableDocumentError`. API: `GET …/versions/:v`, `POST …/versions/:v/restore` → new version with `restoredFrom`, old versions unchanged; audit `prompt.version_restore`. UI: history, field-by-field line diff (`diffLines`, `diff.test.ts`), restore with confirmation |
+| P5-06 | Render-preview endpoint (no AI call) | ✅ | `POST /api/prompts/preview` (all members): renders system + user prompt from sample values, returns errors (unknown variable, missing required) and warnings; no provider involved (`prompts.test.ts` "render preview"). Playground "Preview" button shows it |
+| P5-07 | Playground: selected connection, 60 s timeout, output/tokens/cost/latency, last 20 runs kept | ✅ | `POST /api/prompts/:id/playground` (editors, provider-call rate limit, `playgroundTimeoutMs` 60 s): Mock provider run returns output, tokens, cost (= in + 2×out micro-USD from the pricing table), latency; provider error and timeout (mock-slow vs a 1 s test limit) recorded as results; 22 runs → 20 kept, newest first (API + db tests). UI shows output, tokens, cost estimate, latency, model and recent runs |
+| P5-08 | JSON output validated against the schema; result shown | ✅ | `packages/core/src/json-schema.ts` (Ajv 8.20.0): parse (code fences accepted) + validate with paths (`json-schema.test.ts`); playground result carries `jsonValidation` — Mock `mock-json` output valid; a fake adapter returning `{"town":"Paris"}` → missing `city` + unexpected `town` (API test). UI shows a pass/fail panel with each problem |
+| P5-09 | List: search, tag filter, sort; duplicate, archive/restore, JSON import/export with schema version | ✅ | `GET /api/prompts?search&tag&archived&sort` (literal search, not regex), `GET /api/prompts/tags`; duplicate → "Copy of …" v1; archive/unarchive. Export (`?ids=` or all active) → `{format: "triggerx.prompts", schemaVersion: 1}`, connections by name+type, attachment header; import validates every prompt first (one bad → 400, nothing created), renames clashes ("(2)"), reports unmatched connections; wrong format/version → 400. UI: tag + Active/Archived/All filters, client search + column sort, row export/duplicate/archive, Import, Export all |
+| P5-10 | Editor UI: highlighted template, variables, settings, history + diff, playground, unsaved-changes guard | ✅ | `pages/prompts/prompt-editor-page.tsx` + `editor/*`: CodeMirror with `{{ }}` highlighting and inline syntax errors; variables, details and model panels; Playground and Versions tabs; save dialog with change note; `UnsavedChangesGuard` (router blocker dialog + beforeunload). Web tests 47 (+7 `prompt-editor-page.test.tsx`, incl. regression "opens a saved prompt without unsaved changes…"). Screenshots `docs/screenshots/phase-5/` (112: every route + playground and versions tabs, 1280/375 px, light/dark; reviewed) |
+| P5-11 | Viewers read-only; audit create/update/archive/restore | ✅ | Routes: reads + preview for all members, writes/playground for admin + editor (authz matrix now 37 routes × 4 callers; `prompts.test.ts` viewer gets 403 on create/save/archive/restore/duplicate/playground). Audit: `prompt.create`, `prompt.update`, `prompt.archive`, `prompt.unarchive`, `prompt.version_restore`, `prompt.import`. UI hides edit controls for viewers and archived prompts |
+| P5-12 | Engine, versioning and playground tests; E2E create → playground → save → diff → restore | ✅ | Core 42, db 48, API 73 tests (above). Live E2E `specs/live/journey.spec.ts` "prompt management (P5-12)" on the real stack: create with the Mock connection → playground preview + run (tokens, "≈ $" cost, history) → save version 2 → diff v1→v2 (Description) → restore v1 as v3 ("Restored from v1"). `pnpm verify`: 352 unit/integration + 284 E2E passed |
 
-**Notes / known issues:** —
+**Notes / known issues:**
+- Typing a placeholder character by character (CodeMirror auto-closes `{{`) infers its type when it first appears; later filters don't change a definition the user may have edited. The type can be changed in the variables panel.
+- New in this phase: `pnpm coverage` (lines: core 97.6 %, shared 83.5 %, providers 99.6 %, db 93.1 %, queue 100 %, api 87.8 % — all above the §3.4 targets). It had not been measured in earlier phases.
+- The Testing Library async timeout was raised to 5 s in web test setup: two editor tests timed out at the 1 s default under full-gate parallel load (lazy CodeMirror chunk, session query). Two further full parallel runs passed.
 
 ## Phase 6 — Trigger Management · ⬜
 
@@ -336,3 +339,4 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 | 2026-11-28 | 2 | **Phase 2 complete.** Tailwind + shadcn/ui design system with light/dark themes, app shell, 23 routes on contract-validated mock data, typed API client, reusable components. Gate: 100 unit/integration tests, initial JS 204.7 KB gz, 265 Playwright E2E tests (routes, states, responsive incl. table-fit guard, axe light/dark, keyboard) — passed twice. Review fixes: AA contrast token, chart focus ring, mobile table columns, route loading skeleton; mock mode moved off the MSW service worker (ADR-014). Local commit `phase 2: Dashboard UI complete`. |
 | 2026-11-28 | 3 | **Phase 3 complete.** Express 5 API with declarative route registry (auth, users, settings), workspace-scoped data layer, argon2id, server-side sessions, synchronizer-token CSRF, Mongo-backed rate limits and account lockout, RBAC with generated authz matrix, audit events, OpenAPI; web wired to live auth with session-expiry handling. Gate: 147 unit/integration tests, 271 E2E incl. a 6-step live journey on the real stack. Found and fixed: duplicate Vitest instances breaking type augmentation, TTL-vs-fake-clock test flaw, template-literal  regex bug, Vite 8 preview lock, memory exhaustion at 6 E2E workers (ADR-015/016). Local commit `phase 3: Backend & Authentication complete`. |
 | 2026-11-28 | 4 | **Phase 4 complete.** `packages/providers` (OpenAI, Anthropic, Gemini, OpenRouter, OpenAI-compatible, Mock) with a normalized interface and error taxonomy; AES-256-GCM keyring with record-bound AAD and `secrets:rotate`; outbound URL guard; `providerConnections` API with test connection, cached model listing and pricing; live Providers and Settings → Pricing UI; opt-in live smoke script (not run). Gate: 300 unit/integration tests (114 provider tests behind a network guard), 283 E2E incl. a 10-step live journey; 104 screenshots reviewed. Found and fixed: SDKs silently reading host env vars (keys, base URLs), Gemini SDK on `/v1`, Anthropic SDK 1.x bearer auth, Mongoose `new` deprecation, truncated CLI stderr on `process.exit`, mobile price inputs without labels (ADR-017/018/019). Local commit `phase 4: AI Provider Connections complete`. |
+| 2026-11-29 | 5 | **Phase 5 complete.** Safe template engine (paths, five filters, no code or prototype access) with typed, auto-detected variables; immutable versions with compare-and-set saves, diff and restore; render preview; playground on the selected connection (60 s, last 20 runs, cost estimate, Ajv JSON validation); list filters, duplicate, archive, JSON import/export; full editor UI with unsaved-changes guard. Gate: 352 unit/integration tests, 284 E2E incl. the P5-12 live journey; new `pnpm coverage` (all targets met). Found and fixed: spurious "Unsaved changes" when stored variable order differed from the template, prompt-list actions off-screen on phones, CodeMirror needing Range layout stubs in jsdom, load-dependent 1 s test waits (ADR-020). Local commit `phase 5: Prompt Management complete`. |

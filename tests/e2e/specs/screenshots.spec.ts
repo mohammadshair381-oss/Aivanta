@@ -12,7 +12,7 @@ const outputDir = path.resolve(
   'docs',
   'screenshots',
   // Folder per phase, e.g. SCREENSHOTS_DIR=phase-3 pnpm screenshots (default: latest UI review).
-  process.env.SCREENSHOTS_DIR ?? 'phase-4',
+  process.env.SCREENSHOTS_DIR ?? 'phase-5',
 );
 
 const VIEWPORTS = [
@@ -70,6 +70,36 @@ for (const viewport of VIEWPORTS) {
       await expect(edit.getByRole('status').getByText('Connection works')).toBeVisible();
       await edit.getByRole('button', { name: 'Test now' }).scrollIntoViewIfNeeded();
       await shot('provider-edit-dialog');
+    });
+  }
+}
+
+// Prompt editor tabs (Phase 5): playground with a run, and version comparison.
+for (const viewport of VIEWPORTS) {
+  for (const theme of ['light', 'dark'] as const) {
+    test(`@screenshots prompt editor tabs ${viewport.name} ${theme}`, async ({ page }) => {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      await prepare(page, { theme });
+      const shot = (name: string) =>
+        page.screenshot({
+          path: path.join(outputDir, `${name}--${viewport.name}--${theme}.jpg`),
+          fullPage: true,
+          type: 'jpeg',
+          quality: 70,
+          animations: 'disabled',
+        });
+
+      await open(page, '/prompts/prm_2', 'Support ticket triage');
+      await page.getByRole('tab', { name: 'Playground' }).click();
+      await page.getByLabel('input *').fill('My invoice is wrong and I was charged twice.');
+      await page.getByRole('button', { name: 'Preview' }).click();
+      await page.getByRole('button', { name: 'Run' }).click();
+      await expect(page.getByLabel('Run result')).toBeVisible();
+      await shot('prompt-playground');
+
+      await page.getByRole('tab', { name: /Versions/ }).click();
+      await expect(page.getByLabel(/Changes from version/)).toBeVisible();
+      await shot('prompt-versions');
     });
   }
 }

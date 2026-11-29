@@ -16,6 +16,7 @@ import {
 } from '@triggerx/shared';
 import { http, HttpResponse, delay } from 'msw';
 import { type MockFixtures, createFixtures } from './fixtures';
+import { promptHandlers } from './prompt-handlers';
 import { providerHandlers } from './provider-handlers';
 import { errorResponse, validationError } from './responses';
 
@@ -197,20 +198,7 @@ export function createHandlers(options: MockOptions) {
       ),
     ),
     detail(apiRoutes.trigger, data.triggers, 'Trigger'),
-    list(apiRoutes.prompts, () =>
-      data.prompts.map(
-        ({
-          systemPrompt: _s,
-          template: _t,
-          variables: _v,
-          temperature: _te,
-          maxTokens: _m,
-          versions: _ve,
-          ...s
-        }) => s,
-      ),
-    ),
-    detail(apiRoutes.prompt, data.prompts, 'Prompt'),
+    ...promptHandlers({ data, at, wait, scenario, currentUserName: () => currentUser?.name ?? 'You' }),
     list(apiRoutes.workflows, () => data.workflows.map(({ nodes: _n, edges: _e, ...s }) => s)),
     detail(apiRoutes.workflow, data.workflows, 'Workflow'),
     list(apiRoutes.browserTasks, () =>

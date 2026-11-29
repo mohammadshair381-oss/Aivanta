@@ -7,7 +7,7 @@ const CodeMirrorEditor = lazy(() => import('./code-editor-impl'));
 export interface CodeEditorProps {
   value: string;
   onChange?: (value: string) => void;
-  language?: 'json' | 'text';
+  language?: 'json' | 'text' | 'template';
   readOnly?: boolean;
   /** Accessible name for the editor. */
   label: string;

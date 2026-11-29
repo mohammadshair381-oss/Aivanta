@@ -7,6 +7,7 @@ import { providerKeyAad } from '@triggerx/db';
 import type { TestDatabase } from '@triggerx/db/testing';
 import { apiRoutes, type ProviderConnection, type ProviderTestResult } from '@triggerx/shared';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
+import { DEFAULT_PROVIDER_SETTINGS } from '../../config';
 import {
   TEST_KEYRING,
   type TestClient,
@@ -342,7 +343,7 @@ describe('test connection (P4-06) and model listing (P4-07)', () => {
   it('enforces the interactive timeout', async () => {
     upstreamHandler = () => undefined; // never answers
     const { admin, id } = await localConnection({
-      config: { providers: { testTimeoutMs: 150, modelsCacheTtlMs: 60 * 60_000 } },
+      config: { providers: { ...DEFAULT_PROVIDER_SETTINGS, testTimeoutMs: 150 } },
     });
     const res = await admin.write('post', apiRoutes.providerTest(id));
     expect(res.body).toMatchObject({ ok: false, error: { category: 'timeout', retryable: true } });
@@ -361,7 +362,7 @@ describe('test connection (P4-06) and model listing (P4-07)', () => {
     // A 10-minute TTL keeps the fake clock inside the test session's idle timeout.
     const { admin, id } = await localConnection({
       now: () => clock,
-      config: { providers: { testTimeoutMs: 30_000, modelsCacheTtlMs: 10 * 60_000 } },
+      config: { providers: { ...DEFAULT_PROVIDER_SETTINGS, modelsCacheTtlMs: 10 * 60_000 } },
     });
 
     const first = await admin.get(apiRoutes.providerModels(id));

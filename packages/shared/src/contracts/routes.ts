@@ -20,6 +20,18 @@ export const apiRoutes = {
   trigger: (id: string) => `/api/triggers/${encodeURIComponent(id)}`,
   prompts: '/api/prompts',
   prompt: (id: string) => `/api/prompts/${encodeURIComponent(id)}`,
+  promptTags: '/api/prompts/tags',
+  promptPreview: '/api/prompts/preview',
+  promptExport: '/api/prompts/export',
+  promptImport: '/api/prompts/import',
+  promptVersion: (id: string, version: number | string) =>
+    `/api/prompts/${encodeURIComponent(id)}/versions/${encodeURIComponent(String(version))}`,
+  promptRestore: (id: string, version: number | string) =>
+    `/api/prompts/${encodeURIComponent(id)}/versions/${encodeURIComponent(String(version))}/restore`,
+  promptArchive: (id: string) => `/api/prompts/${encodeURIComponent(id)}/archive`,
+  promptUnarchive: (id: string) => `/api/prompts/${encodeURIComponent(id)}/unarchive`,
+  promptDuplicate: (id: string) => `/api/prompts/${encodeURIComponent(id)}/duplicate`,
+  promptPlayground: (id: string) => `/api/prompts/${encodeURIComponent(id)}/playground`,
   workflows: '/api/workflows',
   workflow: (id: string) => `/api/workflows/${encodeURIComponent(id)}`,
   browserTasks: '/api/browser-tasks',
@@ -38,4 +50,15 @@ export const apiRoutes = {
  */
 export function routePattern(build: (id: string) => string, param = 'id'): string {
   return build('__param__').replace('__param__', `:${param}`);
+}
+
+/** Router pattern for a two-parameter helper, e.g. `routePattern2(apiRoutes.promptVersion, 'id', 'version')`. */
+export function routePattern2(
+  build: (a: string, b: string) => string,
+  first: string,
+  second: string,
+): string {
+  return build('__first__', '__second__')
+    .replace('__first__', `:${first}`)
+    .replace('__second__', `:${second}`);
 }

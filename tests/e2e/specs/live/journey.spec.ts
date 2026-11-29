@@ -2,6 +2,7 @@
 // because every step builds on the workspace created by the first account.
 //  - P3-14: registration, sign-in, roles, session expiry
 //  - P4-10: provider connections (Mock provider only: no real provider is ever called)
+//  - P5-12: prompt create → playground (Mock) → save version → diff → restore
 import type { Page } from '@playwright/test';
 import { expect, failedRequest, test } from '../../support/fixtures';
 import { LIVE_API_URL } from '../../support/live-stack';
@@ -204,5 +205,63 @@ test.describe('provider connections (P4-10)', () => {
     await expect(page.getByText('Pricing saved')).toBeVisible();
     await page.reload();
     await expect(page.getByLabel('Model for entry 2')).toHaveValue('gpt-e2e*');
+  });
+});
+
+test.describe('prompt management (P5-12)', () => {
+  test('create a prompt, run it in the playground, save, compare and restore versions', async ({ page }) => {
+    await signIn(page, EDITOR.email, EDITOR.password);
+    await page.goto('/prompts/new');
+    await expect(page.getByRole('heading', { level: 1, name: 'New prompt' })).toBeVisible();
+    const details = page.locator('[data-slot="card"]', { has: page.getByText('Details', { exact: true }) });
+    await details.getByLabel('Name').fill('Live digest');
+    await details.getByLabel('Tags').fill('daily, e2e');
+    // The default template uses {{ audience }} and {{ input }}; both are detected as variables.
+    await expect(page.getByRole('list', { name: 'Variable definitions' })).toContainText('audience');
+    await page.getByRole('combobox', { name: 'Provider connection' }).click();
+    await page.getByRole('option', { name: /^Demo mock/ }).click();
+    await page.getByLabel('Model', { exact: true }).fill('mock-echo');
+
+    await page.getByRole('button', { name: 'Save version' }).click();
+    const saveDialog = page.getByRole('dialog', { name: 'Save version 1' });
+    await saveDialog.getByLabel('Change note (optional)').fill('First draft');
+    await saveDialog.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Live digest' })).toBeVisible();
+    await expect(page).toHaveURL(/\/prompts\/[a-f0-9]{24}$/);
+
+    // Playground on the Mock provider: output, tokens, cost estimate, history.
+    await page.getByRole('tab', { name: 'Playground' }).click();
+    await page.getByLabel('input *').fill('Markets rallied today.');
+    await page.getByRole('button', { name: 'Preview' }).click();
+    await expect(page.getByLabel('Rendered prompt')).toContainText('Markets rallied today.');
+    await page.getByRole('button', { name: 'Run' }).click();
+    const result = page.getByLabel('Run result');
+    await expect(result).toContainText('Tokens in / out');
+    await expect(result).toContainText('≈ $');
+    await expect(page.getByText('Mock response:', { exact: false })).toBeVisible();
+    await expect(
+      page.getByRole('list', { name: 'Recent playground runs' }).getByRole('listitem'),
+    ).toHaveCount(1);
+
+    // A second version.
+    await page.getByRole('tab', { name: 'Editor' }).click();
+    await details.getByLabel('Description').fill('Morning summary for the team');
+    await page.getByRole('button', { name: 'Save version' }).click();
+    const second = page.getByRole('dialog', { name: 'Save version 2' });
+    await second.getByLabel('Change note (optional)').fill('Added a description');
+    await second.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByText('Saved version 2')).toBeVisible();
+
+    // Diff v1 → v2, then restore v1 as v3.
+    await page.getByRole('tab', { name: /Versions/ }).click();
+    const diff = page.getByLabel('Changes from version 1 to version 2');
+    await expect(diff.getByRole('heading', { name: 'Description' })).toBeVisible();
+    await expect(diff).toContainText('Morning summary for the team');
+    await page.getByRole('button', { name: 'Restore version 1' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Restore' }).click();
+    await expect(page.getByText('Restored version 1 as version 3')).toBeVisible();
+    await expect(page.getByRole('list', { name: 'Version history' })).toContainText('Restored from v1');
+    await page.getByRole('tab', { name: 'Editor' }).click();
+    await expect(details.getByLabel('Description')).toHaveValue('');
   });
 });

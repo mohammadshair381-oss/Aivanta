@@ -1,11 +1,13 @@
 import type { Database } from '../connection';
 import { createIdentityRepository } from './identity';
 import { createAuditRepository, createCounterRepository, createSettingsRepository } from './operations';
+import { createPromptRepository } from './prompts';
 import { createProviderRepository } from './providers';
 
 export * from './identity';
 export * from './ids';
 export * from './operations';
+export * from './prompts';
 export * from './providers';
 
 export function createRepositories(db: Database) {
@@ -15,6 +17,7 @@ export function createRepositories(db: Database) {
     settings: createSettingsRepository(db),
     counters: createCounterRepository(db),
     providers: createProviderRepository(db),
+    prompts: createPromptRepository(db),
   };
 }
 
