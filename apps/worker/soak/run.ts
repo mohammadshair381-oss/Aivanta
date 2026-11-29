@@ -299,6 +299,17 @@ async function main() {
     if (Date.now() >= nextKill) {
       const victim = workers.get(`slot${victimSlot}`);
       const victimId = slotIds.get(victimSlot) as string;
+      // Kill mid-job: wait (up to 60 s) until the victim is executing a run, so every kill
+      // exercises lease-expiry recovery rather than hitting an idle worker.
+      const busyBy = Date.now() + 60_000;
+      while (
+        Date.now() < busyBy &&
+        !(await db.models.Run.exists({ status: 'running', workerId: victimId }).setOptions({
+          crossWorkspace: true,
+        }))
+      ) {
+        await sleep(200);
+      }
       victim?.kill('SIGKILL');
       kills.push({ workerId: victimId, at: new Date().toISOString() });
       log('killed worker', { workerId: victimId });
