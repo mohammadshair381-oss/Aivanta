@@ -1,12 +1,12 @@
-// Step 2: what the trigger runs (a prompt or a browser task), and whether it follows new
+// Step 2: what the trigger runs (a prompt, a browser task or a workflow), and whether it follows new
 // versions or stays on a pinned one.
-import { BotIcon, GlobeIcon } from 'lucide-react';
+import { BotIcon, GlobeIcon, WorkflowIcon } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { type UseFormReturn, Controller, useWatch } from 'react-hook-form';
 import { Link } from 'react-router';
 import { SelectField } from '@/components/common/form-fields';
 import { FieldGroup } from '@/components/ui/field';
-import { useBrowserTasks, usePrompts } from '@/lib/api/hooks';
+import { useBrowserTasks, usePrompts, useWorkflows } from '@/lib/api/hooks';
 import { formatRelative } from '@/lib/format';
 import { ChoiceCards } from './choice-cards';
 import type { TriggerFormValues } from './trigger-form';
@@ -21,7 +21,8 @@ export function StepTarget({ form }: { form: UseFormReturn<TriggerFormValues> })
   const isPrompt = targetType === 'prompt';
   const prompts = usePrompts();
   const tasks = useBrowserTasks();
-  const list = isPrompt ? prompts : tasks;
+  const workflows = useWorkflows();
+  const list = isPrompt ? prompts : targetType === 'workflow' ? workflows : tasks;
   const options = (list.data?.items ?? [])
     .filter((item) => !item.archived || item.id === promptId)
     .map((item) => ({ value: item.id, label: item.name }));
@@ -42,7 +43,7 @@ export function StepTarget({ form }: { form: UseFormReturn<TriggerFormValues> })
     form.setValue('inputs', []);
   }, [targetType, form]);
 
-  const noun = isPrompt ? 'prompt' : 'browser task';
+  const noun = isPrompt ? 'prompt' : targetType === 'workflow' ? 'workflow' : 'browser task';
   return (
     <FieldGroup>
       <Controller
@@ -66,6 +67,12 @@ export function StepTarget({ form }: { form: UseFormReturn<TriggerFormValues> })
                 description: 'Open a website and work through steps.',
                 icon: GlobeIcon,
               },
+              {
+                value: 'workflow',
+                label: 'A workflow',
+                description: 'Run several steps: AI, browser, HTTP and logic.',
+                icon: WorkflowIcon,
+              },
             ]}
           />
         )}
@@ -73,7 +80,7 @@ export function StepTarget({ form }: { form: UseFormReturn<TriggerFormValues> })
       <SelectField
         control={control}
         name="promptId"
-        label={isPrompt ? 'Prompt' : 'Browser task'}
+        label={isPrompt ? 'Prompt' : targetType === 'workflow' ? 'Workflow' : 'Browser task'}
         options={options}
         placeholder={list.isPending ? 'Loading…' : options.length ? `Choose a ${noun}` : `No ${noun}s yet`}
         description={

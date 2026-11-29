@@ -68,6 +68,7 @@ export const runSummaryOf = ({
   payloadsPurged: _pp,
   steps: _s,
   artifacts: _ar,
+  workflowSteps: _ws,
   ...summary
 }: RunDetail) => summary;
 
@@ -336,6 +337,7 @@ export function triggerHandlers({ data, at, wait, scenario }: TriggerHandlerCont
         payloadsPurged: false,
         steps: [],
         artifacts: [],
+        workflowSteps: [],
       };
       data.runs.unshift(run);
       const {

@@ -24,21 +24,37 @@ describe('runMigrations', () => {
     await db.dropAndClose();
   });
 
-  it('applies the initial migration once and records it', async () => {
-    expect(await pendingMigrations(db, migrations)).toEqual(['0001-initial-system-info']);
+  it('applies every migration once, in order, and records them', async () => {
+    const ids = migrations.map((m) => m.id);
+    expect(ids.slice(0, 2)).toEqual(['0001-initial-system-info', '0002-run-step-kinds']);
+    expect(await pendingMigrations(db, migrations)).toEqual(ids);
 
     const first = await runMigrations(db, migrations);
-    expect(first).toEqual({ applied: ['0001-initial-system-info'], alreadyApplied: [] });
+    expect(first).toEqual({ applied: ids, alreadyApplied: [] });
 
     const info = await db.models.SystemInfo.findById(SYSTEM_INFO_ID).lean();
     expect(info?.product).toBe('TriggerX');
 
     const second = await runMigrations(db, migrations);
-    expect(second).toEqual({ applied: [], alreadyApplied: ['0001-initial-system-info'] });
+    expect(second).toEqual({ applied: [], alreadyApplied: ids });
     expect(await pendingMigrations(db, migrations)).toEqual([]);
 
-    const record = await db.connection.collection(MIGRATIONS_COLLECTION).findOne({});
+    const record = await db.connection.collection(MIGRATIONS_COLLECTION).findOne({ _id: ids[0] as never });
     expect(record).toMatchObject({ _id: '0001-initial-system-info', status: 'applied' });
+  });
+
+  it('0002 marks old run steps as browser steps and replaces the browser-only unique index', async () => {
+    const steps = db.connection.collection('runSteps');
+    await steps.createIndex(
+      { workspaceId: 1, runId: 1, attempt: 1, index: 1 },
+      { unique: true, name: 'workspaceId_1_runId_1_attempt_1_index_1' },
+    );
+    await steps.insertOne({ runId: 'r1', attempt: 1, index: 1, type: 'goto', status: 'succeeded' });
+    await runMigrations(db, migrations);
+    expect(await steps.findOne({ runId: 'r1' })).toMatchObject({ kind: 'browser' });
+    expect((await steps.indexes()).map((i) => i.name)).not.toContain(
+      'workspaceId_1_runId_1_attempt_1_index_1',
+    );
   });
 
   it('lets exactly one of two concurrent runners apply a migration', async () => {

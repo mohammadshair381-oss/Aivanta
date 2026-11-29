@@ -22,7 +22,7 @@ import { Types } from 'mongoose';
 import { ConflictError, NotFoundError, ServiceUnavailableError, ValidationError } from '../../errors';
 import type { AuthContext } from '../../http/auth-context';
 import type { AuditLog } from '../audit';
-import { BROWSER_NETWORK_SETTING } from './browser-tasks.service';
+import { BROWSER_NETWORK_SETTING } from '@triggerx/shared';
 
 interface Deps {
   repos: Repositories;

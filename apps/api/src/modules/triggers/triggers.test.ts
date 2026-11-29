@@ -212,9 +212,7 @@ describe('targets and input mapping (P6-03, P6-05)', () => {
         target: { type: 'workflow', id: promptId, versionPolicy: 'latest', version: null },
       }),
     );
-    expect(issuesOf(workflow.body)).toEqual([
-      'body.target.type: Workflow targets become available in a later version',
-    ]);
+    expect(issuesOf(workflow.body)).toEqual(['body.target.id: The workflow was not found']);
     const pinned = await admin.write(
       'post',
       apiRoutes.triggers,

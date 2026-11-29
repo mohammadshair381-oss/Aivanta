@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { idSchema, isoDateTimeSchema, listQuerySchema, paginatedSchema } from './common';
 import { errorCategorySchema, runStatusSchema, targetTypeSchema, triggerTypeSchema } from './enums';
 import { artifactSchema, runStepSchema } from './browser';
+import { workflowRunStepSchema } from './workflows';
 
 export const runErrorSchema = z.object({ category: errorCategorySchema, message: z.string() });
 export type RunError = z.infer<typeof runErrorSchema>;
@@ -109,6 +110,8 @@ export const runDetailSchema = runSummarySchema.extend({
   /** Browser task runs (Phase 9): one entry per executed step, and the files they saved. */
   steps: z.array(runStepSchema),
   artifacts: z.array(artifactSchema),
+  /** Workflow runs (Phase 10): one entry per node execution, for the live graph overlay. */
+  workflowSteps: z.array(workflowRunStepSchema),
 });
 export type RunDetail = z.infer<typeof runDetailSchema>;
 

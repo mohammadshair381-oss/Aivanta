@@ -2,7 +2,7 @@
 // pooled browser, step by step, under the network guard. Every step is recorded (with a screenshot
 // on failure); screenshots and HTML go to the artifact store; secrets are masked everywhere.
 import { type ArtifactStore, type Keyring, type ResolveHost, validateJsonOutput } from '@triggerx/core';
-import { type Repositories, type RunDoc, browserSessionAad, secretAad, toObjectId } from '@triggerx/db';
+import { type Repositories, type RunDoc, browserSessionAad, toObjectId } from '@triggerx/db';
 import {
   type BrowserStep,
   type BrowserTaskContent,
@@ -10,6 +10,7 @@ import {
   browserStepSchema,
 } from '@triggerx/shared';
 import { Types } from 'mongoose';
+import { createSecretLoader } from '../engine/secrets';
 import type { BrowserContext, Page } from 'playwright';
 import {
   type ExecutionContext,
@@ -21,8 +22,7 @@ import { createNetworkGuard, guardRoute } from './network-guard';
 import type { BrowserPool } from './pool';
 import { StepFailure, maskSecrets, runStep } from './steps';
 
-export const BROWSER_NETWORK_SETTING = 'browserNetwork';
-const SECRET_REF = /secrets\.([A-Z][A-Z0-9_]*)/g;
+import { BROWSER_NETWORK_SETTING } from '@triggerx/shared';
 
 export interface BrowserExecutorDependencies {
   repos: Repositories;
@@ -40,42 +40,8 @@ export function createBrowserExecutor(deps: BrowserExecutorDependencies): Execut
   const now = deps.now ?? (() => new Date());
   const { repos } = deps;
 
-  function decrypt(value: string, aad: string, what: string): string {
-    if (!deps.keyring)
-      throw new ExecutionError(
-        'auth',
-        `TRIGGERX_MASTER_KEY is not configured on the worker (needed for ${what})`,
-        false,
-      );
-    try {
-      return deps.keyring.decrypt(value, aad);
-    } catch {
-      throw new ExecutionError('auth', `The stored ${what} could not be decrypted`, false);
-    }
-  }
-
-  async function loadSecrets(
-    ctx: { workspaceId: string },
-    content: BrowserTaskContent,
-  ): Promise<Record<string, string>> {
-    const names = new Set<string>();
-    for (const match of JSON.stringify(content.steps).matchAll(SECRET_REF)) names.add(match[1] as string);
-    if (names.size === 0) return {};
-    const docs = await repos.secrets.withValues(ctx, [...names]);
-    const missing = [...names].filter((n) => !docs.some((d) => d.name === n));
-    if (missing.length)
-      throw new ExecutionError(
-        'validation',
-        `Unknown secret${missing.length > 1 ? 's' : ''}: ${missing.join(', ')}`,
-        false,
-      );
-    return Object.fromEntries(
-      docs.map((d) => [
-        d.name,
-        decrypt(d.encryptedValue, secretAad(ctx.workspaceId, d.name), `secret ${d.name}`),
-      ]),
-    );
-  }
+  const secretLoader = createSecretLoader({ repos, keyring: deps.keyring });
+  const decrypt = secretLoader.decrypt;
 
   return {
     async execute({ run, attempt, signal, log }: ExecutionContext): Promise<ExecutionResult> {
@@ -94,7 +60,7 @@ export function createBrowserExecutor(deps: BrowserExecutorDependencies): Execut
       const content = version.snapshot as unknown as BrowserTaskContent;
       const steps: BrowserStep[] = (content.steps as unknown[]).map((s) => browserStepSchema.parse(s));
       const upToStep = typeof run.context.upToStep === 'number' ? run.context.upToStep : null;
-      const secrets = await loadSecrets(ctx, content);
+      const secrets = await secretLoader.load(ctx, secretLoader.referencedIn(content.steps));
       let storageState: StorageState | undefined;
       if (content.sessionProfileId) {
         const session = await repos.browserSessions.getWithState(ctx, content.sessionProfileId.toString());

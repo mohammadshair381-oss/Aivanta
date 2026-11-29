@@ -211,43 +211,85 @@ artifactSchema.index({ workspaceId: 1, runId: 1, createdAt: 1 });
 // Retention scans expired artifacts across workspaces (files must be deleted before documents).
 artifactSchema.index({ expiresAt: 1 });
 
-/** One executed step of a browser run (P9-04, P9-10). */
+/**
+ * One executed step of a run: a browser step (P9-04, P9-10; numbered by `index` per attempt) or a
+ * workflow node (P10-05; keyed by `key`, e.g. "classify" or "each#2/enrich", rewritten in place as
+ * the node runs, waits, finishes or is skipped).
+ */
 export interface RunStepDoc {
   _id: Types.ObjectId;
   workspaceId: Types.ObjectId;
   runId: Types.ObjectId;
+  kind: 'browser' | 'workflow';
   attempt: number;
-  index: number;
+  index: number | null;
+  key: string | null;
+  nodeId: string | null;
   type: string;
   label: string;
-  status: 'succeeded' | 'failed' | 'skipped';
-  startedAt: Date;
+  status: 'running' | 'waiting' | 'succeeded' | 'failed' | 'skipped';
+  /** Workflow nodes: the exit taken (`next`, `true`, `case:x`, `error`, …). */
+  exit: string | null;
+  startedAt: Date | null;
+  finishedAt: Date | null;
   durationMs: number;
+  /** Workflow delays: when the parked run continues. */
+  resumeAt: Date | null;
   detail: string | null;
   error: string | null;
   selector: string | null;
   screenshotId: Types.ObjectId | null;
+  /** Workflow nodes: resolved settings and result (secret values masked). */
+  input: unknown;
+  output: unknown;
+  usage: { inputTokens: number; outputTokens: number; costMicroUsd: number } | null;
   expiresAt: Date;
 }
 
 export const runStepSchema = new Schema<RunStepDoc>(
   {
     runId: { type: Schema.Types.ObjectId, ref: 'Run', required: true },
-    attempt: { type: Number, required: true, min: 1 },
-    index: { type: Number, required: true, min: 1 },
+    kind: { type: String, enum: ['browser', 'workflow'], required: true, default: 'browser' },
+    attempt: { type: Number, required: true, min: 0 },
+    index: { type: Number, default: null, min: 1 },
+    key: { type: String, default: null, maxlength: 400 },
+    nodeId: { type: String, default: null, maxlength: 40 },
     type: { type: String, required: true, maxlength: 40 },
     label: { type: String, default: '', maxlength: 120 },
-    status: { type: String, enum: ['succeeded', 'failed', 'skipped'], required: true },
-    startedAt: { type: Date, required: true },
-    durationMs: { type: Number, required: true, min: 0 },
+    status: { type: String, enum: ['running', 'waiting', 'succeeded', 'failed', 'skipped'], required: true },
+    exit: { type: String, default: null, maxlength: 120 },
+    startedAt: { type: Date, default: null },
+    finishedAt: { type: Date, default: null },
+    durationMs: { type: Number, default: 0, min: 0 },
+    resumeAt: { type: Date, default: null },
     detail: { type: String, default: null, maxlength: 2_000 },
     error: { type: String, default: null, maxlength: 2_000 },
     selector: { type: String, default: null, maxlength: 600 },
     screenshotId: { type: Schema.Types.ObjectId, ref: 'Artifact', default: null },
+    input: { type: Schema.Types.Mixed, default: null },
+    output: { type: Schema.Types.Mixed, default: null },
+    usage: {
+      type: new Schema(
+        {
+          inputTokens: { type: Number, min: 0, required: true },
+          outputTokens: { type: Number, min: 0, required: true },
+          costMicroUsd: { type: Number, min: 0, required: true },
+        },
+        { _id: false },
+      ),
+      default: null,
+    },
     expiresAt: { type: Date, required: true },
   },
-  { collection: 'runSteps', versionKey: false },
+  { collection: 'runSteps', versionKey: false, minimize: false },
 );
 runStepSchema.plugin(workspaceScoped);
-runStepSchema.index({ workspaceId: 1, runId: 1, attempt: 1, index: 1 }, { unique: true });
+runStepSchema.index(
+  { workspaceId: 1, runId: 1, attempt: 1, index: 1 },
+  { unique: true, name: 'browser_steps', partialFilterExpression: { kind: 'browser' } },
+);
+runStepSchema.index(
+  { workspaceId: 1, runId: 1, key: 1 },
+  { unique: true, name: 'workflow_steps', partialFilterExpression: { kind: 'workflow' } },
+);
 runStepSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });

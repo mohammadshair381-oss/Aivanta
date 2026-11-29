@@ -20,6 +20,8 @@ import { createAuditLog } from './modules/audit';
 import { browserRoutes } from './modules/browser/browser.routes';
 import { createBrowserTasksService } from './modules/browser/browser-tasks.service';
 import { createVaultService } from './modules/browser/vault.service';
+import { workflowsRoutes } from './modules/workflows/workflows.routes';
+import { createWorkflowsService } from './modules/workflows/workflows.service';
 import { authRoutes } from './modules/auth/auth.routes';
 import { createAuthService } from './modules/auth/auth.service';
 import type { PasswordHasher } from './modules/auth/passwords';
@@ -159,6 +161,7 @@ export function createApp(deps: AppDependencies): App {
     ...promptsRoutes(promptsService, playgroundService, transferService),
     ...triggersRoutes(triggersService, runsService, deps.runEvents),
     ...browserRoutes(browserTasksService, vaultService),
+    ...workflowsRoutes(createWorkflowsService({ repos, queue: deps.queue, audit })),
   ];
 
   // Interactive API docs (development only) are mounted before helmet's strict CSP.

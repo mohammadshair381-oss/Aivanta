@@ -17,8 +17,8 @@ const TARGETS = [
   ['packages/queue', 80],
   ['apps/api', 70],
   // The worker's process entry is exercised by a process test (separate Node process); the
-  // target covers its scheduling and execution engine.
-  ['apps/worker', 80, 'src/{scheduler,engine}/**'],
+  // target covers its scheduling and execution engine, including workflows.
+  ['apps/worker', 80, 'src/{scheduler,engine,workflows}/**'],
 ];
 
 let env = { ...process.env, MONGOMS_DOWNLOAD_DIR: path.join(root, '.cache', 'mongodb-binaries') };

@@ -6,6 +6,7 @@
 //  - P6-12: every trigger type, signed webhooks with idempotency, Run now, dependents
 //  - P8-11/12: a run executes on the real worker; its page updates live (SSE) and shows the result
 //  - P9-11/12: browser tasks built in the editor run headless against the local fixture site only
+//  - P10-12: a workflow built on the canvas runs on the worker; its graph shows each step's result
 import { createHmac } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { expect, failedRequest, test } from '../../support/fixtures';
@@ -573,5 +574,60 @@ test.describe('browser automation (P9-07…P9-12)', () => {
     await page.getByRole('button', { name: 'Test run' }).click();
     await expect(page.getByText('Failed', { exact: true }).first()).toBeVisible({ timeout: 60_000 });
     await expect(page.getByText(/169\.254\.169\.254/).first()).toBeVisible();
+  });
+});
+
+test.describe('workflows (P10-08, P10-09, P10-12)', () => {
+  /** Drag from a node's exit to another node's entry on the canvas. */
+  async function connect(page: Page, from: string, to: string) {
+    const source = page.locator(`[data-node-id="${from}"] [data-exit="next"]`);
+    const target = page.locator(`[data-node-id="${to}"] .react-flow__handle-top`);
+    await source.dragTo(target);
+  }
+
+  test('build a workflow on the canvas, run it, and see each step and the output', async ({ page }) => {
+    await signIn(page, EDITOR.email, EDITOR.password);
+    await page.goto('/workflows/new');
+    await expect(page.getByRole('heading', { level: 1, name: 'New workflow' })).toBeVisible();
+    const settings = page.getByRole('region', { name: 'Workflow settings' });
+    await settings.getByRole('textbox', { name: 'Name' }).fill('Greeting flow');
+
+    const palette = page.getByRole('list', { name: 'Step types' });
+    await palette.getByRole('button', { name: 'Transform' }).click();
+    const step = page.getByRole('region', { name: 'Step settings' });
+    await step.getByRole('textbox', { name: 'Template' }).fill('Hello {{ input.name }}');
+    await palette.getByRole('button', { name: 'Prompt' }).click();
+    await step.getByRole('combobox', { name: 'Prompt' }).click();
+    await page.getByRole('option', { name: 'Live digest' }).click();
+    await step.getByRole('textbox', { name: /^Input: input/ }).fill('{{ steps.transform_1.output }}');
+    await step.getByRole('textbox', { name: /^Input: audience/ }).fill('ops');
+    await palette.getByRole('button', { name: 'End' }).click();
+    await step.getByRole('textbox', { name: 'Output' }).fill('{{ steps.prompt_1.output }}');
+    await page.getByRole('button', { name: 'Fit View' }).click();
+
+    await connect(page, 'start', 'transform_1');
+    await connect(page, 'transform_1', 'prompt_1');
+    await connect(page, 'prompt_1', 'end_1');
+    await expect(page.getByText('No problems found')).toBeVisible();
+    await page.getByRole('button', { name: 'Create workflow' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Greeting flow' })).toBeVisible();
+    await expect(page).toHaveURL(/\/workflows\/[a-f0-9]{24}$/);
+
+    await page.getByRole('button', { name: 'Test run' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Test run' });
+    await dialog.getByRole('textbox', { name: 'Sample input (JSON)' }).fill('{"name": "Ada"}');
+    await dialog.getByRole('button', { name: 'Run' }).click();
+    await expect(page).toHaveURL(/\/runs\/[a-f0-9]{24}$/);
+    await expect(page.getByText('Succeeded', { exact: true }).first()).toBeVisible({ timeout: 30_000 });
+
+    // The graph overlay: every step succeeded, and a step shows what it received and returned.
+    for (const id of ['start', 'transform_1', 'prompt_1', 'end_1']) {
+      await expect(page.locator(`[data-node-id="${id}"]`)).toContainText('Succeeded');
+    }
+    await page.locator('[data-node-id="transform_1"]').click();
+    await expect(page.getByRole('region', { name: 'Step details' })).toContainText('Hello Ada');
+    await page.getByRole('tab', { name: 'Output' }).click();
+    await expect(page.getByLabel('Run output', { exact: true })).toContainText('Hello Ada');
+    await expect(page.getByLabel('Run output', { exact: true })).toContainText('Mock response:');
   });
 });

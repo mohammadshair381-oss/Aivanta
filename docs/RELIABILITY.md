@@ -14,6 +14,7 @@ happens is recorded, so you can always see it.
 |---|---|---|
 | **Creating runs:** a schedule slot, a webhook call with an `Idempotency-Key`, a chained run, "Run now" with a request ID | **Deduplicated.** At most one run per key. Repeating the same delivery returns the existing run. | Unique indexes in the database: one run per idempotency key, and one per trigger and schedule slot. |
 | **Executing runs** | **At least once.** Every run ends as succeeded, failed, timed out or cancelled (or dead-lettered). It is never silently lost, but it **may execute more than once** if a worker crashes, stalls or loses its lease. | A persistent job queue in MongoDB with leases, heartbeats, crash recovery, a reconciler and retries. |
+| **Workflow and browser steps** | **Finished steps are not run again** after a recovery. The step that was **in progress** when a worker stopped may run again. | Each step's result is saved before the workflow moves on; a resumed run continues from those checkpoints. Step writes need the run's current lease. |
 | **Two workers at once** | Only one worker holds a valid lease on a job at a time. A worker that lost its lease cannot write a result. | Every claim gets a unique lease token, checked on every heartbeat and on completion. |
 | **Outside actions:** AI calls, outbound webhooks, HTTP requests, emails, browser actions | **No exactly-once guarantee (at least once at best).** They can repeat after a crash, a timeout or a retry. An AI call that timed out on our side may still have completed, and been billed, at the provider. | Each attempt is recorded and visible. Webhooks carry a stable `Idempotency-Key` header. Retries follow the trigger's policy. |
 
@@ -67,6 +68,21 @@ happens is recorded, so you can always see it.
 - A chain stops after `MAX_CHAIN_DEPTH` runs (default 5), so triggers cannot keep each other
   running forever. Loops are also rejected when a trigger is saved.
 
+## Workflows
+
+- **Checkpoints.** Each step of a workflow saves its result before the next step starts. If a
+  worker stops in the middle, another worker continues from the last saved step: steps that
+  finished are not run again, and the step that was running when the worker stopped runs again
+  (its attempt number goes up). Steps that act outside TriggerX (prompts, browser tasks, HTTP
+  requests and notifications) are marked in the builder, because they can happen twice; HTTP and
+  webhook requests carry a stable `Idempotency-Key` (`<run>:<step>`) so receivers can ignore
+  repeats.
+- **Long delays** do not keep a worker busy. The run waits as *retry scheduled* until the delay
+  is over, then any worker continues it. The workflow's time limit counts running time only.
+- **Errors.** A step can retry, continue on error, or send the run down its error path. Otherwise
+  the run fails, and a retry of the run continues from the last saved step.
+- **Cancel** stops the steps in progress within seconds.
+
 ## Keeping data
 
 - Run logs and delivery records are deleted after `RETENTION_DAYS` (default 30).
@@ -81,5 +97,7 @@ happens is recorded, so you can always see it.
   with one final status (none stuck), and every execution, including repeats, is recorded as an
   attempt.
 - A worker killed in the middle of a job: the run is recovered and re-executed as a new attempt.
+- Workflows: a worker killed in the middle of a step, with two other workers taking over; the
+  finished steps are not run again and the interrupted one runs once more.
 - A 60-minute soak test with periodic worker kills. Results are in
   [`reports/phase-8-soak.md`](reports/phase-8-soak.md).

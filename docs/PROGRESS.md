@@ -10,9 +10,9 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 
 | | |
 |---|---|
-| **Current phase** | Phase 10: Workflow Automation |
-| **State** | Phases 1–9 ✅ complete (2026-11-29; Atlas live checks pending D2). Phase 10 in progress. |
-| **Next action** | Build Phase 10, then continue automatically through Phase 12. |
+| **Current phase** | Phase 11: Monitoring & Security |
+| **State** | Phases 1–10 ✅ complete (2026-11-29; Atlas live checks pending D2). Phase 11 in progress. |
+| **Next action** | Build Phase 11, then continue automatically through Phase 12. |
 | **Last updated** | 2026-11-29 |
 
 ## Phase summary
@@ -28,10 +28,10 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 | 7 | Scheduling Engine | ✅ | 2026-11-29 | 2026-11-29 | 13 / 13 |
 | 8 | 24/7 Execution Engine | ✅ | 2026-11-29 | 2026-11-29 | 18 / 18 |
 | 9 | Browser Automation | ✅ | 2026-11-29 | 2026-11-29 | 12 / 12 |
-| 10 | Workflow Automation | 🟨 | 2026-11-29 | — | 0 / 12 |
-| 11 | Monitoring & Security | ⬜ | — | — | 0 / 13 |
+| 10 | Workflow Automation | ✅ | 2026-11-29 | 2026-11-29 | 12 / 12 |
+| 11 | Monitoring & Security | 🟨 | 2026-11-29 | — | 0 / 13 |
 | 12 | Deployment & Final QA | ⬜ | — | — | 0 / 14 |
-| | **Total** | | | | **121 / 160** |
+| | **Total** | | | | **133 / 160** |
 
 ## Blockers & pending approvals
 
@@ -288,26 +288,33 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 - `pnpm test` now runs in three groups (`scripts/test.mjs`): libraries + API four at a time, then the web suite, then the worker suite (`maxWorkers: 2`). Running everything at once on 12 cores made timing-sensitive UI and process tests time out once Chromium tests were added.
 - Found and fixed: Playwright request interception does not see redirect hops (SSRF gap, ADR-025); mock-mode screenshots could not load through `<img>` (only `fetch` is mocked; `ArtifactImage` fetches them in mock mode).
 
-## Phase 10 — Workflow Automation · 🟨 In progress (started 2026-11-29)
+## Phase 10 — Workflow Automation · ✅ (2026-11-29)
 
 | ID | Criterion (short) | Status | Evidence |
 |---|---|---|---|
-| P10-01 | workflows + versions + runSteps | ⬜ | |
-| P10-02 | All node types | ⬜ | |
-| P10-03 | Step output references validated | ⬜ | |
-| P10-04 | Graph validation shown on canvas | ⬜ | |
-| P10-05 | Checkpointed crash-resume (in-progress step at-least-once) | ⬜ | |
-| P10-06 | Per-node retry/timeout/on_error; workflow cancel | ⬜ | |
-| P10-07 | Long delays park as delayed jobs | ⬜ | |
-| P10-08 | React Flow builder (full editing UX) | ⬜ | |
-| P10-09 | Test run + live per-node overlay | ⬜ | |
-| P10-10 | Versioning, import/export, ≥ 3 templates | ⬜ | |
-| P10-11 | Trigger target enabled, SSRF guard, RBAC + audit | ⬜ | |
-| P10-12 | Engine tests incl. multi-worker crash-resume + E2E | ⬜ | |
+| P10-01 | Workspace-scoped workflows + immutable versions; runs with per-node runSteps | ✅ | `packages/db/src/models/workflows.ts`, `repositories/workflows.ts`; `runSteps` with `kind: "workflow"` keyed per node (migration `0002-run-step-kinds` replaces the browser-only index). db `workflows.test.ts` "creates version 1, saves immutable versions with compare-and-set, and archives", "upserts steps by key while the lease is held…"; migration test "0002 marks old run steps…" |
+| P10-02 | 14 node types incl. bounded for-each, parallel + join (all/any), delay, notify (webhook + SMTP email) | ✅ | `apps/worker/src/workflows/nodes.ts`, `workflow-executor.ts`, `mailer.ts`. Worker unit tests (12): "passes data between steps, branches on a condition…", "switches, sets variables and transforms", "runs parallel branches and joins them", "loops over items with a bounded for-each and calls HTTP per item", "runs browser task nodes through the browser executor…", parking/delay tests; core planner "joins parallel branches in all and any mode"; `mailer.test.ts` with a local SMTP server ("sends through the configured server, signing in with the stored secret", "a notify node sends the rendered email…"); Settings → Email (admin) |
+| P10-03 | `{{steps.<id>.output…}}`, `{{input…}}`, `{{vars…}}`; references validated at save | ✅ | Typed template values (`core/template/value.ts`), `templateReferences` in `graph.ts`. Core "reads step references from templates", "checks exits, required settings and references"; API "reports graph problems, missing targets, unknown inputs and secrets per node" (step referenced before it runs, unknown prompt input, unknown secret) |
+| P10-04 | Single start, no cycles (loops via for-each), reachable, required config, resolvable refs; errors on canvas | ✅ | `validateGraph` + `bodyIssues` (closed loop bodies), API `POST /api/workflows/validate` used live by the builder. Core graph tests (6); web "shows problems on the canvas and blocks saving a graph that cannot run"; API loop detection via validate |
+| P10-05 | Checkpointed execution; crash → resume from checkpoint; in-progress step may re-run; idempotency keys; UI flags | ✅ | Pure planner from persisted steps (`core/workflows/planner.ts`, 5 tests); step saved before dependants start; writes fenced by the run lease. Worker "a worker dies mid-step; two other workers resume from the checkpoint without re-running finished steps" (prompt not re-called, HTTP step attempt 2, dead worker's late write refused); **real processes** `processes.test.ts` "a worker killed mid-step: two other workers resume the workflow from its checkpoint" (SIGKILL, finished step's `finishedAt` unchanged). HTTP/webhook `Idempotency-Key: <run>:<step>`; builder marks outside-acting steps (↺ icon + panel note) |
+| P10-06 | Per-node retry/timeout/continue-on-error/error branch; workflow timeout + cancel stop in-flight steps | ✅ | "retries a node, then takes its error exit; continue-on-error keeps going", "stops a node at its own time limit and takes its error exit", "stops in-flight steps on cancellation and on the workflow time limit"; engine "stops a running workflow and its in-flight step within seconds" (< 5 s) |
+| P10-07 | Long delays park with resumeAt and re-enqueue without holding a slot | ✅ | Delay > 5 s → `RetryLaterError` → run `retry_scheduled` with `nextAttemptAt`, job released with `availableAt`; running time excludes parked time (`workflowActiveMs`). Unit "parks long delays and resumes from checkpoints…"; engine "parks the run until the delay is over without holding a worker slot" |
+| P10-08 | React Flow builder: add/drag/connect/delete, config panel, auto-layout, zoom + minimap, undo/redo, copy/paste, shortcuts, unsaved guard | ✅ | `apps/web/src/pages/workflows/builder/*` (React Flow 13). Web `graph-model.test.ts` (6: exits, auto-layout, undo/redo, paste…), `workflow-builder-page.test.tsx` "draws the graph, edits a step in the side panel, undoes it, and saves a new version"; live E2E connects nodes by dragging handles. Shortcuts Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y / Ctrl+C / Ctrl+V / Ctrl+S / Delete; `UnsavedChangesGuard` |
+| P10-09 | Test run with sample input; run view overlays per-node status, duration, inputs/outputs, live over SSE | ✅ | Test run dialog → `POST /api/workflows/:id/test-run`; run page **Graph** tab draws the version that ran with each node's status/duration, step details (input, output, exit, attempt), refreshed by the run's SSE stream. Web "runs a test with sample input and opens the run", "summarises each node, adding up loop iterations…"; live E2E checks every node "Succeeded" and the step's output |
+| P10-10 | Versioning, duplicate, JSON import/export, ≥ 3 starter templates | ✅ | API "creates, saves versions with compare-and-set, reads a version, duplicates, archives", "exports JSON and imports it as a new workflow; lists three starter templates" (scrape → summarise → post; classify → branch → notify; for each → enrich → POST) |
+| P10-11 | Triggers target workflows; HTTP/notify via SSRF guard; RBAC + audit | ✅ | Shared `lookupTarget` (workflow inputs = declared variables); wizard "A workflow" choice. API "lets triggers run workflows, mapping input to the workflow inputs", RBAC (viewers 403, email setting admin-only), audit actions `workflow.*`; unit "fails the run on an unhandled error and blocks unsafe URLs" (metadata address refused before any request); SMTP server address checked and pinned (no second lookup) |
+| P10-12 | Engine tests: every node type, branching, loops, joins, error branches, cancel, crash-resume (≥ 2 workers); E2E build → run → verify | ✅ | Worker workflow suites: unit 12 + engine 4 + mailer 3 + real-process crash test; live E2E "build a workflow on the canvas, run it, and see each step and the output" (transform → prompt on the Mock provider → end; output "Hello Ada" + "Mock response:") |
 
-**Notes / known issues:** —
+**Gate:** `pnpm verify` ✔ (boundaries, format, lint, typecheck, 630 unit/integration tests — core 100, shared 22, config 5, queue 13, db 76, providers 115, api 119, web 84, worker 76 — build, 368 E2E incl. 24 live journeys); `pnpm coverage` ✔ (core 96.0 %, shared 83.4 %, providers 99.6 %, db 90.0 %, queue 96.1 %, api 90.2 %, worker engine + scheduler + workflows 87.6 %). Screenshots `docs/screenshots/phase-10/` (208 files, 1280/375 px, light/dark; reviewed: builder with a step open, run graph overlay, new workflow, email settings).
 
-## Phase 11 — Monitoring & Security · ⬜
+**Notes / known issues:**
+- Workflow runs use the general queue lane; browser task nodes inside a workflow are limited by the worker concurrency rather than the browser lane (ADR-026).
+- Step writes check the run's lease and then write (no cross-collection transaction): a window of a few milliseconds remains in which a worker that just lost its lease could still write one step. The next holder rewrites that step when it runs it.
+- Per-node retries wait inside the worker (backoff up to 30 s); long waits belong in a delay node.
+- Found and fixed during the phase: SMTP connections now go to the address that passed the check (a second DNS lookup could have answered differently); the run graph waited forever when a run had no version number; the parking test raced with the job hand-back.
+- Accessibility fixes found by the axe checks: React Flow handles no longer carry `aria-label` (not allowed on those elements; `title` + `data-exit` instead), and node status text uses darker shades in light mode for contrast.
+
+## Phase 11 — Monitoring & Security · 🟨 In progress (started 2026-11-29)
 
 | ID | Criterion (short) | Status | Evidence |
 |---|---|---|---|
@@ -367,3 +374,4 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 | 2026-11-29 | 8 | **Phase 8 complete.** `packages/queue` (backend-agnostic `JobQueue`, MongoDB implementation, reusable contract suite, boundary rule); run state machine; executor interface + prompt executor; retries with jittered backoff, retry-after and dead letters; timeouts and cancel; worker/connection/trigger concurrency limits; fenced leases, heartbeats, recovery sweeper and reconciler; graceful shutdown; supervisor; outbound webhooks (SSRF guard, stable Idempotency-Key) and chaining; change-stream SSE with polling fallback; run detail timeline/attempts/deliveries with cancel and re-run; retention; 3-process and hard-kill tests; 60-minute soak (4,416 runs, report in `docs/reports/`); RELIABILITY.md; ADR-024. Fixed during the gate: an SSE race that left fast re-runs showing their old status, two racy engine tests, and tests that touched `jobs` directly. Phase 9 started. |
 | 2026-11-29 | 8 | Soak re-run with kills timed mid-job: 8 lost attempts, all traced to the injected kills and re-executed as recorded attempts; report replaced. |
 | 2026-11-29 | 9 | **Phase 9 complete.** Project-local Playwright; versioned browser tasks with 15 step types (incl. AI extraction); browser queue lane, pooled and recycled Chromium, isolated contexts and hard timeouts; network guard on every request and redirect hop; artifact store with authenticated serving and retention; encrypted secrets vault and session profiles (import or local capture); test runs up to step N; task editor, run steps and screenshot gallery; triggers can target browser tasks; fixture-site worker tests and live E2E journeys; ADR-025. Phase 10 started. |
+| 2026-11-29 | 10 | **Phase 10 complete.** Versioned workflow graphs with 14 node types; save-time and live graph validation; a pure planner and checkpointed, lease-fenced executor (prompt and browser executors reused, SSRF-guarded HTTP/webhooks with idempotency keys, SMTP email); per-node retries, time limits, continue-on-error and error paths; long delays that park the run; React Flow builder with undo/redo, copy/paste, auto-layout and shortcuts; run graph overlay; duplicate, import/export and three starter templates; workflow trigger targets; crash-resume tests with real worker processes; ADR-026. Phase 11 started. |

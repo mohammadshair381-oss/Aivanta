@@ -180,6 +180,7 @@ export function browserHandlers({ data, at, wait, scenario }: Context): HttpHand
         payloadsPurged: false,
         steps: [],
         artifacts: [],
+        workflowSteps: [],
       };
       data.runs.unshift(run);
       return HttpResponse.json({ run: runSummaryOf(run), duplicate: false }, { status: 201 });

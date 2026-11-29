@@ -1,9 +1,10 @@
-// Real worker processes against one database (P8-14, P8-15): several workers share the queue,
-// and a worker hard-killed in the middle of a job is recovered by the others.
+// Real worker processes against one database (P8-14, P8-15, P10-12): several workers share the
+// queue, and a worker hard-killed in the middle of a job (or a workflow step) is recovered by the others.
 import { type ChildProcess, fork } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type TestDatabase, childProcessEnv, createTestDatabase } from '@triggerx/db/testing';
+import { runJob } from '@triggerx/queue';
 import { Types } from 'mongoose';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { type Harness, createPrompt, prepare, queueRun, waitFor } from './test-fixtures';
@@ -160,4 +161,104 @@ describe('crash recovery (P8-15)', () => {
       'succeeded',
     ]);
   }, 120_000);
+});
+
+describe('workflow crash recovery (P10-05, P10-12)', () => {
+  it('a worker killed mid-step: two other workers resume the workflow from its checkpoint', async () => {
+    const h = await prepare(db);
+    const quick = await createPrompt(h, 'mock-echo');
+    const slow = await createPrompt(h, 'mock-slow');
+    const node = (id: string, type: string, config: Record<string, unknown> = {}) => ({
+      id,
+      type,
+      label: id,
+      config,
+      retries: 0,
+      timeoutSeconds: null,
+      continueOnError: false,
+      position: { x: 0, y: 0 },
+    });
+    const workflowId = new Types.ObjectId();
+    await h.repos.workflows.create(
+      h.ctx,
+      workflowId,
+      {
+        name: 'Crash test',
+        description: '',
+        tags: [],
+        nodes: [
+          node('start', 'start'),
+          node('first', 'prompt', { targetId: quick.toString(), input: { topic: 'one' } }),
+          node('second', 'prompt', { targetId: slow.toString(), input: { topic: 'two' } }),
+          node('done', 'end', { output: '{{ steps.second.output }}' }),
+        ],
+        edges: [
+          { id: 'a', source: 'start', target: 'first', handle: 'next' },
+          { id: 'b', source: 'first', target: 'second', handle: 'next' },
+          { id: 'c', source: 'second', target: 'done', handle: 'next' },
+        ],
+        variables: [],
+        timeoutSeconds: 600,
+      },
+      '',
+      { id: null, name: 'Test' },
+    );
+    const { run } = await h.repos.runs.createQueued(h.ctx, {
+      idempotencyKey: `wf-crash:${workflowId.toString()}`,
+      triggerId: null,
+      triggerName: null,
+      source: 'manual',
+      target: { type: 'workflow', id: workflowId, name: 'Crash test', version: 1 },
+      maxAttempts: 3,
+      chainDepth: 0,
+      parentRunId: null,
+      input: {},
+      context: {},
+      scheduledFor: null,
+      retry: { maxAttempts: 3, backoff: 'fixed', initialDelaySeconds: 1, maxDelaySeconds: 1 },
+      timeoutSeconds: 120,
+      concurrencyPolicy: 'allow',
+      outputActions: [{ type: 'store' }],
+      createdBy: null,
+    });
+    await h.queue.enqueue(
+      runJob({
+        id: run._id.toString(),
+        workspaceId: h.ctx.workspaceId,
+        maxAttempts: 3,
+        targetType: 'workflow',
+      }),
+    );
+    const stepsOf = async () =>
+      new Map((await h.repos.workflows.steps(h.ctx, run._id)).map((s) => [s.key, s]));
+
+    const victim = startWorker('p1012-victim');
+    await victim.ready;
+    await waitFor(stepsOf, (m) => m.get('second')?.status === 'running', 30_000);
+    const firstBefore = (await stepsOf()).get('first');
+    victim.child.kill('SIGKILL');
+
+    const rescuers = [startWorker('p1012-a'), startWorker('p1012-b')];
+    await Promise.all(rescuers.map((r) => r.ready));
+    const done = await waitFor(
+      () => db.models.Run.findOne({ _id: run._id }).setOptions({ crossWorkspace: true }).lean(),
+      (r) => r?.status === 'succeeded',
+      90_000,
+    );
+    await Promise.all(rescuers.map((r) => stop(r.child)));
+    const after = await stepsOf();
+    // The finished step was not executed again; the interrupted one ran a second time.
+    expect(after.get('first')).toMatchObject({ status: 'succeeded', attempt: 1 });
+    expect(after.get('first')?.finishedAt).toEqual(firstBefore?.finishedAt);
+    expect(after.get('second')).toMatchObject({ status: 'succeeded', attempt: 2 });
+    expect(done?.attempt).toBe(2);
+    const attempts = await db.models.RunAttempt.find({ runId: run._id })
+      .setOptions({ crossWorkspace: true })
+      .sort({ number: 1 })
+      .lean();
+    expect(attempts.map((a) => [a.workerId, a.status])).toEqual([
+      ['p1012-victim', 'failed'],
+      [expect.stringMatching(/^p1012-[ab]$/), 'succeeded'],
+    ]);
+  }, 180_000);
 });

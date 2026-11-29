@@ -1,6 +1,7 @@
 import { describe, expect, inject, it } from 'vitest';
 import { createDatabase } from '../connection';
 import { MONGODB_TEST_VERSION, testDbName } from '../testing';
+import { migrations } from '../migrations';
 import { MISSING_URI_HELP, cliConfigFromEnv, runEnsureIndexes, runMigrate, runPing } from './commands';
 
 describe('cliConfigFromEnv', () => {
@@ -32,7 +33,7 @@ describe('database commands against a live server', () => {
 
   it('db:migrate and db:indexes run end to end', async () => {
     const config = { uri: inject('mongoUri'), dbName: testDbName('cli') };
-    expect((await runMigrate(config, quiet)).applied).toEqual(['0001-initial-system-info']);
+    expect((await runMigrate(config, quiet)).applied).toEqual(migrations.map((m) => m.id));
     expect((await runMigrate(config, quiet)).applied).toEqual([]);
     const reports = await runEnsureIndexes(config, {}, quiet);
     expect(reports.map((r) => r.model)).toContain('SystemInfo');

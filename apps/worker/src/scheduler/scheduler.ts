@@ -47,7 +47,7 @@ export const DEFAULT_SCHEDULER_CONFIG: Omit<SchedulerConfig, 'workerId'> = {
 export interface SchedulerDependencies {
   config: SchedulerConfig;
   db: Database;
-  repos: Pick<Repositories, 'prompts' | 'browserTasks' | 'runs' | 'leases' | 'scheduler'>;
+  repos: Pick<Repositories, 'prompts' | 'browserTasks' | 'workflows' | 'runs' | 'leases' | 'scheduler'>;
   logger: Logger;
   now?: () => Date;
   random?: () => number;

@@ -121,6 +121,10 @@ describe('browser tasks (P9-02)', () => {
     });
     expect(await lookupTarget(repos, ctx, { ...ref, type: 'workflow' })).toMatchObject({
       ok: false,
+      field: 'id',
+    });
+    expect(await lookupTarget(repos, ctx, { ...ref, type: 'robot' })).toMatchObject({
+      ok: false,
       field: 'type',
     });
     expect(await lookupTarget(repos, ctx, { ...ref, id: 'nope' })).toMatchObject({ ok: false, field: 'id' });

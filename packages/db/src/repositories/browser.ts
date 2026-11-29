@@ -312,6 +312,12 @@ export function createBrowserSessionRepository(db: Database) {
   };
 }
 
+/** What a browser step records (P9-10). */
+export type BrowserStepRecord = Pick<
+  RunStepDoc,
+  'runId' | 'attempt' | 'type' | 'label' | 'detail' | 'error' | 'selector' | 'screenshotId' | 'expiresAt'
+> & { index: number; status: 'succeeded' | 'failed' | 'skipped'; startedAt: Date; durationMs: number };
+
 export function createArtifactRepository(db: Database) {
   const { Artifact, RunStep } = db.models;
   const scope = (ctx: WorkspaceContext) => ({ workspaceId: toObjectId(ctx.workspaceId) });
@@ -334,14 +340,15 @@ export function createArtifactRepository(db: Database) {
         .lean<ArtifactDoc[]>(),
     deleteById: (id: Types.ObjectId) => Artifact.deleteOne({ _id: id }).setOptions({ crossWorkspace: true }),
 
-    recordStep: (ctx: WorkspaceContext, step: Omit<RunStepDoc, '_id' | 'workspaceId'>) =>
+    recordStep: (ctx: WorkspaceContext, step: BrowserStepRecord) =>
       RunStep.updateOne(
-        { ...scope(ctx), runId: step.runId, attempt: step.attempt, index: step.index },
-        { $set: { ...step, workspaceId: toObjectId(ctx.workspaceId) } },
+        { ...scope(ctx), kind: 'browser', runId: step.runId, attempt: step.attempt, index: step.index },
+        { $set: { ...step, kind: 'browser', workspaceId: toObjectId(ctx.workspaceId) } },
         { upsert: true },
       ),
+    /** Browser steps of a run (workflow node steps live in the same collection, kind "workflow"). */
     steps: (ctx: WorkspaceContext, runId: Types.ObjectId) =>
-      RunStep.find({ ...scope(ctx), runId })
+      RunStep.find({ ...scope(ctx), kind: 'browser', runId })
         .sort({ attempt: 1, index: 1 })
         .lean<RunStepDoc[]>(),
   };

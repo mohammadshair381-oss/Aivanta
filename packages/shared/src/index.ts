@@ -1,5 +1,4 @@
 export * from './contracts/auth';
-export * from './contracts/automations';
 export * from './contracts/browser';
 export * from './contracts/common';
 export * from './contracts/enums';
@@ -11,4 +10,5 @@ export * from './contracts/providers';
 export * from './contracts/routes';
 export * from './contracts/runs';
 export * from './contracts/triggers';
+export * from './contracts/workflows';
 export * from './diff';

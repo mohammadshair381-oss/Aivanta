@@ -316,3 +316,32 @@ Nothing outside `packages/queue` would change.
 - Fetching each request from Node costs a little latency per request, but it is the only way to check redirect targets.
 - Browser actions on websites are external actions: at-least-once at best (CLAUDE.md §2.6).
 - Tests use only the local fixture website (`tests/e2e/fixtures/site-server.mjs`).
+
+## ADR-026 — Workflows: graph model, checkpointed engine, parking and the builder
+
+**Status:** Accepted (2026-11-29)
+
+**Context.** Phase 10 adds visual multi-step automations that must survive worker crashes, wait for days without occupying a worker, and reuse the prompt and browser executors.
+
+**Decision.**
+- **Model:** `workflows` + immutable `workflowVersions` store nodes (`id`, `type`, `label`, `config`, retries, time limit, continue-on-error, position) and edges (`source`, `target`, `handle`). The handle names the exit taken: `next`; `true`/`false`; `case:<value>`/`default`; `body`/`done`; `branch`; `error`. There are 14 node types. Expressions are the Phase 5 template language plus a fixed set of comparisons; no user code runs on the server.
+- **Validation** (`packages/core/src/workflows/graph.ts`), shared by the API (save and the live `validate` endpoint) and the builder:
+  - exactly one start node, no cycles (loops only through `for each`), every node reachable;
+  - only the exits a node has, required settings, bounded loops (≤ 100 items);
+  - `{{ steps.<id> }}` references must point to steps that run earlier;
+  - loop bodies are closed (nothing enters them from outside).
+  - The API adds what only the database knows: targets exist, mapped inputs are declared, secrets exist.
+- **Engine** (`apps/worker/src/workflows`): a workflow run is an ordinary run (target type `workflow`) executed by a workflow executor.
+  - A pure planner (`packages/core/src/workflows/planner.ts`) computes the next nodes from the persisted steps alone, by firing or killing edges (dead-path elimination). A node runs when all of its incoming edges have resolved and at least one fired; a join in "any" mode runs on the first. Parallel branches run concurrently in one worker.
+  - Each node execution is a `runSteps` document (`kind: "workflow"`, keyed `node` or `loop#i/node`). It is written as running, then as finished, **before** dependants start (the checkpoint).
+  - Writes require the run's current lease token, so a worker that lost the run cannot overwrite steps. (This is a check followed by a write: a narrow window remains, and is bounded by the lease.)
+  - On resume, finished steps are kept and running or unhandled-failed steps run again.
+- **Child steps reuse the executors:** prompt nodes use the prompt executor and browser task nodes the browser executor, with the node's time budget. HTTP and webhook nodes go through the SSRF guard (private hosts only via the Settings → Network allowlist) with `Idempotency-Key: <run>:<step key>`. Email goes through `nodemailer` to the admin's SMTP server (Settings → Email); its password is a vault secret.
+- **Long delays** above 5 s park the run with the Phase 8 "retry later" path: the attempt is not counted, the job is released with `availableAt = resumeAt`, and the run shows `retry_scheduled` with the time. Shorter delays wait in place. The workflow time limit counts running time only (`runs.workflowActiveMs`).
+- **Builder:** React Flow 13 with custom nodes. It adds a palette, a settings panel per node type, undo/redo, copy/paste, auto-layout, keyboard shortcuts, live validation shown on the nodes, and an unsaved-changes guard. The run page draws the version that ran, with each node's status and duration, refreshed by the run's SSE stream.
+- **Run steps share one collection:** browser and workflow steps share `runSteps` through `kind`, with a partial unique index per kind. Migration 0002 marks old steps and drops the Phase 9 index.
+
+**Consequences.**
+- Workflow runs use the general queue lane even when they contain browser task nodes, so those nodes are limited by the worker concurrency, not the browser lane.
+- Per-node retries wait inside the worker (up to 30 s between tries); long waits should use a delay node.
+- Steps that act outside TriggerX keep the at-least-once caveat (CLAUDE.md §2.6) and are marked in the builder.

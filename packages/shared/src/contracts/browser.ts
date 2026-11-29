@@ -306,3 +306,5 @@ export const browserNetworkSettingsSchema = z.object({
   allowedPrivateHosts: z.array(z.string().trim().toLowerCase().min(1).max(253)).max(50),
 });
 export type BrowserNetworkSettings = z.infer<typeof browserNetworkSettingsSchema>;
+/** Settings key of the network allowlist (browser tasks and workflow HTTP/webhook nodes). */
+export const BROWSER_NETWORK_SETTING = 'browserNetwork';

@@ -89,6 +89,11 @@ export function createPostRunHandlers(deps: PostRunDependencies) {
         await queue.complete(job.id, job.leaseToken);
         return;
       }
+      // The list pages show each browser task's and workflow's last run.
+      if (run.target.type === 'browser_task')
+        await repos.browserTasks.setLastRunStatus(ctx, run.target.id, run.status);
+      if (run.target.type === 'workflow')
+        await repos.workflows.setLastRunStatus(ctx, run.target.id, run.status);
       if (run.status === 'succeeded') {
         for (const [index, action] of run.outputActions.entries()) {
           if (action.type === 'webhook' && typeof action.url === 'string') {

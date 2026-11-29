@@ -65,8 +65,8 @@ export const triggerFormSchema = z
     eventSourceId: z.string(),
     eventOn: eventConditionSchema,
     requireSignature: z.boolean(),
-    /** What the trigger runs (Phase 9 adds browser tasks). */
-    targetType: z.enum(['prompt', 'browser_task']),
+    /** What the trigger runs: a prompt, a browser task (Phase 9) or a workflow (Phase 10). */
+    targetType: z.enum(['prompt', 'browser_task', 'workflow']),
     /** The prompt or browser task ID (named for the original, prompt-only form). */
     promptId: z.string().min(1, 'Choose what this trigger runs'),
     versionPolicy: z.enum(['latest', 'pinned']),
@@ -390,7 +390,7 @@ export function formFromDetail(t: TriggerDetail): TriggerFormValues {
     eventSourceId: t.event?.sourceTriggerId ?? '',
     eventOn: t.event?.on ?? 'success',
     requireSignature: t.webhook?.requireSignature ?? false,
-    targetType: t.target.type === 'browser_task' ? 'browser_task' : 'prompt',
+    targetType: t.target.type,
     promptId: t.target.id,
     versionPolicy: t.target.versionPolicy,
     pinnedVersion: t.target.version ? String(t.target.version) : '',

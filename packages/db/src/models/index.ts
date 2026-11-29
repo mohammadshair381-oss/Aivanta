@@ -41,6 +41,12 @@ import {
 } from './browser';
 import { type ProviderConnectionDoc, providerConnectionSchema } from './providers';
 import {
+  type WorkflowDoc,
+  type WorkflowVersionDoc,
+  workflowSchema,
+  workflowVersionSchema,
+} from './workflows';
+import {
   type DeliveryDoc,
   type LimiterDoc,
   type RunAttemptDoc,
@@ -67,6 +73,7 @@ export * from './runs';
 export * from './scheduler';
 export * from './system-info';
 export * from './triggers';
+export * from './workflows';
 export * from './workspace-scope';
 
 export interface Models {
@@ -97,6 +104,8 @@ export interface Models {
   BrowserSession: Model<BrowserSessionDoc>;
   Artifact: Model<ArtifactDoc>;
   RunStep: Model<RunStepDoc>;
+  Workflow: Model<WorkflowDoc>;
+  WorkflowVersion: Model<WorkflowVersionDoc>;
 }
 
 /** Register every model on a connection. Each phase adds its models here. */
@@ -135,5 +144,7 @@ export function registerModels(connection: Connection): Models {
     BrowserSession: connection.model<BrowserSessionDoc>('BrowserSession', browserSessionSchema),
     Artifact: connection.model<ArtifactDoc>('Artifact', artifactSchema),
     RunStep: connection.model<RunStepDoc>('RunStep', runStepSchema),
+    Workflow: connection.model<WorkflowDoc>('Workflow', workflowSchema),
+    WorkflowVersion: connection.model<WorkflowVersionDoc>('WorkflowVersion', workflowVersionSchema),
   };
 }

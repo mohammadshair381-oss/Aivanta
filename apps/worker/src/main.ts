@@ -14,6 +14,7 @@ import { createMaintenance } from './engine/maintenance';
 import { createPromptExecutor } from './engine/prompt-executor';
 import { createBrowserExecutor } from './browser/browser-executor';
 import { createBrowserPool } from './browser/pool';
+import { createWorkflowRunExecutor } from './workflows/factory';
 import { createScheduler } from './scheduler/scheduler';
 import { type Worker, createWorker } from './worker';
 
@@ -63,6 +64,14 @@ const pool = createBrowserPool({
   logger,
 });
 const promptExecutor = createPromptExecutor({ repos, keyring });
+const browserExecutor = createBrowserExecutor({
+  repos,
+  pool,
+  store,
+  keyring,
+  retentionDays: env.RETENTION_DAYS,
+  promptExecutor,
+});
 
 const engine = createEngine({
   config: {
@@ -78,13 +87,12 @@ const engine = createEngine({
   repos,
   executors: {
     prompt: promptExecutor,
-    browser_task: createBrowserExecutor({
+    browser_task: browserExecutor,
+    workflow: createWorkflowRunExecutor({
       repos,
-      pool,
-      store,
       keyring,
       retentionDays: env.RETENTION_DAYS,
-      promptExecutor,
+      executors: { prompt: promptExecutor, browser_task: browserExecutor },
     }),
   },
   logger,

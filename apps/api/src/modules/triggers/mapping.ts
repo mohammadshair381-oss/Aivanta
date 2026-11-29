@@ -140,6 +140,8 @@ export interface RunExtras {
   /** Browser task runs (Phase 9). */
   steps?: RunStepDoc[];
   artifacts?: ArtifactDoc[];
+  /** Workflow runs (Phase 10). */
+  workflowSteps?: RunStepDoc[];
 }
 
 /** Everything the run page shows (P8-12): timeline, attempts, input, output, logs, deliveries. */
@@ -193,17 +195,33 @@ export function toRunDetail(doc: RunDoc, lookups: Pick<Lookups, 'triggers'>, ext
     parentRunId: doc.parentRunId?.toString() ?? null,
     payloadsPurged: Boolean(doc.payloadsPurgedAt),
     steps: (extras.steps ?? []).map((s) => ({
-      index: s.index,
+      index: s.index ?? 0,
       attempt: s.attempt,
       type: s.type,
       label: s.label,
-      status: s.status,
-      startedAt: s.startedAt.toISOString(),
+      status: s.status as 'succeeded' | 'failed' | 'skipped',
+      startedAt: (s.startedAt ?? doc.createdAt).toISOString(),
       durationMs: s.durationMs,
       detail: s.detail,
       error: s.error,
       selector: s.selector,
       screenshotId: s.screenshotId?.toString() ?? null,
+    })),
+    workflowSteps: (extras.workflowSteps ?? []).map((s) => ({
+      key: s.key ?? '',
+      nodeId: s.nodeId ?? '',
+      type: s.type,
+      label: s.label,
+      status: s.status,
+      exit: s.exit,
+      attempt: s.attempt,
+      startedAt: iso(s.startedAt),
+      finishedAt: iso(s.finishedAt),
+      durationMs: s.startedAt && s.finishedAt ? s.durationMs : null,
+      resumeAt: iso(s.resumeAt),
+      input: s.input ?? null,
+      output: s.output ?? null,
+      error: s.error,
     })),
     artifacts: (extras.artifacts ?? []).map(toArtifact),
   };

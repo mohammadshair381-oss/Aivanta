@@ -1,8 +1,9 @@
 // Input mapping (P6-05): each target variable gets either a static value or a template over the
 // firing context — {{ payload.* }} (webhook body or manual input), {{ trigger.* }} (the trigger that
 // fired) and {{ upstream.* }} (the run that fired an event trigger).
-import { type ExpressionNode, parseTemplate } from '../template/parse';
+import { parseTemplate } from '../template/parse';
 import { renderTemplate } from '../template/render';
+import { lookupPath, singleExpression } from '../template/value';
 import { type VariableDefinition, coerceValue } from '../template/variables';
 
 export type MappingEntry = { source: 'static'; value: unknown } | { source: 'template'; template: string };
@@ -79,37 +80,6 @@ export function validateInputMapping(
   return issues;
 }
 
-/** A template that is exactly one plain expression passes the raw value through (objects stay objects). */
-function singleExpression(template: string): ExpressionNode | null {
-  const parsed = parseTemplate(template.trim());
-  const [only] = parsed.nodes;
-  return parsed.errors.length === 0 &&
-    parsed.nodes.length === 1 &&
-    only?.kind === 'expr' &&
-    only.filters.length === 0
-    ? only
-    : null;
-}
-
-/** Same rules as the template renderer: own properties of plain objects, numeric indexes of arrays. */
-function lookup(context: Record<string, unknown>, path: ReadonlyArray<string | number>): unknown {
-  let current: unknown = context;
-  for (const segment of path) {
-    if (Array.isArray(current)) {
-      if (typeof segment !== 'number' || segment >= current.length) return undefined;
-      current = current[segment];
-      continue;
-    }
-    if (current === null || typeof current !== 'object') return undefined;
-    const proto = Object.getPrototypeOf(current) as unknown;
-    if (proto !== Object.prototype && proto !== null) return undefined;
-    const container = current as Record<string, unknown>;
-    if (!Object.hasOwn(container, String(segment))) return undefined;
-    current = container[String(segment)];
-  }
-  return current;
-}
-
 /** Resolve a mapping at firing time; overrides (e.g. "Run now" input) win over mapped values. */
 export function resolveInputMapping(
   mapping: InputMapping,
@@ -128,7 +98,7 @@ export function resolveInputMapping(
     }
     const single = singleExpression(entry.template);
     if (single) {
-      const value = lookup(scope, single.path);
+      const value = lookupPath(scope, single.path);
       if (value !== undefined) values[name] = value;
       continue;
     }

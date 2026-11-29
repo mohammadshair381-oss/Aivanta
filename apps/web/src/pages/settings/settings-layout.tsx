@@ -9,6 +9,7 @@ const SECTIONS = [
   { to: 'secrets', label: 'Secrets' },
   { to: 'browser-sessions', label: 'Browser sessions' },
   { to: 'network', label: 'Network' },
+  { to: 'email', label: 'Email' },
   { to: 'security', label: 'Security' },
   { to: 'appearance', label: 'Appearance' },
 ];

@@ -197,6 +197,12 @@ export const routes: RouteObject[] = [
             HydrateFallback: PageSkeleton,
           },
           {
+            path: 'email',
+            handle: handle('Email'),
+            lazy: () => import('@/pages/settings/email-page'),
+            HydrateFallback: PageSkeleton,
+          },
+          {
             path: 'network',
             handle: handle('Network'),
             lazy: () => import('@/pages/settings/network-page'),

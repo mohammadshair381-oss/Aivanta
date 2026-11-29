@@ -12,7 +12,7 @@ const outputDir = path.resolve(
   'docs',
   'screenshots',
   // Folder per phase, e.g. SCREENSHOTS_DIR=phase-3 pnpm screenshots (default: latest UI review).
-  process.env.SCREENSHOTS_DIR ?? 'phase-9',
+  process.env.SCREENSHOTS_DIR ?? 'phase-10',
 );
 
 const VIEWPORTS = [
@@ -209,6 +209,33 @@ for (const viewport of VIEWPORTS) {
       await page.getByRole('tab', { name: /Files/ }).click();
       await expect(page.locator('img[alt="Step 4"]')).toHaveJSProperty('complete', true);
       await shot('browser-run-files');
+    });
+  }
+}
+
+// Workflows (Phase 10): the builder with a step selected, and a run drawn on its graph.
+for (const viewport of VIEWPORTS) {
+  for (const theme of ['light', 'dark'] as const) {
+    test(`@screenshots workflows ${viewport.name} ${theme}`, async ({ page }) => {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      await prepare(page, { theme });
+      const shot = (name: string) =>
+        page.screenshot({
+          path: path.join(outputDir, `${name}--${viewport.name}--${theme}.jpg`),
+          fullPage: true,
+          type: 'jpeg',
+          quality: 70,
+          animations: 'disabled',
+        });
+      await open(page, '/workflows/wf_2', 'Ticket escalation');
+      await page.locator('[data-node-id="urgent"]').click();
+      await expect(page.getByRole('region', { name: 'Step settings' })).toBeVisible();
+      await shot('workflow-step-open');
+      await open(page, '/runs/run_989', 'Ticket escalation');
+      await expect(page.locator('[data-node-id="classify"]')).toContainText('Succeeded');
+      await page.locator('[data-node-id="urgent"]').click();
+      await expect(page.getByRole('region', { name: 'Step details' })).toContainText('took');
+      await shot('workflow-run-graph');
     });
   }
 }

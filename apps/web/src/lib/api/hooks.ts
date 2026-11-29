@@ -161,10 +161,11 @@ export const useWorkflows = () =>
     queryFn: ({ signal }) => apiRequest(listPath(apiRoutes.workflows), workflowListSchema, { signal }),
   });
 
-export const useWorkflow = (id: string) =>
+export const useWorkflow = (id: string | undefined) =>
   useQuery({
-    queryKey: queryKeys.workflow(id),
-    queryFn: ({ signal }) => apiRequest(apiRoutes.workflow(id), workflowDetailSchema, { signal }),
+    queryKey: queryKeys.workflow(id ?? ''),
+    queryFn: ({ signal }) => apiRequest(apiRoutes.workflow(id as string), workflowDetailSchema, { signal }),
+    enabled: Boolean(id),
   });
 
 export const useBrowserTasks = () =>

@@ -361,43 +361,38 @@ export function createFixtures(nowDate: Date = new Date()): MockFixtures {
     };
   });
 
-  const workflows: WorkflowDetail[] = [
-    ['Daily digest', 'Scrape sources, summarise with AI, post to a webhook.', 6],
-    ['Ticket escalation', 'Classify tickets and notify the on-call channel for urgent ones.', 7],
-    ['Lead enrichment pipeline', 'For each new lead: scrape site, enrich with AI, POST to CRM.', 8],
-    ['Content repurposing', 'Turn a blog post into social snippets.', 5],
-    ['Draft: invoice reminders', 'Work in progress.', 3],
-  ].map(([name, description, nodeCount], index) => ({
+  const workflows: WorkflowDetail[] = mockWorkflowGraphs().map(([name, description, graph], index) => ({
     id: `wf_${index + 1}`,
-    name: name as string,
-    description: description as string,
-    enabled: index !== 4,
-    version: (index % 3) + 1,
-    nodeCount: nodeCount as number,
-    lastRunStatus: index === 4 ? null : (pick(['succeeded', 'succeeded', 'failed'] as const) as RunStatus),
+    name,
+    description,
     tags: index < 2 ? ['production'] : [],
+    nodeCount: graph.nodes.length,
+    latestVersion: (index % 3) + 1,
+    lastRunStatus: index === 4 ? null : pick(['succeeded', 'succeeded', 'failed'] as const),
+    archived: false,
     updatedAt: iso(now - (index + 1) * 11 * HOUR),
-    nodes: [
-      { id: 'n1', type: 'start', label: 'Trigger input' },
-      {
-        id: 'n2',
-        type: index === 1 ? 'prompt' : 'browser_task',
-        label: index === 1 ? 'Classify ticket' : 'Scrape sources',
-      },
-      {
-        id: 'n3',
-        type: index === 1 ? 'condition' : 'prompt',
-        label: index === 1 ? 'Is urgent?' : 'Summarise',
-      },
-      { id: 'n4', type: 'notify', label: 'Post to webhook' },
-      { id: 'n5', type: 'end', label: 'Done' },
-    ],
-    edges: [
-      { from: 'n1', to: 'n2', label: null },
-      { from: 'n2', to: 'n3', label: null },
-      { from: 'n3', to: 'n4', label: index === 1 ? 'yes' : null },
-      { from: 'n4', to: 'n5', label: null },
-    ],
+    ...graph,
+    variables:
+      index === 1
+        ? [
+            {
+              name: 'payload',
+              type: 'json' as const,
+              required: true,
+              defaultValue: null,
+              description: '',
+              options: [],
+            },
+          ]
+        : [],
+    timeoutSeconds: 900,
+    versions: Array.from({ length: (index % 3) + 1 }, (_, v) => ({
+      version: (index % 3) + 1 - v,
+      author: 'Avery Admin',
+      note: v === index % 3 ? 'First version' : 'Added a step',
+      createdAt: iso(now - (index + 2 + v) * 11 * HOUR),
+    })),
+    createdAt: iso(now - (index + 30) * DAY),
   }));
 
   const browserTasks: BrowserTaskDetail[] = (
@@ -529,7 +524,7 @@ export function createFixtures(nowDate: Date = new Date()): MockFixtures {
         type: trigger.target.type,
         id: trigger.target.id,
         name: trigger.target.name,
-        version: trigger.target.type === 'prompt' ? (trigger.target.version ?? 1) : null,
+        version: trigger.target.type === 'browser_task' ? null : (trigger.target.version ?? 1),
       },
       chainDepth: trigger.type === 'event' ? 1 : 0,
       attempt,
@@ -621,6 +616,10 @@ export function createFixtures(nowDate: Date = new Date()): MockFixtures {
       ...(trigger.target.type === 'browser_task' && started !== null
         ? browserRunExtras(runId, attempt, status, started)
         : { steps: [], artifacts: [] }),
+      workflowSteps:
+        trigger.target.type === 'workflow' && started !== null
+          ? workflowRunSteps(trigger.target.id === 'wf_1' ? 0 : 1, status, started)
+          : [],
       logs: [
         { at: iso(createdAt), level: 'info', message: 'Run queued', data: { trigger: trigger.name } },
         ...(started === null
@@ -775,4 +774,203 @@ function browserRunExtras(
       },
     ],
   };
+}
+
+type Graph = Pick<WorkflowDetail, 'nodes' | 'edges'>;
+type WfNode = WorkflowDetail['nodes'][number];
+const wfNode = (
+  id: string,
+  type: WfNode['type'],
+  label: string,
+  x: number,
+  y: number,
+  config: Record<string, unknown> = {},
+): WfNode => ({
+  id,
+  type,
+  label,
+  config,
+  retries: 0,
+  timeoutSeconds: null,
+  continueOnError: false,
+  position: { x, y },
+});
+const wfEdge = (source: string, target: string, handle = 'next') => ({
+  id: `${source}:${handle}->${target}`,
+  source,
+  target,
+  handle,
+});
+
+/** Five sample workflows with real graphs (the builder and the run overlay draw them). */
+function mockWorkflowGraphs(): Array<[string, string, Graph]> {
+  return [
+    [
+      'Daily digest',
+      'Scrape sources, summarise with AI, post to a webhook.',
+      {
+        nodes: [
+          wfNode('start', 'start', 'Start', 0, 0),
+          wfNode('scrape', 'browser_task', 'Scrape sources', 0, 130, { targetId: 'bt_1', input: {} }),
+          wfNode('summarise', 'prompt', 'Summarise', 0, 260, {
+            targetId: 'prm_1',
+            input: { input: '{{ steps.scrape.output }}' },
+          }),
+          wfNode('post', 'notify', 'Post to webhook', 0, 390, {
+            channel: 'webhook',
+            url: 'https://hooks.example.com/digest',
+            body: '{{ steps.summarise.output }}',
+          }),
+          wfNode('done', 'end', 'Done', 0, 520, { output: '{{ steps.summarise.output }}' }),
+        ],
+        edges: [
+          wfEdge('start', 'scrape'),
+          wfEdge('scrape', 'summarise'),
+          wfEdge('summarise', 'post'),
+          wfEdge('post', 'done'),
+        ],
+      },
+    ],
+    [
+      'Ticket escalation',
+      'Classify tickets and notify the on-call channel for urgent ones.',
+      {
+        nodes: [
+          wfNode('start', 'start', 'Incoming ticket', 0, 0),
+          wfNode('classify', 'prompt', 'Classify ticket', 0, 130, {
+            targetId: 'prm_2',
+            input: { input: '{{ input.payload }}' },
+          }),
+          wfNode('urgent', 'condition', 'Is urgent?', 0, 260, {
+            left: '{{ steps.classify.output.urgency }}',
+            operator: 'equals',
+            right: 'high',
+          }),
+          wfNode('page', 'notify', 'Page on-call', -150, 390, {
+            channel: 'webhook',
+            url: 'https://hooks.example.com/oncall',
+            body: '',
+          }),
+          wfNode('note', 'set_variable', 'Mark routine', 150, 390, { name: 'route', value: 'routine' }),
+          wfNode('done', 'end', 'Done', 0, 520, { output: '{{ steps.classify.output }}' }),
+        ],
+        edges: [
+          wfEdge('start', 'classify'),
+          wfEdge('classify', 'urgent'),
+          wfEdge('urgent', 'page', 'true'),
+          wfEdge('urgent', 'note', 'false'),
+          wfEdge('page', 'done'),
+          wfEdge('note', 'done'),
+        ],
+      },
+    ],
+    [
+      'Lead enrichment pipeline',
+      'For each new lead: enrich with AI, POST to the CRM.',
+      {
+        nodes: [
+          wfNode('start', 'start', 'New leads', 0, 0),
+          wfNode('each', 'for_each', 'Each lead', 0, 130, { items: '{{ input.leads }}', max: 50 }),
+          wfNode('enrich', 'prompt', 'Enrich', 0, 260, { targetId: 'prm_3', input: { input: '{{ item }}' } }),
+          wfNode('crm', 'http', 'Save to CRM', 0, 390, {
+            method: 'POST',
+            url: 'https://crm.example.com/api/leads',
+            headers: [],
+            body: '{{ steps.enrich.output }}',
+            timeoutSeconds: 30,
+          }),
+          wfNode('done', 'end', 'Done', 260, 130, { output: '{{ steps.each.output }}' }),
+        ],
+        edges: [
+          wfEdge('start', 'each'),
+          wfEdge('each', 'enrich', 'body'),
+          wfEdge('enrich', 'crm'),
+          wfEdge('each', 'done', 'done'),
+        ],
+      },
+    ],
+    [
+      'Content repurposing',
+      'Turn a blog post into social snippets, in parallel.',
+      {
+        nodes: [
+          wfNode('start', 'start', 'Blog post', 0, 0),
+          wfNode('fan', 'parallel', 'In parallel', 0, 130),
+          wfNode('short', 'prompt', 'Short post', -150, 260, {
+            targetId: 'prm_4',
+            input: { input: '{{ input.post }}' },
+          }),
+          wfNode('thread', 'prompt', 'Thread', 150, 260, {
+            targetId: 'prm_5',
+            input: { input: '{{ input.post }}' },
+          }),
+          wfNode('join', 'join', 'Both ready', 0, 390, { mode: 'all' }),
+          wfNode('done', 'end', 'Done', 0, 520, { output: '{{ steps.join.output }}' }),
+        ],
+        edges: [
+          wfEdge('start', 'fan'),
+          wfEdge('fan', 'short', 'branch'),
+          wfEdge('fan', 'thread', 'branch'),
+          wfEdge('short', 'join'),
+          wfEdge('thread', 'join'),
+          wfEdge('join', 'done'),
+        ],
+      },
+    ],
+    [
+      'Draft: invoice reminders',
+      'Work in progress.',
+      {
+        nodes: [
+          wfNode('start', 'start', 'Start', 0, 0),
+          wfNode('wait', 'delay', 'Wait a day', 0, 130, { seconds: 86_400 }),
+          wfNode('done', 'end', 'Done', 0, 260),
+        ],
+        edges: [wfEdge('start', 'wait'), wfEdge('wait', 'done')],
+      },
+    ],
+  ];
+}
+
+/** Per-node steps of a mock workflow run: all succeed, or the third node fails (the run overlay shows them). */
+function workflowRunSteps(
+  graphIndex: number,
+  status: RunDetail['status'],
+  started: number,
+): RunDetail['workflowSteps'] {
+  const graph = mockWorkflowGraphs()[graphIndex]?.[2];
+  if (!graph) return [];
+  const failed = status === 'failed' || status === 'timed_out';
+  const running = status === 'running';
+  const at = (ms: number) => new Date(started + ms).toISOString();
+  const steps: RunDetail['workflowSteps'] = [];
+  graph.nodes.forEach((node, i) => {
+    let state: RunDetail['workflowSteps'][number]['status'] | null = 'succeeded';
+    if (graphIndex === 1 && node.id === 'note') state = 'skipped';
+    else if (failed) state = i === 2 ? 'failed' : i > 2 ? 'skipped' : 'succeeded';
+    else if (running) state = i === 2 ? 'running' : i > 2 ? null : 'succeeded';
+    else if (status === 'cancelled' || status === 'queued')
+      state = i < 2 && status === 'cancelled' ? 'succeeded' : null;
+    if (state === null) return;
+    const duration = 120 + i * 340;
+    const finished = state === 'succeeded' || state === 'failed';
+    steps.push({
+      key: node.id,
+      nodeId: node.id,
+      type: node.type,
+      label: node.label,
+      status: state,
+      exit:
+        state === 'succeeded' && node.type !== 'end' ? (node.type === 'condition' ? 'true' : 'next') : null,
+      attempt: state === 'skipped' ? 0 : 1,
+      startedAt: state === 'skipped' ? null : at(i * 500),
+      finishedAt: finished ? at(i * 500 + duration) : null,
+      durationMs: finished ? duration : null,
+      resumeAt: null,
+      input: node.type === 'notify' ? { channel: 'webhook', url: node.config.url } : null,
+      output: state === 'succeeded' ? (node.type === 'condition' ? true : { ok: true }) : null,
+      error: state === 'failed' ? 'HTTP 503 from crm.example.com' : null,
+    });
+  });
+  return steps;
 }

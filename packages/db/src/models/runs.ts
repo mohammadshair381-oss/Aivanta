@@ -67,6 +67,8 @@ export interface RunDoc {
   postProcessedAt: Date | null;
   /** Input, output and context were removed by retention (summary kept). */
   payloadsPurgedAt: Date | null;
+  /** Workflow runs (P10-06): running time used so far; time parked on delays does not count. */
+  workflowActiveMs?: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -121,6 +123,7 @@ export const runSchema = new Schema<RunDoc>(
     history: { type: Schema.Types.Mixed, default: () => [] },
     postProcessedAt: { type: Date, default: null },
     payloadsPurgedAt: { type: Date, default: null },
+    workflowActiveMs: { type: Number, default: 0, min: 0 },
   },
   { collection: 'runs', timestamps: true, minimize: false },
 );

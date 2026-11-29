@@ -27,7 +27,7 @@ import type { AuthContext } from '../../http/auth-context';
 import type { AuditLog } from '../audit';
 import { toRunSummary } from '../triggers/mapping';
 
-export const BROWSER_NETWORK_SETTING = 'browserNetwork';
+import { BROWSER_NETWORK_SETTING } from '@triggerx/shared';
 
 interface Deps {
   repos: Repositories;

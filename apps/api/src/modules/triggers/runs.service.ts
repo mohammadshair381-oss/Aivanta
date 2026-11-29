@@ -35,15 +35,16 @@ export function createRunsService({ repos, queue, audit, now = () => new Date() 
 
   async function detail(auth: AuthContext, id: string): Promise<RunDetail> {
     const run = await load(auth, id);
-    const [attempts, logs, deliveries, steps, artifacts, lookups] = await Promise.all([
+    const [attempts, logs, deliveries, steps, artifacts, workflowSteps, lookups] = await Promise.all([
       repos.execution.attempts(ctx(auth), run._id),
       repos.execution.logs(ctx(auth), run._id),
       repos.execution.deliveries(ctx(auth), run._id),
       repos.artifacts.steps(ctx(auth), run._id),
       repos.artifacts.forRun(ctx(auth), run._id),
+      run.target.type === 'workflow' ? repos.workflows.steps(ctx(auth), run._id) : [],
       triggerLookup(auth),
     ]);
-    return toRunDetail(run, lookups, { attempts, logs, deliveries, steps, artifacts });
+    return toRunDetail(run, lookups, { attempts, logs, deliveries, steps, artifacts, workflowSteps });
   }
 
   const record = (auth: AuthContext, req: Request, action: string, targetId: string, metadata = {}) =>

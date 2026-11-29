@@ -13,6 +13,7 @@ import { createProviderRepository } from './providers';
 import { createRunRepository } from './runs';
 import { createLeaseRepository, createSchedulerRepository } from './scheduler';
 import { createTriggerRepository } from './triggers';
+import { createWorkflowRepository } from './workflows';
 
 export * from './browser';
 export * from './execution';
@@ -24,6 +25,7 @@ export * from './providers';
 export * from './runs';
 export * from './scheduler';
 export * from './triggers';
+export * from './workflows';
 
 export function createRepositories(db: Database) {
   return {
@@ -42,6 +44,7 @@ export function createRepositories(db: Database) {
     secrets: createSecretRepository(db),
     browserSessions: createBrowserSessionRepository(db),
     artifacts: createArtifactRepository(db),
+    workflows: createWorkflowRepository(db),
   };
 }
 

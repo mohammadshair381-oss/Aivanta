@@ -1,7 +1,7 @@
-// The variables of what a trigger runs: a prompt version (the latest, or the pinned one) or a
-// browser task (its latest variables).
+// The variables of what a trigger runs: a prompt version (the latest, or the pinned one), a
+// browser task or a workflow (their latest inputs).
 import type { PromptVariable } from '@triggerx/shared';
-import { useBrowserTask, usePrompt } from '@/lib/api/hooks';
+import { useBrowserTask, usePrompt, useWorkflow } from '@/lib/api/hooks';
 import { usePromptVersion } from '@/lib/api/prompt-hooks';
 
 export interface TargetSummary {
@@ -16,25 +16,27 @@ export function useTargetVariables(
   targetId: string,
   versionPolicy: 'latest' | 'pinned',
   pinned: string,
-  targetType: 'prompt' | 'browser_task' = 'prompt',
+  targetType: 'prompt' | 'browser_task' | 'workflow' = 'prompt',
 ) {
   const isPrompt = targetType === 'prompt';
   const prompt = usePrompt(isPrompt && targetId ? targetId : undefined);
-  const task = useBrowserTask(!isPrompt && targetId ? targetId : undefined);
+  const task = useBrowserTask(targetType === 'browser_task' && targetId ? targetId : undefined);
+  const workflow = useWorkflow(targetType === 'workflow' && targetId ? targetId : undefined);
+  const other = targetType === 'workflow' ? workflow : task;
   const version = isPrompt && versionPolicy === 'pinned' && pinned ? Number(pinned) : null;
   const pinnedVersion = usePromptVersion(targetId, isPrompt && targetId ? version : null);
   const variables: PromptVariable[] | undefined = isPrompt
     ? version === null
       ? prompt.data?.variables
       : pinnedVersion.data?.snapshot.variables
-    : task.data?.variables;
-  const source = isPrompt ? prompt.data : task.data;
+    : other.data?.variables;
+  const source = isPrompt ? prompt.data : other.data;
   return {
     prompt: source as TargetSummary | undefined,
     variables,
     isLoading:
       Boolean(targetId) &&
-      (isPrompt ? prompt.isPending || (version !== null && pinnedVersion.isPending) : task.isPending),
-    error: (isPrompt ? prompt.error : task.error) ?? pinnedVersion.error,
+      (isPrompt ? prompt.isPending || (version !== null && pinnedVersion.isPending) : other.isPending),
+    error: (isPrompt ? prompt.error : other.error) ?? pinnedVersion.error,
   };
 }

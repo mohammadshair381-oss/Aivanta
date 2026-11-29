@@ -18,6 +18,7 @@ import { useRun } from '@/lib/api/hooks';
 import { useCancelRun, useRerunRun, useRunEvents } from '@/lib/api/run-hooks';
 import { usePermissions } from '@/lib/permissions';
 import { ArtifactGallery, RunSteps } from './run-browser-sections';
+import { RunWorkflowGraph } from './run-workflow-section';
 import { RunAttempts, RunDeliveries, RunPrompt, RunTimeline } from './run-sections';
 import {
   RUN_SOURCE_LABELS,
@@ -110,6 +111,7 @@ export function RunDetailPage() {
   if (isPending) return <PageSkeleton />;
 
   const isBrowser = run.target.type === 'browser_task';
+  const isWorkflow = run.target.type === 'workflow';
   return (
     <>
       <PageHeader
@@ -208,8 +210,9 @@ export function RunDetailPage() {
 
       <RunTimeline run={run} />
 
-      <Tabs defaultValue={isBrowser ? 'steps' : 'output'}>
+      <Tabs defaultValue={isBrowser ? 'steps' : isWorkflow ? 'graph' : 'output'}>
         <TabsList className="max-w-full justify-start overflow-x-auto">
+          {isWorkflow ? <TabsTrigger value="graph">Graph</TabsTrigger> : null}
           {isBrowser ? <TabsTrigger value="steps">Steps</TabsTrigger> : null}
           {isBrowser ? <TabsTrigger value="files">Files ({run.artifacts.length})</TabsTrigger> : null}
           <TabsTrigger value="output">Output</TabsTrigger>
@@ -218,6 +221,11 @@ export function RunDetailPage() {
           <TabsTrigger value="attempts">Attempts ({run.attempts.length})</TabsTrigger>
           {run.deliveries.length ? <TabsTrigger value="deliveries">Deliveries</TabsTrigger> : null}
         </TabsList>
+        {isWorkflow ? (
+          <TabsContent value="graph" className="pt-2">
+            <RunWorkflowGraph run={run} />
+          </TabsContent>
+        ) : null}
         <TabsContent value="steps" className="pt-2">
           <RunSteps steps={run.steps} />
         </TabsContent>
