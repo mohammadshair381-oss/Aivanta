@@ -102,6 +102,8 @@ export const useMonitoringOverview = () =>
 export interface RunFilters {
   status?: RunStatus;
   triggerId?: string;
+  /** Only runs whose attempts were all used up by retryable failures. */
+  deadLettered?: boolean;
 }
 
 /** `live` reloads on every mount and every 10 s (until run events stream over SSE in Phase 8). */
@@ -111,7 +113,11 @@ export const useRuns = (filters: RunFilters = {}, { live = false }: { live?: boo
     ...(live ? { staleTime: 0, refetchInterval: 10_000 } : {}),
     queryFn: ({ signal }) =>
       apiRequest(
-        listPath(apiRoutes.runs, { status: filters.status, triggerId: filters.triggerId }),
+        listPath(apiRoutes.runs, {
+          status: filters.status,
+          triggerId: filters.triggerId,
+          deadLettered: filters.deadLettered === undefined ? undefined : String(filters.deadLettered),
+        }),
         runListSchema,
         { signal },
       ),

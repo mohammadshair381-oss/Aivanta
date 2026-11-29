@@ -2,10 +2,11 @@
   "name": "@triggerx/queue",
   "version": "0.1.0",
   "private": true,
-  "description": "Backend-agnostic JobQueue interface and its MongoDB implementation (implemented in Phase 8)",
+  "description": "Backend-agnostic JobQueue interface, its MongoDB implementation and the contract test suite",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./contract": "./src/contract.ts"
   },
   "scripts": {
     "lint": "eslint . --max-warnings 0",
@@ -14,9 +15,13 @@
   },
   "devDependencies": {
     "@triggerx/config": "workspace:*",
+    "@triggerx/db": "workspace:*",
     "@types/node": "24.19.4",
     "eslint": "10.16.0",
     "typescript": "6.0.3",
     "vitest": "5.1.2"
+  },
+  "dependencies": {
+    "mongodb": "7.9.1"
   }
 }

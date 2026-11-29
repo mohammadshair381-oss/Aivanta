@@ -20,11 +20,24 @@ export type NewRun = Omit<
   | 'outputTokens'
   | 'costMicroUsd'
   | 'error'
+  | 'leaseToken'
+  | 'workerId'
+  | 'nextAttemptAt'
+  | 'cancelRequestedAt'
+  | 'deadLettered'
+  | 'renderedPrompt'
+  | 'output'
+  | 'provider'
+  | 'model'
+  | 'history'
+  | 'postProcessedAt'
+  | 'payloadsPurgedAt'
 >;
 
 export interface RunListFilter {
   status?: RunDoc['status'];
   triggerId?: string;
+  deadLettered?: boolean;
   page: number;
   pageSize: number;
 }
@@ -45,7 +58,15 @@ export function createRunRepository(db: Database) {
     ): Promise<{ run: RunDoc; duplicate: boolean }> {
       try {
         const [doc] = await Run.create(
-          [{ ...run, workspaceId: toObjectId(ctx.workspaceId), status: 'queued', attempt: 0 }],
+          [
+            {
+              ...run,
+              workspaceId: toObjectId(ctx.workspaceId),
+              status: 'queued',
+              attempt: 0,
+              history: [{ status: 'queued', at: new Date(), attempt: 0, note: null }],
+            },
+          ],
           session ? { session } : {},
         );
         if (!doc) throw new Error('run insert failed');
@@ -85,6 +106,7 @@ export function createRunRepository(db: Database) {
       const query: Record<string, unknown> = { ...scope(ctx) };
       if (filter.status) query.status = filter.status;
       if (filter.triggerId) query.triggerId = toObjectId(filter.triggerId);
+      if (filter.deadLettered !== undefined) query.deadLettered = filter.deadLettered;
       const [items, total] = await Promise.all([
         Run.find(query)
           .sort({ createdAt: -1, _id: -1 })

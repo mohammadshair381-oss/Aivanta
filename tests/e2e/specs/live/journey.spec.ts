@@ -4,6 +4,7 @@
 //  - P4-10: provider connections (Mock provider only: no real provider is ever called)
 //  - P5-12: prompt create → playground (Mock) → save version → diff → restore
 //  - P6-12: every trigger type, signed webhooks with idempotency, Run now, dependents
+//  - P8-11/12: a run executes on the real worker; its page updates live (SSE) and shows the result
 import { createHmac } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { expect, failedRequest, test } from '../../support/fixtures';
@@ -369,7 +370,10 @@ test.describe('trigger management (P6-12)', () => {
     await dialog.getByRole('button', { name: 'Run now' }).click();
     await expect(page.getByText('Run queued')).toBeVisible();
     await page.getByRole('tab', { name: 'Runs' }).click();
-    await expect(page.getByRole('row').filter({ hasText: 'Run now' })).toContainText('Queued');
+    // The live stack's worker executes it (Phase 8).
+    await expect(page.getByRole('row').filter({ hasText: 'Run now' })).toContainText('Succeeded', {
+      timeout: 20_000,
+    });
   });
 
   test('an event trigger follows another trigger', async ({ page }) => {
@@ -429,5 +433,38 @@ test.describe('trigger management (P6-12)', () => {
       await page.getByRole('alertdialog').getByRole('button', { name: 'Delete trigger' }).click();
       await expect(page.getByText(/Other triggers depend on this one: Digest follow-up/)).toBeVisible();
     });
+  });
+});
+
+test.describe('execution (P8-11, P8-12)', () => {
+  test('a run executes on the worker and its page updates without a reload', async ({ page }) => {
+    await signIn(page, EDITOR.email, EDITOR.password);
+    await page.goto('/triggers');
+    await page.getByRole('link', { name: 'Release notes' }).click();
+    await page.getByRole('button', { name: 'Run now' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Run Release notes now' });
+    await dialog.getByRole('textbox', { name: /^input/ }).fill('live engine check');
+    await dialog.getByRole('textbox', { name: /^audience/ }).fill('ops');
+    await dialog.getByRole('button', { name: 'Run now' }).click();
+    await page.getByRole('button', { name: 'Open run' }).click();
+    await expect(page).toHaveURL(/\/runs\/[a-f0-9]{24}$/);
+
+    // Server-sent events move the page from queued/running to succeeded; nothing reloads it.
+    let reloads = 0;
+    page.on('framenavigated', () => (reloads += 1));
+    await expect(page.getByText('Succeeded', { exact: true }).first()).toBeVisible({ timeout: 20_000 });
+    expect(reloads).toBe(0);
+    await expect(page.getByLabel('Run output')).toContainText('Mock response:');
+    await expect(page.getByLabel('Run output')).toContainText('live engine check');
+    await page.getByRole('tab', { name: /Attempts/ }).click();
+    await expect(page.getByRole('row').nth(1)).toContainText('Succeeded');
+    await expect(page.getByText(/can happen more than once/)).toBeVisible();
+    await page.getByRole('tab', { name: 'Logs' }).click();
+    await expect(page.getByText('Run succeeded')).toBeVisible();
+
+    // Run it again: a new run with the same input.
+    await page.getByRole('button', { name: 'Run again' }).click();
+    await expect(page.getByText('Run queued again')).toBeVisible();
+    await expect(page.getByText('Succeeded', { exact: true }).first()).toBeVisible({ timeout: 20_000 });
   });
 });

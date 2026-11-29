@@ -245,3 +245,47 @@ Vendored skill files are kept identical to upstream (excluded from Prettier). Us
 - **Health:** the leader publishes `schedulerState` (leader, token, last tick, lag, totals) every tick. The worker's `/health` reports its role. The API's `/api/scheduler/status` calls the scheduler healthy when it ticked within 15 s; the Upcoming runs page shows a warning otherwise.
 
 **Consequences.** Delivery stays at-least-once at the firing level (a crashed tick is retried) and deduplicated at the run level, as §2.6 requires. The Phase 8 reconciler and executor start from the queued runs this creates. Interval slots stay on a grid anchored at the trigger's creation or start date, so restarts never shift them.
+
+## ADR-024 — Execution engine: MongoDB job queue, leases, recovery and live updates
+
+**Status:** Accepted (2026-11-29)
+
+**Context.** Phase 8 must execute every queued run reliably on any number of workers, survive crashes, and stay swappable to another queue backend later (CLAUDE.md §2.1, §2.6).
+
+**Decision.**
+- **`packages/queue` owns the `jobs` collection** (the boundary check rejects any other access). It exports a backend-agnostic `JobQueue` interface (enqueue with ID, delay and priority; claim; extend lease; complete; fail with retry or dead letter; release; cancel; recover expired; stats; `onReady`) and a **contract test suite** (`@triggerx/queue/contract`) that every implementation must pass.
+- **MongoDB implementation:**
+  - **Claim:** one `findOneAndUpdate` on `{status: queued, availableAt <= now}`, sorted by priority then `availableAt`, backed by the `claim` index (explain-tested). It sets a random UUID **lease token** and `leaseExpiresAt`.
+  - **Fencing:** every later call (heartbeat, complete, fail, release) filters on that token, so a stalled worker's late result is rejected.
+  - **Wake-ups:** a change stream with **polling as the fallback**. The fallback alone is tested to be sufficient, and the API uses it because it only enqueues.
+- **Job ID = run ID**, so enqueueing is idempotent. The API (Run now, webhooks, re-run), the scheduler and post-run chaining enqueue after the run is durable. The **reconciler** enqueues any queued run without a job, so a crash between the two writes loses nothing.
+- **Run state machine** in `packages/core`: `queued → running → succeeded | failed | timed_out | cancelled`, `running → retry_scheduled → queued`. Every transition is a compare-and-set on status plus the attempt's lease token and is recorded in the run's `history` (the timeline). Attempts are numbered by the run (1, 2, 3…). Each has a `runAttempts` document written *before* the run transition, so a crash can never leave a started run without its attempt record.
+- **Engine (worker):**
+  - **Claiming:** up to `WORKER_CONCURRENCY` jobs, each with a heartbeat every third of `JOB_LEASE_MS`. The heartbeat aborts the execution when the lease is lost or cancel is requested.
+  - **Timeouts:** an `AbortController` per run.
+  - **Retries:** fixed or doubling backoff with ±20 % jitter, never sooner than the provider's `retryAfter`. Non-retryable errors fail immediately. Exhausted retryable failures are **dead-lettered**.
+  - **Concurrency:** shared limiters in MongoDB (`limiters`: an atomic "push a slot while fewer than N" update). They cover per-trigger overlap policies and each provider connection's maximum concurrent requests. Requests per minute use the fixed-window `counters`. Waiting for a limit hands the job back without using an attempt.
+- **Recovery:** every worker runs the sweeper, the reconciler and retention, all idempotent.
+  - **Sweeper:** jobs with expired leases are requeued or dead-lettered, and their runs move to `retry_scheduled` or fail with `worker_lost`.
+  - **Reconciler:** fixes a queued run without a job, a running run without a live job, and a finished run without its post-run job.
+- **Post-run work is its own job** (`post_run`, then `delivery` jobs), so it survives a crash after the result is saved.
+  - Deliveries pass the SSRF guard (private addresses refused) and carry `Idempotency-Key: <run>:<action>`. They are retried up to 5 times on network errors and 408/429/5xx, and every try is recorded.
+  - Chaining creates one run per parent run and target (`event:` / `chain:` idempotency keys) and stops at `MAX_CHAIN_DEPTH`.
+- **Live updates:** the API watches `runs` with one change stream, or polls each subscribed workspace when change streams are unavailable, and pushes "run changed" events over SSE (`/api/runs/stream`, `/api/runs/:id/stream`). The web app re-reads the affected queries.
+- **Supervisor** (`pnpm worker:supervise`): restarts the worker after a crash (backoff 1 s → 30 s, reset after 60 s up), recycles it gracefully above `SUPERVISOR_MAX_RSS_MB` (the worker reports RSS over IPC), and logs JSON events. It installs no OS service.
+- **Retention:** TTL indexes remove run logs and deliveries after `RETENTION_DAYS`. A batched job (500 runs per batch, with pauses) removes old runs' input, output and rendered prompt and keeps the summary.
+- **Cross-workspace indexes:** the engine serves all workspaces, so its scans use single-field indexes (`runs.status`; partial `finishedAt` indexes for unprocessed and unpurged runs; the queue's own indexes). Compound indexes on workspace-owned collections still always start with `workspaceId`.
+
+**A BullMQ backend** would implement the same `JobQueue` interface, needs approval (new infrastructure: Redis), and must pass the contract suite. The mapping:
+
+| Interface | BullMQ |
+|---|---|
+| `enqueue` | `queue.add(type, payload, { jobId, delay, priority, attempts })` (`jobId` gives idempotency) |
+| `claim` + lease | a `Worker` with `lockDuration`; the lock token becomes the lease token |
+| `extendLease`, `complete`, `fail` | `job.extendLock` / `moveToCompleted` / `moveToFailed` with the token |
+| `recoverExpired` | BullMQ's stalled-job checker |
+| `cancel` | remove a waiting job, or flag a running one through its data |
+
+Nothing outside `packages/queue` would change.
+
+**Consequences.** Execution is at-least-once and every re-execution is visible as an attempt, with no exactly-once claims (`docs/RELIABILITY.md`). Throughput is bounded by MongoDB write rates. The soak test sustains about 70 runs a minute on one in-memory replica set with three workers; that is far below the limit, but the limit exists.

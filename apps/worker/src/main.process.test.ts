@@ -23,12 +23,17 @@ function startWorker(env: Record<string, string>) {
   return { child, exited, output: () => output };
 }
 
-function waitForReady(child: ChildProcess): Promise<number> {
+function waitForReady(child: ChildProcess, output: () => string = () => ''): Promise<number> {
   return new Promise((resolve, reject) => {
     child.on('message', (message: { type?: string; healthPort?: number }) => {
       if (message.type === 'ready' && message.healthPort) resolve(message.healthPort);
     });
-    child.on('exit', (code) => reject(new Error(`worker exited early with code ${code}`)));
+    child.on('exit', (code) =>
+      reject(
+        new Error(`worker exited early with code ${code}:
+${output()}`),
+      ),
+    );
   });
 }
 
@@ -41,7 +46,7 @@ describe('worker process', () => {
       WORKER_HEALTH_PORT: '0',
       HEARTBEAT_INTERVAL_MS: '1000',
     });
-    const port = await waitForReady(worker.child);
+    const port = await waitForReady(worker.child, worker.output);
 
     const res = await fetch(`http://127.0.0.1:${port}/health`);
     expect(res.status).toBe(200);

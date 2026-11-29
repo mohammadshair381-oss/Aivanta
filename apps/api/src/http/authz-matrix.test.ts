@@ -46,12 +46,22 @@ const expectedFor = (route: AnyRoute, role: Role | null): 'allowed' | 401 | 403 
 
 const concretePath = (path: string) => path.replace(/:[A-Za-z]+/g, '000000000000000000000000');
 
+/** Server-sent event routes never end: read the status, then close the connection. */
+const isStream = (route: AnyRoute) => route.path.endsWith('/stream');
+const endAfterHeaders = <T extends request.Test>(req: T): T =>
+  req.buffer(true).parse((res, done) => {
+    done(null, null);
+    (res as unknown as { destroy(): void }).destroy();
+  }) as T;
+
 function send(route: AnyRoute, client: TestClient | null) {
   const path = concretePath(route.path);
   if (!client) {
     const req = request(app)[route.method](path).set('origin', WEB_ORIGIN);
+    if (isStream(route)) return endAfterHeaders(req);
     return route.method === 'get' ? req : req.send({});
   }
+  if (isStream(route)) return endAfterHeaders(client.get(path));
   return route.method === 'get' ? client.get(path) : client.write(route.method, path, {});
 }
 

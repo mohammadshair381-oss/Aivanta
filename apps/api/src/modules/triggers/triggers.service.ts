@@ -31,6 +31,7 @@ import {
   runNowRequestSchema,
   triggerInputSchema,
 } from '@triggerx/shared';
+import { type JobQueue, runJob } from '@triggerx/queue';
 import type { Request } from 'express';
 import { Types } from 'mongoose';
 import type { ApiConfig } from '../../config';
@@ -60,6 +61,7 @@ interface Deps {
   now?: () => Date;
   resolveHost?: ResolveHost;
   random?: () => number;
+  queue: JobQueue;
 }
 
 const RECENT_RUNS = 10;
@@ -74,6 +76,7 @@ export function createTriggersService({
   now = () => new Date(),
   resolveHost,
   random = Math.random,
+  queue,
 }: Deps) {
   const ctx = (auth: AuthContext) => ({ workspaceId: auth.workspaceId });
   const validator = createTriggerValidator({ repos, config, now, resolveHost });
@@ -334,6 +337,13 @@ export function createTriggersService({
           overrides: input,
           createdBy: auth.userId,
         });
+        await queue.enqueue(
+          runJob({
+            id: result.run._id.toString(),
+            workspaceId: auth.workspaceId,
+            maxAttempts: result.run.maxAttempts,
+          }),
+        );
         if (!result.duplicate)
           await record(auth, req, 'trigger.run', id, { runId: result.run._id.toString() });
         const maps = await lookups(auth, [trigger]);

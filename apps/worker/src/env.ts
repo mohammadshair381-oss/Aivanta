@@ -1,6 +1,20 @@
 import os from 'node:os';
-import { envHelpers, parseEnv } from '@triggerx/core';
+import { envHelpers, parseEnv, parseMasterKey } from '@triggerx/core';
 import { z } from 'zod';
+
+const masterKey = z.string().refine(
+  (value) => {
+    try {
+      parseMasterKey(value);
+      return true;
+    } catch {
+      return false;
+    }
+  },
+  {
+    message: 'must look like "<keyId>:<base64 of 32 bytes>" (generate one with `pnpm secrets:generate-key`)',
+  },
+);
 
 export const workerEnvSchema = z.object({
   NODE_ENV: envHelpers.nodeEnv(),
@@ -25,6 +39,26 @@ export const workerEnvSchema = z.object({
   SCHEDULER_BATCH_SIZE: z.coerce.number().int().min(1).max(1_000).default(100),
   SCHEDULER_MISFIRE_GRACE_SECONDS: z.coerce.number().int().min(1).max(86_400).default(60),
   SCHEDULER_TRANSACTIONS: z.enum(['auto', 'on', 'off']).default('auto'),
+  WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(256).default(4),
+  JOB_LEASE_MS: z.coerce.number().int().min(2_000).max(600_000).default(30_000),
+  JOB_POLL_MS: z.coerce.number().int().min(50).max(60_000).default(1_000),
+  RECOVERY_INTERVAL_MS: z.coerce.number().int().min(100).max(600_000).default(5_000),
+  RECONCILE_INTERVAL_MS: z.coerce.number().int().min(500).max(3_600_000).default(15_000),
+  RETENTION_DAYS: z.coerce.number().int().min(1).max(3_650).default(30),
+  RETENTION_INTERVAL_MS: z.coerce.number().int().min(10_000).max(86_400_000).default(3_600_000),
+  MAX_CHAIN_DEPTH: z.coerce.number().int().min(1).max(50).default(5),
+  /** Same keys as apps/api: needed to decrypt stored provider API keys. */
+  TRIGGERX_MASTER_KEY: masterKey.optional(),
+  TRIGGERX_MASTER_KEY_PREVIOUS: z
+    .string()
+    .transform((value) =>
+      value
+        .split(',')
+        .map((part) => part.trim())
+        .filter(Boolean),
+    )
+    .pipe(z.array(masterKey))
+    .default([]),
 });
 
 export type WorkerEnv = z.infer<typeof workerEnvSchema> & { WORKER_ID: string };

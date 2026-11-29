@@ -1,7 +1,10 @@
 // Database documents → API contracts for triggers and runs.
 import { describeSchedule } from '@triggerx/core';
 import {
+  type DeliveryDoc,
+  type RunAttemptDoc,
   type RunDoc,
+  type RunLogDoc,
   type TriggerDoc,
   type TriggerScheduleDoc,
   scheduleFromDoc,
@@ -121,20 +124,68 @@ export function toRunSummary(doc: RunDoc, lookups: Pick<Lookups, 'triggers'>): R
     outputTokens: doc.outputTokens,
     costMicroUsd: doc.costMicroUsd,
     error: (doc.error as RunSummary['error']) ?? null,
+    deadLettered: doc.deadLettered ?? false,
+    cancelRequested: Boolean(doc.cancelRequestedAt) && doc.status === 'running',
+    nextAttemptAt: iso(doc.nextAttemptAt ?? null),
   };
 }
 
-/** Execution details (rendered prompt, output, attempts, logs) arrive with the engine in Phase 8. */
-export function toRunDetail(doc: RunDoc, lookups: Pick<Lookups, 'triggers'>): RunDetail {
+export interface RunExtras {
+  attempts: RunAttemptDoc[];
+  logs: RunLogDoc[];
+  deliveries: DeliveryDoc[];
+}
+
+/** Everything the run page shows (P8-12): timeline, attempts, input, output, logs, deliveries. */
+export function toRunDetail(doc: RunDoc, lookups: Pick<Lookups, 'triggers'>, extras: RunExtras): RunDetail {
   return {
     ...toRunSummary(doc, lookups),
     input: doc.input ?? {},
-    renderedPrompt: null,
-    output: null,
-    provider: null,
-    model: null,
-    attempts: [],
-    logs: [],
+    renderedPrompt: doc.renderedPrompt ?? null,
+    output: doc.output
+      ? {
+          format: doc.output.format,
+          text: doc.output.text,
+          ...(doc.output.json !== undefined ? { json: doc.output.json } : {}),
+        }
+      : null,
+    provider: doc.provider?.name ?? null,
+    model: doc.model ?? null,
+    attempts: extras.attempts.map((a) => ({
+      number: a.number,
+      status: a.status,
+      startedAt: a.startedAt.toISOString(),
+      finishedAt: iso(a.finishedAt),
+      durationMs: a.durationMs,
+      workerId: a.workerId,
+      error: (a.error as RunDetail['error']) ?? null,
+      recovered: a.recovered,
+    })),
+    logs: extras.logs.map((l) => ({
+      at: l.at.toISOString(),
+      level: l.level,
+      message: l.message,
+      ...(l.data ? { data: l.data } : {}),
+    })),
+    timeline: (doc.history ?? []).map((h) => ({
+      status: h.status,
+      at: h.at.toISOString(),
+      attempt: h.attempt,
+      note: h.note,
+    })),
+    deliveries: extras.deliveries.map((d) => ({
+      id: d._id.toString(),
+      url: d.url,
+      status: d.status,
+      attempts: d.attempts.map((a) => ({
+        at: a.at.toISOString(),
+        httpStatus: a.httpStatus,
+        error: a.error,
+        durationMs: a.durationMs,
+      })),
+    })),
+    parentRunId: doc.parentRunId?.toString() ?? null,
+    payloadsPurged: Boolean(doc.payloadsPurgedAt),
   };
 }
 

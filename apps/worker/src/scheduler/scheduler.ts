@@ -14,12 +14,14 @@ import {
   FiringError,
   type NewRun,
   type Repositories,
+  type RunDoc,
   type TriggerAdvance,
   type TriggerDoc,
   prepareRun,
   scheduleFromDoc,
   schedulePolicyFromDoc,
 } from '@triggerx/db';
+import { type JobQueue, runJob } from '@triggerx/queue';
 import type { Logger } from 'pino';
 
 export const SCHEDULER_LEASE = 'scheduler';
@@ -54,6 +56,8 @@ export interface SchedulerDependencies {
    * (inside the transaction, or between the two writes without one). Throwing simulates a crash.
    */
   afterRunsCreated?: (trigger: TriggerDoc) => void | Promise<void>;
+  /** Phase 8: the created runs are enqueued (the reconciler covers a crash before this). */
+  queue?: JobQueue;
 }
 
 export interface SchedulerStatus {
@@ -184,6 +188,7 @@ export function createScheduler(deps: SchedulerDependencies): Scheduler {
     });
     const built = await buildRuns(trigger, plan);
     const change = advanceFor(trigger, plan, built);
+    const created: RunDoc[] = [];
 
     if (await transactionsSupported()) {
       const session = await deps.db.connection.startSession();
@@ -194,7 +199,9 @@ export function createScheduler(deps: SchedulerDependencies): Scheduler {
           }
           if (!(await repos.scheduler.advance(trigger, token, change, session)))
             throw new StaleTriggerError();
-          for (const run of built.runs) await repos.runs.createQueued(built.ctx, run, session);
+          created.length = 0;
+          for (const run of built.runs)
+            created.push((await repos.runs.createQueued(built.ctx, run, session)).run);
           // A crash here aborts the transaction: nothing of this slot is committed.
           await deps.afterRunsCreated?.(trigger);
         });
@@ -207,7 +214,7 @@ export function createScheduler(deps: SchedulerDependencies): Scheduler {
     } else {
       if (!(await repos.leases.holds(SCHEDULER_LEASE, config.workerId, token, now())))
         throw new DeposedError();
-      for (const run of built.runs) await repos.runs.createQueued(built.ctx, run);
+      for (const run of built.runs) created.push((await repos.runs.createQueued(built.ctx, run)).run);
       await deps.afterRunsCreated?.(trigger);
       if (!(await repos.scheduler.advance(trigger, token, change))) return null;
     }
@@ -225,6 +232,11 @@ export function createScheduler(deps: SchedulerDependencies): Scheduler {
       );
     }
     if (plan.exhausted) log.info({ triggerId: trigger._id.toString() }, 'schedule completed');
+    for (const run of created) {
+      await deps.queue?.enqueue(
+        runJob({ id: run._id.toString(), workspaceId: built.ctx.workspaceId, maxAttempts: run.maxAttempts }),
+      );
+    }
     return { runs: built.runs.length, misfires: plan.misfireCount };
   }
 

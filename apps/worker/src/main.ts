@@ -1,8 +1,14 @@
-import { EnvValidationError } from '@triggerx/core';
+import os from 'node:os';
+import { EnvValidationError, Keyring } from '@triggerx/core';
 import { createLogger } from '@triggerx/core/logger';
 import { DatabaseConnectionError, createDatabase, createRepositories } from '@triggerx/db';
 import { loadWorkerEnv } from './env';
 import { WORKER_VERSION } from './version';
+import { createMongoJobQueue, ensureQueueIndexes } from '@triggerx/queue';
+import type { Db } from 'mongodb';
+import { createEngine } from './engine/engine';
+import { createMaintenance } from './engine/maintenance';
+import { createPromptExecutor } from './engine/prompt-executor';
 import { createScheduler } from './scheduler/scheduler';
 import { type Worker, createWorker } from './worker';
 
@@ -38,6 +44,41 @@ const db = createDatabase(
   logger,
 );
 
+const repos = createRepositories(db);
+// The driver handle exists once connected; the queue resolves it on first use.
+const queue = createMongoJobQueue(() => db.connection.db as unknown as Db);
+const keyring = env.TRIGGERX_MASTER_KEY
+  ? Keyring.fromStrings(env.TRIGGERX_MASTER_KEY, env.TRIGGERX_MASTER_KEY_PREVIOUS)
+  : null;
+const startedAt = new Date();
+
+const engine = createEngine({
+  config: {
+    workerId: env.WORKER_ID,
+    concurrency: env.WORKER_CONCURRENCY,
+    leaseMs: env.JOB_LEASE_MS,
+    pollMs: env.JOB_POLL_MS,
+    retentionDays: env.RETENTION_DAYS,
+    maxChainDepth: env.MAX_CHAIN_DEPTH,
+  },
+  queue,
+  repos,
+  executors: { prompt: createPromptExecutor({ repos, keyring }) },
+  logger,
+});
+const maintenance = createMaintenance({
+  config: {
+    recoveryIntervalMs: env.RECOVERY_INTERVAL_MS,
+    reconcileIntervalMs: env.RECONCILE_INTERVAL_MS,
+    retentionIntervalMs: env.RETENTION_INTERVAL_MS,
+    retentionDays: env.RETENTION_DAYS,
+    leaseMs: env.JOB_LEASE_MS,
+  },
+  queue,
+  repos,
+  logger,
+});
+
 const scheduler = env.SCHEDULER_ENABLED
   ? createScheduler({
       config: {
@@ -49,8 +90,9 @@ const scheduler = env.SCHEDULER_ENABLED
         transactions: env.SCHEDULER_TRANSACTIONS,
       },
       db,
-      repos: createRepositories(db),
+      repos,
       logger,
+      queue,
     })
   : undefined;
 
@@ -66,6 +108,21 @@ const worker: Worker = createWorker({
   logger,
   version: WORKER_VERSION,
   scheduler,
+  engine,
+  maintenance,
+  register: (state) =>
+    repos.execution.heartbeatWorker(
+      {
+        _id: env.WORKER_ID,
+        hostname: os.hostname(),
+        pid: process.pid,
+        version: WORKER_VERSION,
+        startedAt,
+        lastHeartbeatAt: new Date(),
+        ...state,
+      },
+      env.HEARTBEAT_INTERVAL_MS * 3,
+    ),
 });
 
 let shuttingDown = false;
@@ -81,6 +138,7 @@ async function shutdown(reason: string, exitCode = 0): Promise<void> {
   forceExit.unref();
   try {
     await worker.stop(reason);
+    await repos.execution.removeWorker(env.WORKER_ID).catch(() => undefined);
     await db.disconnect();
     logger.info('shutdown complete');
   } catch (err) {
@@ -109,6 +167,7 @@ process.on('uncaughtException', (err) => {
 
 try {
   await db.connect();
+  await ensureQueueIndexes(db.connection.db as unknown as Db);
   const { healthPort } = await worker.start();
   process.send?.({ type: 'ready', healthPort, workerId: env.WORKER_ID });
 } catch (err) {

@@ -74,6 +74,8 @@ Webhook triggers receive requests at `<PUBLIC_API_URL>/hooks/<token>`. Set `PUBL
 
 Schedules fire from the worker: one worker at a time is the scheduler leader (others stand by and take over within about 11 seconds). Its settings are in `apps/worker/.env` (`SCHEDULER_*`: tick, lease length, misfire grace period, transactions). **Triggers → Upcoming runs** lists the next 7 days and warns when no worker is running the scheduler. Daylight-saving rules and misfire handling are described in ADR-023 (`docs/DECISIONS.md`).
 
+Runs execute on the worker: each worker claims up to `WORKER_CONCURRENCY` jobs from the MongoDB job queue, retries failures by the trigger's policy and recovers runs from workers that stopped. Set `TRIGGERX_MASTER_KEY` in `apps/worker/.env` too (same value as the API) so the worker can use stored provider keys. Run as many workers as you like; for a single long-running worker, `pnpm worker:supervise` restarts it after a crash and recycles it when memory grows. What TriggerX guarantees (and what it does not) is described in [docs/RELIABILITY.md](docs/RELIABILITY.md).
+
 Run one app alone with `pnpm dev:web`, `pnpm dev:api` or `pnpm dev:worker`.
 
 To explore the dashboard without a database or API, run the web app in mock mode — it serves realistic sample data from an in-browser mock of the REST API:
@@ -89,9 +91,11 @@ To explore the dashboard without a database or API, run the web app in mock mode
 | `pnpm dev` / `dev:web` / `dev:api` / `dev:worker` | Run the apps in watch mode |
 | `pnpm verify` | Full quality gate: boundary check, formatting, lint, typecheck, tests, build (incl. bundle budget), E2E |
 | `pnpm test` | Unit + integration tests (uses an in-memory MongoDB replica set, never Atlas) |
-| `pnpm coverage` | Line coverage per package, checked against the targets (≥ 80 % packages, ≥ 70 % API) |
+| `pnpm coverage` | Line coverage per package, checked against the targets (≥ 80 % packages and the worker's engine and scheduler, ≥ 70 % API) |
 | `pnpm test:e2e` | Playwright end-to-end tests of the dashboard (production build in mock mode; Chromium is downloaded into `.cache/ms-playwright`) |
 | `pnpm screenshots` | Regenerate the UI review screenshots in `docs/screenshots/` |
+| `pnpm worker:supervise` | Run the worker under a supervisor: restart after crashes (with backoff), recycle above `SUPERVISOR_MAX_RSS_MB` (default 512). Installs no OS service |
+| `pnpm soak` | Soak test: API + 3 workers on an in-memory database with the Mock provider and injected worker kills for `SOAK_MINUTES` (default 60); writes `docs/reports/phase-8-soak.md` |
 | `pnpm setup:node` | Windows only: download the pinned project-local Node runtime (used automatically when needed) |
 | `pnpm lint` / `typecheck` / `build` / `format` | Individual checks |
 | `pnpm check:boundaries` | Verify apps never import each other |

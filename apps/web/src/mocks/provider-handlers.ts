@@ -8,6 +8,7 @@ import {
   type ProviderType,
   CUSTOM_ENDPOINT_PROVIDERS,
   EMPTY_DEFAULT_PARAMS,
+  NO_PROVIDER_LIMITS,
   KEYLESS_PROVIDERS,
   apiRoutes,
   createProviderConnectionSchema,
@@ -88,6 +89,7 @@ export function providerHandlers({ data, settings, at, wait, list }: ProviderHan
         keyPreview: input.apiKey ? mask(input.apiKey) : null,
         defaultModel: input.defaultModel || null,
         defaultParams: { ...EMPTY_DEFAULT_PARAMS, ...input.defaultParams },
+        limits: { ...NO_PROVIDER_LIMITS, ...input.limits },
         enabled: input.enabled ?? true,
         status: 'untested',
         lastTestedAt: null,
@@ -133,6 +135,7 @@ export function providerHandlers({ data, settings, at, wait, list }: ProviderHan
       }
       if (input.name !== undefined) connection.name = input.name;
       if (input.defaultModel !== undefined) connection.defaultModel = input.defaultModel || null;
+      if (input.limits) connection.limits = { ...connection.limits, ...input.limits };
       if (input.defaultParams)
         connection.defaultParams = { ...connection.defaultParams, ...input.defaultParams };
       if (input.enabled !== undefined) connection.enabled = input.enabled;

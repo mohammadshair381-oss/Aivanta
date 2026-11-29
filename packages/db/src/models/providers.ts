@@ -39,6 +39,8 @@ export interface ProviderConnectionDoc {
   keyPreview: string | null;
   defaultModel: string | null;
   defaultParams: ProviderDefaultParams;
+  /** Shared limits across workers (Phase 8); null = unlimited. */
+  limits: { maxConcurrent: number | null; requestsPerMinute: number | null };
   enabled: boolean;
   status: (typeof PROVIDER_STATUSES)[number];
   lastTestedAt: Date | null;
@@ -87,6 +89,16 @@ export const providerConnectionSchema = new Schema<ProviderConnectionDoc>(
     keyPreview: { type: String, default: null, maxlength: 20 },
     defaultModel: { type: String, default: null, maxlength: 200 },
     defaultParams: { type: defaultParamsSchema, default: () => ({}) },
+    limits: {
+      type: new Schema(
+        {
+          maxConcurrent: { type: Number, default: null, min: 1, max: 1_000 },
+          requestsPerMinute: { type: Number, default: null, min: 1, max: 100_000 },
+        },
+        { _id: false },
+      ),
+      default: () => ({ maxConcurrent: null, requestsPerMinute: null }),
+    },
     enabled: { type: Boolean, required: true, default: true },
     status: { type: String, enum: PROVIDER_STATUSES, required: true, default: 'untested' },
     lastTestedAt: { type: Date, default: null },

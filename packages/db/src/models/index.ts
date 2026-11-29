@@ -26,6 +26,18 @@ import {
   promptVersionSchema,
 } from './prompts';
 import { type ProviderConnectionDoc, providerConnectionSchema } from './providers';
+import {
+  type DeliveryDoc,
+  type LimiterDoc,
+  type RunAttemptDoc,
+  type RunLogDoc,
+  type WorkerDoc,
+  deliverySchema,
+  limiterSchema,
+  runAttemptSchema,
+  runLogSchema,
+  workerSchema,
+} from './execution';
 import { type RunDoc, runSchema } from './runs';
 import { type LockDoc, type SchedulerStateDoc, lockSchema, schedulerStateSchema } from './scheduler';
 import { type SystemInfo, systemInfoSchema } from './system-info';
@@ -35,6 +47,7 @@ export * from './identity';
 export * from './operations';
 export * from './prompts';
 export * from './providers';
+export * from './execution';
 export * from './runs';
 export * from './scheduler';
 export * from './system-info';
@@ -58,6 +71,11 @@ export interface Models {
   Run: Model<RunDoc>;
   Lock: Model<LockDoc>;
   SchedulerState: Model<SchedulerStateDoc>;
+  RunAttempt: Model<RunAttemptDoc>;
+  RunLog: Model<RunLogDoc>;
+  Delivery: Model<DeliveryDoc>;
+  Worker: Model<WorkerDoc>;
+  Limiter: Model<LimiterDoc>;
 }
 
 /** Register every model on a connection. Each phase adds its models here. */
@@ -82,5 +100,10 @@ export function registerModels(connection: Connection): Models {
     Run: connection.model<RunDoc>('Run', runSchema),
     Lock: connection.model<LockDoc>('Lock', lockSchema),
     SchedulerState: connection.model<SchedulerStateDoc>('SchedulerState', schedulerStateSchema),
+    RunAttempt: connection.model<RunAttemptDoc>('RunAttempt', runAttemptSchema),
+    RunLog: connection.model<RunLogDoc>('RunLog', runLogSchema),
+    Delivery: connection.model<DeliveryDoc>('Delivery', deliverySchema),
+    Worker: connection.model<WorkerDoc>('Worker', workerSchema),
+    Limiter: connection.model<LimiterDoc>('Limiter', limiterSchema),
   };
 }

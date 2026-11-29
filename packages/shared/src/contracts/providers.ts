@@ -25,6 +25,17 @@ export const providerDefaultParamsSchema = z.object({
 export type ProviderDefaultParams = z.infer<typeof providerDefaultParamsSchema>;
 export const EMPTY_DEFAULT_PARAMS: ProviderDefaultParams = { temperature: null, maxTokens: null, topP: null };
 
+/** Shared by every worker (Phase 8); `null` means no limit. */
+export const providerLimitsSchema = z.object({
+  maxConcurrent: z.number().int().min(1).max(1_000).nullable(),
+  requestsPerMinute: z.number().int().min(1).max(100_000).nullable(),
+});
+export type ProviderLimits = z.infer<typeof providerLimitsSchema>;
+export const NO_PROVIDER_LIMITS: ProviderLimits = { maxConcurrent: null, requestsPerMinute: null };
+
+/** Workspace setting that allows provider endpoints on private or loopback addresses. */
+export const ALLOW_PRIVATE_PROVIDERS_SETTING = 'allowPrivateNetworkProviders';
+
 export const providerConnectionSchema = z.object({
   id: idSchema,
   name: z.string(),
@@ -34,6 +45,7 @@ export const providerConnectionSchema = z.object({
   keyPreview: z.string().nullable(),
   defaultModel: z.string().nullable(),
   defaultParams: providerDefaultParamsSchema,
+  limits: providerLimitsSchema,
   enabled: z.boolean(),
   status: providerConnectionStatusSchema,
   lastTestedAt: isoDateTimeSchema.nullable(),
@@ -65,6 +77,7 @@ export const createProviderConnectionSchema = z
     apiKey: apiKeySchema.optional(),
     defaultModel: modelIdSchema.optional(),
     defaultParams: providerDefaultParamsSchema.partial().optional(),
+    limits: providerLimitsSchema.partial().optional(),
     enabled: z.boolean().optional(),
   })
   .superRefine((value, ctx) => {
@@ -101,6 +114,7 @@ export const updateProviderConnectionSchema = z
     removeApiKey: z.boolean().optional(),
     defaultModel: modelIdSchema.nullable().optional(),
     defaultParams: providerDefaultParamsSchema.partial().optional(),
+    limits: providerLimitsSchema.partial().optional(),
     enabled: z.boolean().optional(),
   })
   .refine((value) => !(value.apiKey && value.removeApiKey), {

@@ -48,6 +48,25 @@ export interface RunDoc {
   outputTokens: number | null;
   costMicroUsd: number | null;
   error: { category: string; message: string } | null;
+  // ── Execution (Phase 8) ──
+  /** Lease token of the attempt currently allowed to write the result. */
+  leaseToken: string | null;
+  workerId: string | null;
+  /** When the next attempt is due (status retry_scheduled). */
+  nextAttemptAt: Date | null;
+  cancelRequestedAt: Date | null;
+  /** All attempts failed with retryable errors: the job went to the dead-letter state. */
+  deadLettered: boolean;
+  renderedPrompt: { system: string; user: string } | null;
+  output: { format: 'text' | 'markdown' | 'json'; text: string | null; json?: unknown } | null;
+  provider: { connectionId: Types.ObjectId; name: string; type: string } | null;
+  model: string | null;
+  /** Every status change, for the run timeline. */
+  history: Array<{ status: RunStatusName; at: Date; attempt: number; note: string | null }>;
+  /** Post-run actions (deliveries, chained runs) were created. */
+  postProcessedAt: Date | null;
+  /** Input, output and context were removed by retention (summary kept). */
+  payloadsPurgedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -90,6 +109,18 @@ export const runSchema = new Schema<RunDoc>(
     outputTokens: { type: Number, default: null },
     costMicroUsd: { type: Number, default: null },
     error: { type: Schema.Types.Mixed, default: null },
+    leaseToken: { type: String, default: null, maxlength: 100 },
+    workerId: { type: String, default: null, maxlength: 100 },
+    nextAttemptAt: { type: Date, default: null },
+    cancelRequestedAt: { type: Date, default: null },
+    deadLettered: { type: Boolean, required: true, default: false },
+    renderedPrompt: { type: Schema.Types.Mixed, default: null },
+    output: { type: Schema.Types.Mixed, default: null },
+    provider: { type: Schema.Types.Mixed, default: null },
+    model: { type: String, default: null, maxlength: 200 },
+    history: { type: Schema.Types.Mixed, default: () => [] },
+    postProcessedAt: { type: Date, default: null },
+    payloadsPurgedAt: { type: Date, default: null },
   },
   { collection: 'runs', timestamps: true, minimize: false },
 );
@@ -98,6 +129,20 @@ runSchema.index({ workspaceId: 1, idempotencyKey: 1 }, { unique: true });
 runSchema.index({ workspaceId: 1, createdAt: -1, _id: -1 });
 runSchema.index({ workspaceId: 1, status: 1, createdAt: -1 });
 runSchema.index({ workspaceId: 1, triggerId: 1, createdAt: -1 });
+// Live updates without change streams poll each workspace by update time (P8-11).
+runSchema.index({ workspaceId: 1, updatedAt: -1 });
+// The reconciler and retention scan runs across workspaces (one worker pool serves them all).
+// Single-field indexes, so compound indexes keep `workspaceId` first; the partial ones only hold
+// runs that still need post-processing or purging, which keeps every scan small.
+runSchema.index({ status: 1 });
+runSchema.index(
+  { finishedAt: 1 },
+  { name: 'post_processing_due', partialFilterExpression: { postProcessedAt: { $type: 'null' } } },
+);
+runSchema.index(
+  { finishedAt: 1 },
+  { name: 'payloads_to_purge', partialFilterExpression: { payloadsPurgedAt: { $type: 'null' } } },
+);
 // At most one run per schedule slot (P7-03), whatever the idempotency key says.
 runSchema.index(
   { workspaceId: 1, triggerId: 1, scheduledFor: 1 },

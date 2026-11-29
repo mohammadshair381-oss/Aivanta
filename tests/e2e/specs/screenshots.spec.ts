@@ -12,7 +12,7 @@ const outputDir = path.resolve(
   'docs',
   'screenshots',
   // Folder per phase, e.g. SCREENSHOTS_DIR=phase-3 pnpm screenshots (default: latest UI review).
-  process.env.SCREENSHOTS_DIR ?? 'phase-7',
+  process.env.SCREENSHOTS_DIR ?? 'phase-8',
 );
 
 const VIEWPORTS = [
@@ -153,6 +153,34 @@ for (const viewport of VIEWPORTS) {
       await shot('trigger-webhook');
       await page.getByRole('tab', { name: 'Runs' }).click();
       await shot('trigger-runs');
+    });
+  }
+}
+
+// Run page tabs and the dead-letter filter (Phase 8).
+for (const viewport of VIEWPORTS) {
+  for (const theme of ['light', 'dark'] as const) {
+    test(`@screenshots run details ${viewport.name} ${theme}`, async ({ page }) => {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      await prepare(page, { theme });
+      const shot = (name: string) =>
+        page.screenshot({
+          path: path.join(outputDir, `${name}--${viewport.name}--${theme}.jpg`),
+          fullPage: true,
+          type: 'jpeg',
+          quality: 70,
+          animations: 'disabled',
+        });
+      await open(page, '/runs', 'Runs');
+      await page.getByRole('combobox', { name: 'Filter by status' }).click();
+      await page.getByRole('option', { name: 'Dead letters' }).click();
+      await shot('runs-dead-letters');
+      await page.getByRole('table').getByRole('link').first().click();
+      await expect(page.getByText('Dead letter', { exact: true })).toBeVisible();
+      await page.getByRole('tab', { name: /Attempts/ }).click();
+      await shot('run-attempts');
+      await page.getByRole('tab', { name: 'Input' }).click();
+      await shot('run-input');
     });
   }
 }

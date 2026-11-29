@@ -24,6 +24,8 @@ import {
   CUSTOM_ENDPOINT_PROVIDERS,
   type CreateProviderConnection,
   EMPTY_DEFAULT_PARAMS,
+  NO_PROVIDER_LIMITS,
+  ALLOW_PRIVATE_PROVIDERS_SETTING,
   KEYLESS_PROVIDERS,
   type ProviderCallError,
   type ProviderConnection,
@@ -44,7 +46,7 @@ import {
 import type { AuthContext } from '../../http/auth-context';
 import type { AuditLog } from '../audit';
 
-export const ALLOW_PRIVATE_PROVIDERS_KEY = 'allowPrivateNetworkProviders';
+export const ALLOW_PRIVATE_PROVIDERS_KEY = ALLOW_PRIVATE_PROVIDERS_SETTING;
 
 interface Deps {
   repos: Repositories;
@@ -71,6 +73,10 @@ export function toProviderContract(doc: ProviderConnectionDoc): ProviderConnecti
       temperature: doc.defaultParams?.temperature ?? null,
       maxTokens: doc.defaultParams?.maxTokens ?? null,
       topP: doc.defaultParams?.topP ?? null,
+    },
+    limits: {
+      maxConcurrent: doc.limits?.maxConcurrent ?? null,
+      requestsPerMinute: doc.limits?.requestsPerMinute ?? null,
     },
     enabled: doc.enabled,
     status: doc.status,
@@ -208,6 +214,7 @@ export function createProvidersService({ repos, config, audit, now = () => new D
           keyPreview: apiKey ? maskSecret(apiKey) : null,
           defaultModel: input.defaultModel || null,
           defaultParams: { ...EMPTY_DEFAULT_PARAMS, ...input.defaultParams },
+          limits: { ...NO_PROVIDER_LIMITS, ...input.limits },
           enabled: input.enabled ?? true,
           createdBy: auth.userId,
         });
@@ -271,6 +278,10 @@ export function createProvidersService({ repos, config, audit, now = () => new D
       if (input.defaultParams !== undefined) {
         patch.defaultParams = { ...EMPTY_DEFAULT_PARAMS, ...current.defaultParams, ...input.defaultParams };
         changed.push('defaultParams');
+      }
+      if (input.limits !== undefined) {
+        patch.limits = { ...NO_PROVIDER_LIMITS, ...current.limits, ...input.limits };
+        changed.push('limits');
       }
       if (input.enabled !== undefined && input.enabled !== current.enabled) {
         patch.enabled = input.enabled;

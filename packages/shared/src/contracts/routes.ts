@@ -27,6 +27,10 @@ export const apiRoutes = {
   /** Public inbound webhook endpoint (no session; the token in the URL identifies the trigger). */
   webhookReceive: (token: string) => `/hooks/${encodeURIComponent(token)}`,
   triggerUpcoming: '/api/triggers/upcoming',
+  runCancel: (id: string) => `/api/runs/${encodeURIComponent(id)}/cancel`,
+  runRerun: (id: string) => `/api/runs/${encodeURIComponent(id)}/rerun`,
+  runStream: (id: string) => `/api/runs/${encodeURIComponent(id)}/stream`,
+  runsStream: '/api/runs/stream',
   schedulerStatus: '/api/scheduler/status',
   prompts: '/api/prompts',
   prompt: (id: string) => `/api/prompts/${encodeURIComponent(id)}`,

@@ -59,6 +59,8 @@ const formSchema = z.object({
   temperature: optionalNumber(2, 'Temperature'),
   maxTokens: optionalNumber(1_000_000, 'Max tokens', true),
   topP: optionalNumber(1, 'Top P'),
+  maxConcurrent: optionalNumber(1_000, 'At most at once', true),
+  requestsPerMinute: optionalNumber(100_000, 'Requests per minute', true),
   enabled: z.boolean(),
 });
 type FormValues = z.infer<typeof formSchema>;
@@ -92,6 +94,8 @@ function valuesFor(connection?: ProviderConnection): FormValues {
     temperature: fromNumber(connection?.defaultParams.temperature),
     maxTokens: fromNumber(connection?.defaultParams.maxTokens),
     topP: fromNumber(connection?.defaultParams.topP),
+    maxConcurrent: fromNumber(connection?.limits.maxConcurrent),
+    requestsPerMinute: fromNumber(connection?.limits.requestsPerMinute),
     enabled: connection?.enabled ?? true,
   };
 }
@@ -99,7 +103,7 @@ function valuesFor(connection?: ProviderConnection): FormValues {
 function applyApiError(form: UseFormReturn<FormValues>, error: unknown) {
   if (error instanceof ApiRequestError && Array.isArray(error.details)) {
     for (const issue of error.details as { path: string; message: string }[]) {
-      const field = issue.path.replace(/^body\./, '').replace(/^defaultParams\./, '');
+      const field = issue.path.replace(/^body\./, '').replace(/^(defaultParams|limits)\./, '');
       if (field in formSchema.shape) form.setError(field as keyof FormValues, { message: issue.message });
       else toast.error(issue.message);
     }
@@ -135,6 +139,10 @@ export function ProviderFormDialog({
       maxTokens: toNumber(values.maxTokens),
       topP: toNumber(values.topP),
     };
+    const limits = {
+      maxConcurrent: toNumber(values.maxConcurrent),
+      requestsPerMinute: toNumber(values.requestsPerMinute),
+    };
     try {
       if (connection) {
         await updateProvider.mutateAsync({
@@ -145,6 +153,7 @@ export function ProviderFormDialog({
           ...(values.removeApiKey && !values.apiKey ? { removeApiKey: true } : {}),
           defaultModel: values.defaultModel || null,
           defaultParams,
+          limits,
           enabled: values.enabled,
         });
         toast.success(`Saved "${values.name}"`);
@@ -162,6 +171,7 @@ export function ProviderFormDialog({
           ...(values.apiKey && type !== 'mock' ? { apiKey: values.apiKey } : {}),
           ...(values.defaultModel ? { defaultModel: values.defaultModel } : {}),
           defaultParams,
+          limits,
         });
         toast.success(`Connected "${created.name}". Test it to confirm the key works.`);
         setOpen(false);
@@ -273,6 +283,19 @@ export function ProviderFormDialog({
                 <TextField control={form.control} name="temperature" label="Temperature" placeholder="0–2" />
                 <TextField control={form.control} name="maxTokens" label="Max tokens" placeholder="1024" />
                 <TextField control={form.control} name="topP" label="Top P" placeholder="0–1" />
+                <TextField
+                  control={form.control}
+                  name="maxConcurrent"
+                  label="At most at once"
+                  placeholder="No limit"
+                  description="Requests running together, across all workers."
+                />
+                <TextField
+                  control={form.control}
+                  name="requestsPerMinute"
+                  label="Requests per minute"
+                  placeholder="No limit"
+                />
               </div>
             </FieldSet>
             {editing ? (

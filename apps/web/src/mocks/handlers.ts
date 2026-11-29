@@ -18,7 +18,7 @@ import { http, HttpResponse, delay } from 'msw';
 import { type MockFixtures, createFixtures } from './fixtures';
 import { promptHandlers } from './prompt-handlers';
 import { providerHandlers } from './provider-handlers';
-import { triggerHandlers } from './trigger-handlers';
+import { runSummaryOf, triggerHandlers } from './trigger-handlers';
 import { errorResponse, validationError } from './responses';
 
 /** Session flag that forces list endpoints to fail or return nothing (used by E2E state tests). */
@@ -171,21 +171,59 @@ export function createHandlers(options: MockOptions) {
               .filter((r) => !status || r.status === status)
               .filter((r) => !triggerId || r.trigger?.id === triggerId)
               .filter((r) => matchesSearch(url, r.id, r.trigger?.name, r.target.name))
-              .map(
-                ({
-                  input: _i,
-                  renderedPrompt: _r,
-                  output: _o,
-                  provider: _p,
-                  model: _m,
-                  attempts: _a,
-                  logs: _l,
-                  ...summary
-                }) => summary,
-              );
+              .filter((r) => {
+                const dead = url.searchParams.get('deadLettered');
+                return dead === null || String(r.deadLettered) === dead;
+              })
+              .map(runSummaryOf);
       return HttpResponse.json(paginate(items, url));
     }),
     detail(apiRoutes.run, data.runs, 'Run'),
+    http.post(at(routePattern(apiRoutes.runCancel)), async ({ params }) => {
+      await wait();
+      const run = data.runs.find((r) => r.id === params.id);
+      if (!run) return errorResponse(404, 'not_found', 'Run not found');
+      if (!['queued', 'running', 'retry_scheduled'].includes(run.status))
+        return errorResponse(409, 'conflict', 'This run has already finished');
+      const at = new Date().toISOString();
+      if (run.status === 'running') run.cancelRequested = true;
+      else {
+        run.status = 'cancelled';
+        run.finishedAt = at;
+        run.timeline.push({ status: 'cancelled', at, attempt: run.attempt, note: 'Cancelled by a user' });
+      }
+      return HttpResponse.json(run);
+    }),
+    http.post(at(routePattern(apiRoutes.runRerun)), async ({ params }) => {
+      await wait();
+      const source = data.runs.find((r) => r.id === params.id);
+      if (!source) return errorResponse(404, 'not_found', 'Run not found');
+      const at = new Date().toISOString();
+      const copy = {
+        ...structuredClone(source),
+        id: `run_${Date.now().toString(36)}`,
+        status: 'queued' as const,
+        source: 'manual' as const,
+        attempt: 0,
+        createdAt: at,
+        startedAt: null,
+        finishedAt: null,
+        durationMs: null,
+        inputTokens: null,
+        outputTokens: null,
+        costMicroUsd: null,
+        error: null,
+        deadLettered: false,
+        output: null,
+        attempts: [],
+        logs: [],
+        deliveries: [],
+        timeline: [{ status: 'queued' as const, at, attempt: 0, note: null }],
+        parentRunId: source.id,
+      };
+      data.runs.unshift(copy);
+      return HttpResponse.json(copy, { status: 201 });
+    }),
     ...triggerHandlers({ data, at, wait, scenario }),
     ...promptHandlers({ data, at, wait, scenario, currentUserName: () => currentUser?.name ?? 'You' }),
     list(apiRoutes.workflows, () => data.workflows.map(({ nodes: _n, edges: _e, ...s }) => s)),

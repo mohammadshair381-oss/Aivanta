@@ -21,13 +21,14 @@ import {
 } from '@triggerx/shared';
 import { z } from 'zod';
 import { type AnyRoute, defineRoute, mustAuth } from '../../http/route';
+import type { RunEvents } from './run-events';
 import type { RunsService } from './runs.service';
 import type { TriggersService } from './triggers.service';
 
 const EDITORS = { roles: ['admin', 'editor'] } as const;
 const idParams = z.object({ id: z.string().min(1).max(64) });
 
-export function triggersRoutes(triggers: TriggersService, runs: RunsService): AnyRoute[] {
+export function triggersRoutes(triggers: TriggersService, runs: RunsService, events: RunEvents): AnyRoute[] {
   return [
     defineRoute({
       method: 'get',
@@ -179,6 +180,50 @@ export function triggersRoutes(triggers: TriggersService, runs: RunsService): An
       handler: async ({ auth, params, body, req }) => ({
         body: await triggers.rotateWebhook(mustAuth(auth), params.id, body.part, req),
       }),
+    }),
+    defineRoute({
+      method: 'get',
+      path: apiRoutes.runsStream,
+      summary: 'Server-sent events: a run of the workspace changed',
+      tag: 'Runs',
+      access: 'authenticated',
+      response: { status: 200, description: 'text/event-stream of `run` events' },
+      handler: async ({ auth, res }) => {
+        events.stream(res, { workspaceId: mustAuth(auth).workspaceId });
+      },
+    }),
+    defineRoute({
+      method: 'get',
+      path: routePattern(apiRoutes.runStream),
+      summary: 'Server-sent events for one run',
+      tag: 'Runs',
+      access: 'authenticated',
+      params: idParams,
+      response: { status: 200, description: 'text/event-stream of `run` events' },
+      handler: async ({ auth, params, res }) => {
+        await runs.get(mustAuth(auth), params.id);
+        events.stream(res, { workspaceId: mustAuth(auth).workspaceId, runId: params.id });
+      },
+    }),
+    defineRoute({
+      method: 'post',
+      path: routePattern(apiRoutes.runCancel),
+      summary: 'Cancel a run (queued: at once; running: within seconds)',
+      tag: 'Runs',
+      access: EDITORS,
+      params: idParams,
+      response: { status: 200, schema: runDetailSchema },
+      handler: async ({ auth, params, req }) => ({ body: await runs.cancel(mustAuth(auth), params.id, req) }),
+    }),
+    defineRoute({
+      method: 'post',
+      path: routePattern(apiRoutes.runRerun),
+      summary: 'Run the same target again with the same input',
+      tag: 'Runs',
+      access: EDITORS,
+      params: idParams,
+      response: { status: 201, schema: runDetailSchema },
+      handler: async ({ auth, params, req }) => ({ body: await runs.rerun(mustAuth(auth), params.id, req) }),
     }),
     defineRoute({
       method: 'get',

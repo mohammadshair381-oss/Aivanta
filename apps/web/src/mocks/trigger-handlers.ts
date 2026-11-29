@@ -54,6 +54,21 @@ const summaryOf = ({
   ...summary
 }: TriggerDetail) => summary;
 
+export const runSummaryOf = ({
+  input: _i,
+  renderedPrompt: _r,
+  output: _o,
+  provider: _p,
+  model: _m,
+  attempts: _a,
+  logs: _l,
+  timeline: _t,
+  deliveries: _d,
+  parentRunId: _pr,
+  payloadsPurged: _pp,
+  ...summary
+}: RunDetail) => summary;
+
 export function triggerHandlers({ data, at, wait, scenario }: TriggerHandlerContext): HttpHandler[] {
   const find = (id: unknown) => data.triggers.find((t) => t.id === id);
   const notFound = () => errorResponse(404, 'not_found', 'Trigger not found');
@@ -303,6 +318,9 @@ export function triggerHandlers({ data, at, wait, scenario }: TriggerHandlerCont
         outputTokens: null,
         costMicroUsd: null,
         error: null,
+        deadLettered: false,
+        cancelRequested: false,
+        nextAttemptAt: null,
         input: parsed.data.input,
         renderedPrompt: null,
         output: null,
@@ -310,6 +328,10 @@ export function triggerHandlers({ data, at, wait, scenario }: TriggerHandlerCont
         model: null,
         attempts: [],
         logs: [],
+        timeline: [{ status: 'queued', at: now, attempt: 0, note: null }],
+        deliveries: [],
+        parentRunId: null,
+        payloadsPurged: false,
       };
       data.runs.unshift(run);
       const {

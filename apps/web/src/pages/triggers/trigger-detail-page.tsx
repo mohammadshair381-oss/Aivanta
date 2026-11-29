@@ -27,6 +27,7 @@ import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { describeError } from '@/lib/api/client';
 import { useRuns, useTrigger } from '@/lib/api/hooks';
+import { useRunEvents } from '@/lib/api/run-hooks';
 import { useDeleteTrigger, useDuplicateTrigger, useSetTriggerEnabled } from '@/lib/api/trigger-hooks';
 import { RUN_SOURCE_LABELS, formatDateTime, formatDuration, formatRelative } from '@/lib/format';
 import { usePermissions } from '@/lib/permissions';
@@ -266,6 +267,7 @@ function Actions({ trigger }: { trigger: TriggerDetail }) {
 /** Mounted only while the Runs tab is open, so opening it always shows the latest runs. */
 function TriggerRuns({ trigger }: { trigger: TriggerDetail }) {
   const runs = useRuns({ triggerId: trigger.id }, { live: true });
+  useRunEvents();
   return (
     <DataTable
       caption={`Runs of ${trigger.name}`}

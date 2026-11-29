@@ -10,6 +10,7 @@ import { SIGNATURE_HEADER, TIMESTAMP_HEADER, verifyWebhookSignature } from '@tri
 import { FiringError, fireTrigger, type Repositories } from '@triggerx/db';
 import type { WebhookAccepted } from '@triggerx/shared';
 import express, { type Request, type RequestHandler, Router } from 'express';
+import { type JobQueue, runJob } from '@triggerx/queue';
 import type { Logger } from 'pino';
 import type { ApiConfig } from '../../config';
 import { AppError, ConflictError, NotFoundError, UnauthorizedError, ValidationError } from '../../errors';
@@ -48,11 +49,13 @@ export function webhookRouter({
   config,
   logger,
   now = () => new Date(),
+  queue,
 }: {
   repos: Repositories;
   config: ApiConfig;
   logger: Logger;
   now?: () => Date;
+  queue: JobQueue;
 }): Router {
   const router = Router();
   const limiter = createRateLimiter({
@@ -103,6 +106,13 @@ export function webhookRouter({
         firedAt: now(),
         payload,
       });
+      await queue.enqueue(
+        runJob({
+          id: run._id.toString(),
+          workspaceId: trigger.workspaceId.toString(),
+          maxAttempts: run.maxAttempts,
+        }),
+      );
       logger.info(
         { triggerId: trigger._id.toString(), runId: run._id.toString(), duplicate },
         'webhook accepted',

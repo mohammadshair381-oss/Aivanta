@@ -1,23 +1,23 @@
-import { AlertTriangleIcon } from 'lucide-react';
+import type { RunDetail } from '@triggerx/shared';
+import { AlertTriangleIcon, CircleStopIcon, InboxIcon, RotateCwIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
+import { toast } from 'sonner';
+import { ConfirmDialog } from '@/components/common/confirm-dialog';
 import { JsonViewer } from '@/components/common/json-viewer';
 import { LogViewer } from '@/components/common/log-viewer';
 import { PageHeader } from '@/components/common/page-header';
 import { ErrorState, PageSkeleton } from '@/components/common/states';
 import { StatusBadge } from '@/components/common/status-badge';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-  Table,
-  TableBody,
-  TableCaption,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { describeError } from '@/lib/api/client';
 import { useRun } from '@/lib/api/hooks';
+import { useCancelRun, useRerunRun, useRunEvents } from '@/lib/api/run-hooks';
+import { usePermissions } from '@/lib/permissions';
+import { RunAttempts, RunDeliveries, RunPrompt, RunTimeline } from './run-sections';
 import {
   RUN_SOURCE_LABELS,
   TARGET_TYPE_LABELS,
@@ -37,9 +37,66 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+const ACTIVE = new Set(['queued', 'running', 'retry_scheduled']);
+
+function RunActions({ run }: { run: RunDetail }) {
+  const navigate = useNavigate();
+  const cancel = useCancelRun();
+  const rerun = useRerunRun();
+  if (ACTIVE.has(run.status)) {
+    return (
+      <ConfirmDialog
+        trigger={
+          <Button variant="outline" disabled={run.cancelRequested}>
+            <CircleStopIcon aria-hidden="true" />
+            {run.cancelRequested ? 'Stopping…' : 'Cancel run'}
+          </Button>
+        }
+        title="Cancel this run?"
+        description={
+          run.status === 'running'
+            ? 'The run stops within a few seconds. A provider call already in progress may still complete (and be billed) at the provider.'
+            : 'The run will not start.'
+        }
+        confirmLabel="Cancel run"
+        cancelLabel="Keep it"
+        destructive
+        onConfirm={() =>
+          cancel.mutateAsync(run.id).then(
+            (updated) =>
+              void toast.success(updated.status === 'cancelled' ? 'Run cancelled' : 'Stopping the run'),
+            (err: unknown) => void toast.error(describeError(err)),
+          )
+        }
+      />
+    );
+  }
+  return (
+    <Button
+      variant="outline"
+      disabled={rerun.isPending || run.payloadsPurged}
+      title={run.payloadsPurged ? 'The input of this run was removed by retention' : undefined}
+      onClick={() =>
+        rerun.mutateAsync(run.id).then(
+          (copy) => {
+            toast.success('Run queued again');
+            void navigate(`/runs/${copy.id}`);
+          },
+          (err: unknown) => void toast.error(describeError(err)),
+        )
+      }
+    >
+      <RotateCwIcon aria-hidden="true" />
+      Run again
+    </Button>
+  );
+}
+
 export function RunDetailPage() {
   const { runId = '' } = useParams();
   const { data: run, isPending, error, refetch } = useRun(runId);
+  const { canEdit } = usePermissions();
+  useRunEvents(runId);
 
   if (error) {
     return (
@@ -56,9 +113,27 @@ export function RunDetailPage() {
       <PageHeader
         title={run.target.name}
         description={<span className="font-mono">{run.id}</span>}
-        // Cancel and re-run arrive with the execution engine (Phase 8).
-        actions={<StatusBadge status={run.status} className="text-sm" />}
+        actions={
+          <>
+            <StatusBadge status={run.status} className="text-sm" />
+            {run.deadLettered ? <Badge variant="destructive">Dead letter</Badge> : null}
+            {canEdit ? <RunActions run={run} /> : null}
+          </>
+        }
       />
+      {run.status === 'retry_scheduled' && run.nextAttemptAt ? (
+        <p className="text-sm text-muted-foreground">
+          The last attempt failed; attempt {run.attempt + 1} of {run.maxAttempts} starts{' '}
+          {formatDateTime(run.nextAttemptAt)}.
+        </p>
+      ) : null}
+      {run.deadLettered ? (
+        <p className="flex gap-2 text-sm text-muted-foreground">
+          <InboxIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+          All {run.maxAttempts} attempts failed with errors that are usually temporary. Fix the cause (for
+          example the provider connection), then run it again.
+        </p>
+      ) : null}
 
       {run.error ? (
         <div role="alert" className="flex gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4">
@@ -115,20 +190,35 @@ export function RunDetailPage() {
               {formatNumber(run.inputTokens)} in / {formatNumber(run.outputTokens)} out
             </Detail>
             <Detail label="Cost (estimate)">{formatCost(run.costMicroUsd)}</Detail>
+            {run.parentRunId ? (
+              <Detail label="Started from">
+                <Link
+                  to={`/runs/${run.parentRunId}`}
+                  className="font-mono text-xs underline-offset-4 hover:underline"
+                >
+                  {run.parentRunId}
+                </Link>
+              </Detail>
+            ) : null}
           </dl>
         </CardContent>
       </Card>
+
+      <RunTimeline run={run} />
 
       <Tabs defaultValue="output">
         <TabsList>
           <TabsTrigger value="output">Output</TabsTrigger>
           <TabsTrigger value="input">Input</TabsTrigger>
           <TabsTrigger value="logs">Logs</TabsTrigger>
-          <TabsTrigger value="attempts">Attempts</TabsTrigger>
+          <TabsTrigger value="attempts">Attempts ({run.attempts.length})</TabsTrigger>
+          {run.deliveries.length ? <TabsTrigger value="deliveries">Deliveries</TabsTrigger> : null}
         </TabsList>
         <TabsContent value="output" className="pt-2">
           {run.output === null ? (
-            <p className="text-sm text-muted-foreground">No output yet.</p>
+            <p className="text-sm text-muted-foreground">
+              {run.payloadsPurged ? 'The output was removed by retention.' : 'No output yet.'}
+            </p>
           ) : run.output.format === 'json' ? (
             <JsonViewer value={run.output.json} label="Run output" />
           ) : (
@@ -143,56 +233,16 @@ export function RunDetailPage() {
         </TabsContent>
         <TabsContent value="input" className="space-y-4 pt-2">
           <JsonViewer value={run.input} label="Run input" />
-          {run.renderedPrompt ? (
-            <div className="space-y-2">
-              <h2 className="text-sm font-medium">Rendered prompt</h2>
-              <pre
-                tabIndex={0}
-                aria-label="Rendered prompt"
-                className="overflow-auto rounded-lg border bg-muted/40 p-3 text-sm whitespace-pre-wrap"
-              >
-                {run.renderedPrompt}
-              </pre>
-            </div>
-          ) : null}
+          <RunPrompt run={run} />
         </TabsContent>
         <TabsContent value="logs" className="pt-2">
           <LogViewer entries={run.logs} />
         </TabsContent>
         <TabsContent value="attempts" className="pt-2">
-          {run.attempts.length === 0 ? (
-            <p className="text-sm text-muted-foreground">This run has not started yet.</p>
-          ) : (
-            <div className="overflow-x-auto rounded-lg border">
-              <Table>
-                <TableCaption className="sr-only">Attempts</TableCaption>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>#</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Started</TableHead>
-                    <TableHead>Duration</TableHead>
-                    <TableHead>Worker</TableHead>
-                    <TableHead>Error</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {run.attempts.map((attempt) => (
-                    <TableRow key={attempt.number}>
-                      <TableCell>{attempt.number}</TableCell>
-                      <TableCell>
-                        <StatusBadge status={attempt.status} />
-                      </TableCell>
-                      <TableCell>{formatDateTime(attempt.startedAt)}</TableCell>
-                      <TableCell>{formatDuration(attempt.durationMs)}</TableCell>
-                      <TableCell className="font-mono text-xs">{attempt.workerId ?? '—'}</TableCell>
-                      <TableCell className="max-w-xs text-xs">{attempt.error?.message ?? '—'}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          )}
+          <RunAttempts run={run} />
+        </TabsContent>
+        <TabsContent value="deliveries" className="pt-2">
+          <RunDeliveries run={run} />
         </TabsContent>
       </Tabs>
     </>

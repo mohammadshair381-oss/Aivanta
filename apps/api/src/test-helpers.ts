@@ -4,7 +4,10 @@ import { createRepositories, ensureIndexes } from '@triggerx/db';
 import { type TestDatabase, createTestDatabase } from '@triggerx/db/testing';
 import { CSRF_HEADER, type MeResponse, apiRoutes } from '@triggerx/shared';
 import type { Express } from 'express';
+import { type JobQueue, createMongoJobQueue } from '@triggerx/queue';
+import type { Db } from 'mongodb';
 import type { Logger } from 'pino';
+import { createRunEvents } from './modules/triggers/run-events';
 import request from 'supertest';
 import { type AppDependencies, createApp } from './app';
 import { type ApiConfig, DEFAULT_PROVIDER_SETTINGS, DEFAULT_TRIGGER_SETTINGS } from './config';
@@ -45,6 +48,7 @@ export interface TestApp {
   routes: ReturnType<typeof createApp>['routes'];
   repos: ReturnType<typeof createRepositories>;
   db: TestDatabase;
+  queue: JobQueue;
 }
 
 export async function openTestDatabase(uri: string, label: string): Promise<TestDatabase> {
@@ -59,13 +63,23 @@ export async function clearDatabase(db: TestDatabase): Promise<void> {
 
 export async function buildTestApp(
   db: TestDatabase,
-  options: Partial<Omit<AppDependencies, 'config'>> & { config?: Partial<ApiConfig>; logger?: Logger } = {},
+  options: Partial<Omit<AppDependencies, 'config'>> & {
+    config?: Partial<ApiConfig>;
+    logger?: Logger;
+    changeStreams?: boolean;
+  } = {},
 ): Promise<TestApp> {
   const config = testConfig(options.config);
   const repos = createRepositories(db);
+  const queue =
+    options.queue ?? createMongoJobQueue(db.connection.db as unknown as Db, { changeStreams: false });
   const { app, routes } = createApp({
     logger: options.logger ?? silentLogger,
     db: options.db ?? db,
+    queue,
+    runEvents:
+      options.runEvents ??
+      createRunEvents({ db, logger: options.logger ?? silentLogger, changeStreams: options.changeStreams }),
     repos,
     passwords: await createPasswordHasher(config.password),
     config,
@@ -77,7 +91,7 @@ export async function buildTestApp(
     ...(options.createProviderAdapter ? { createProviderAdapter: options.createProviderAdapter } : {}),
     ...(options.jsonBodyLimit ? { jsonBodyLimit: options.jsonBodyLimit } : {}),
   });
-  return { app, routes, repos, db };
+  return { app, routes, repos, db, queue };
 }
 
 /** A signed-in browser-like client: keeps cookies and sends Origin + CSRF token on writes. */
@@ -85,12 +99,20 @@ export class TestClient {
   readonly agent: ReturnType<typeof request.agent>;
   csrfToken = '';
   me: MeResponse | null = null;
+  private cookie = '';
 
   constructor(app: Express) {
     this.agent = request.agent(app);
   }
 
-  private remember(body: unknown) {
+  /** The session cookie, for requests made outside supertest (e.g. reading an SSE stream). */
+  cookies() {
+    return this.cookie;
+  }
+
+  private remember(body: unknown, headers: Record<string, unknown> = {}) {
+    const setCookie = headers['set-cookie'] as string[] | undefined;
+    if (setCookie?.length) this.cookie = setCookie.map((c) => c.split(';')[0]).join('; ');
     const me = body as MeResponse;
     if (me?.csrfToken) {
       this.csrfToken = me.csrfToken;
@@ -103,7 +125,7 @@ export class TestClient {
       .post(apiRoutes.auth.register)
       .set('origin', WEB_ORIGIN)
       .send({ password: STRONG_PASSWORD, ...input });
-    this.remember(res.body);
+    this.remember(res.body, res.headers);
     return res;
   }
 
@@ -112,7 +134,7 @@ export class TestClient {
       .post(apiRoutes.auth.login)
       .set('origin', WEB_ORIGIN)
       .send({ email, password });
-    this.remember(res.body);
+    this.remember(res.body, res.headers);
     return res;
   }
 

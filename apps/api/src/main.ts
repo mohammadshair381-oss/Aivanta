@@ -8,7 +8,10 @@ import {
   migrations,
   runMigrations,
 } from '@triggerx/db';
+import { createMongoJobQueue } from '@triggerx/queue';
+import type { Db } from 'mongodb';
 import { createApp } from './app';
+import { createRunEvents } from './modules/triggers/run-events';
 import { configFromEnv } from './config';
 import { loadApiEnv } from './env';
 import { createPasswordHasher } from './modules/auth/passwords';
@@ -90,9 +93,12 @@ try {
     await ensureIndexes(db);
     logger.info({ applied: result.applied }, 'database migrations and indexes up to date');
   }
+  const runEvents = createRunEvents({ db, logger });
   const { app } = createApp({
     logger,
     db,
+    queue: createMongoJobQueue(() => db.connection.db as unknown as Db, { changeStreams: false }),
+    runEvents,
     repos: createRepositories(db),
     passwords: await createPasswordHasher(config.password),
     config,

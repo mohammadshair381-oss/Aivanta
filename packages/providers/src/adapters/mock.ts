@@ -3,6 +3,7 @@
 //   mock-echo                 echoes the last user message (default)
 //   mock-json                 returns a JSON object shaped by the requested JSON Schema
 //   mock-slow                 like mock-echo, after `latencyMs` (default 2 s)
+//   mock-sleep-<seconds>      like mock-echo, after that many seconds (1–120), to exercise timeouts
 //   mock-error-<category>     fails with that normalized error category (e.g. mock-error-rate_limited)
 // `mock` options on the config add latency and a deterministic failure rate to every call.
 import { createHash } from 'node:crypto';
@@ -32,6 +33,13 @@ export const MOCK_MODELS: ModelInfo[] = [
 ];
 
 const SLOW_DEFAULT_MS = 2_000;
+
+/** Extra latency selected by the model ID. */
+function modelLatencyMs(model: string): number {
+  if (model === 'mock-slow') return SLOW_DEFAULT_MS;
+  const seconds = /^mock-sleep-(\d+)$/.exec(model)?.[1];
+  return seconds ? Math.min(120, Math.max(1, Number(seconds))) * 1_000 : 0;
+}
 
 /** Rough token estimate (≈4 characters per token) so usage and cost paths are exercised. */
 export const estimateTokens = (text: string) => (text.length === 0 ? 0 : Math.ceil(text.length / 4));
@@ -124,7 +132,7 @@ export function createMockAdapter(config: ProviderConfig & { mock?: MockOptions 
         request.timeoutMs ?? config.timeoutMs,
         request.signal,
         async (signal) => {
-          const latency = (options.latencyMs ?? 0) + (request.model === 'mock-slow' ? SLOW_DEFAULT_MS : 0);
+          const latency = (options.latencyMs ?? 0) + modelLatencyMs(request.model);
           if (latency > 0) await sleep(latency, signal);
           failIfConfigured(request.model, request);
 

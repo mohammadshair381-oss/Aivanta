@@ -5,6 +5,7 @@ import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express, { type Express, Router } from 'express';
 import helmet from 'helmet';
+import type { JobQueue } from '@triggerx/queue';
 import type { Logger } from 'pino';
 import { pinoHttp } from 'pino-http';
 import swaggerUi from 'swagger-ui-express';
@@ -25,6 +26,7 @@ import { promptsRoutes } from './modules/prompts/prompts.routes';
 import { createPromptsService } from './modules/prompts/prompts.service';
 import { createPromptTransferService } from './modules/prompts/transfer.service';
 import { createPricingService } from './modules/providers/pricing.service';
+import type { RunEvents } from './modules/triggers/run-events';
 import { createRunsService } from './modules/triggers/runs.service';
 import { triggersRoutes } from './modules/triggers/triggers.routes';
 import { createTriggersService } from './modules/triggers/triggers.service';
@@ -52,6 +54,10 @@ export interface AppDependencies {
   random?: () => number;
   /** Provider adapter factory (tests may inject one). */
   createProviderAdapter?: (config: ProviderConfig) => ProviderAdapter;
+  /** The job queue runs are enqueued on (Phase 8). */
+  queue: JobQueue;
+  /** Live run updates for server-sent events (Phase 8). */
+  runEvents: RunEvents;
   /** Hook for registering extra routes before the 404/error handlers (tests). */
   configure?: (app: Express) => void;
 }
@@ -131,14 +137,15 @@ export function createApp(deps: AppDependencies): App {
     now: deps.now,
     resolveHost: deps.resolveHost,
     random: deps.random,
+    queue: deps.queue,
   });
-  const runsService = createRunsService({ repos });
+  const runsService = createRunsService({ repos, queue: deps.queue, audit, now: deps.now });
   const routes: AnyRoute[] = [
     ...authRoutes(authService),
     ...usersRoutes(usersService),
     ...providersRoutes(providersService, pricingService),
     ...promptsRoutes(promptsService, playgroundService, transferService),
-    ...triggersRoutes(triggersService, runsService),
+    ...triggersRoutes(triggersService, runsService, deps.runEvents),
   ];
 
   // Interactive API docs (development only) are mounted before helmet's strict CSP.
@@ -165,7 +172,7 @@ export function createApp(deps: AppDependencies): App {
     }),
   );
   // Inbound webhooks read their raw body (for signatures), so they are mounted before the JSON parser.
-  app.use(webhookRouter({ repos, config, logger: deps.logger, now: deps.now }));
+  app.use(webhookRouter({ repos, config, logger: deps.logger, now: deps.now, queue: deps.queue }));
   app.use(cookieParser());
   app.use(express.json({ limit: deps.jsonBodyLimit ?? '1mb' }));
 

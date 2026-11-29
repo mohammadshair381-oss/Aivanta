@@ -108,6 +108,8 @@ export function mountRoutes(router: Router, routes: readonly AnyRoute[], deps: M
       const body = parse(route.body, req.body ?? {}, 'body');
       // 4. Handler + response shaping
       const result = (await route.handler({ body, query, params, auth: req.auth, req, res })) ?? {};
+      // Streaming routes (server-sent events) write the response themselves.
+      if (res.headersSent) return;
       const status = result.status ?? route.response.status;
       if (status === 204 || !route.response.schema) {
         res.status(status).end();

@@ -10,9 +10,9 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 
 | | |
 |---|---|
-| **Current phase** | Phase 8: 24/7 Execution Engine |
-| **State** | Phases 1–7 ✅ complete (2026-11-29; Atlas live checks pending D2). Phase 8 in progress. |
-| **Next action** | Build Phase 8, then continue automatically through Phase 12. |
+| **Current phase** | Phase 9: Browser Automation |
+| **State** | Phases 1–8 ✅ complete (2026-11-29; Atlas live checks pending D2). Phase 9 in progress. |
+| **Next action** | Build Phase 9, then continue automatically through Phase 12. |
 | **Last updated** | 2026-11-29 |
 
 ## Phase summary
@@ -26,12 +26,12 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 | 5 | Prompt Management | ✅ | 2026-11-28 | 2026-11-29 | 12 / 12 |
 | 6 | Trigger Management | ✅ | 2026-11-29 | 2026-11-29 | 12 / 12 |
 | 7 | Scheduling Engine | ✅ | 2026-11-29 | 2026-11-29 | 13 / 13 |
-| 8 | 24/7 Execution Engine | 🟨 | 2026-11-29 | — | 0 / 18 |
-| 9 | Browser Automation | ⬜ | — | — | 0 / 12 |
+| 8 | 24/7 Execution Engine | ✅ | 2026-11-29 | 2026-11-29 | 18 / 18 |
+| 9 | Browser Automation | 🟨 | 2026-11-29 | — | 0 / 12 |
 | 10 | Workflow Automation | ⬜ | — | — | 0 / 12 |
 | 11 | Monitoring & Security | ⬜ | — | — | 0 / 13 |
 | 12 | Deployment & Final QA | ⬜ | — | — | 0 / 14 |
-| | **Total** | | | | **91 / 160** |
+| | **Total** | | | | **109 / 160** |
 
 ## Blockers & pending approvals
 
@@ -223,39 +223,46 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 | P7-10 | ≥ 100 fires within 2 s | ✅ | "creates 100 runs within 2 s of their scheduled time, on the real clock" (max delay asserted ≤ 2,000 ms) |
 | P7-11 | Health: leader, last tick, lag via worker `/health` and `schedulerState` | ✅ | `workerHealthSchema.scheduler` (role, token, last tick, lag); process test boots the real worker → `role: leader`, lease released on shutdown; `GET /api/scheduler/status` (healthy = ticked within 15 s, API test) |
 | P7-12 | UI: upcoming fires (7 days), per-trigger state, pause/resume | ✅ | `/triggers/upcoming` (grouped by day, scheduler health pill, warning when not running), trigger page next run / paused / completed / missed runs / last error, Pause and Resume. Web tests `upcoming-page.test.tsx` (5); live E2E "the scheduler fires a schedule, lists it as upcoming, and stops when paused" (real worker in the live stack, `*/5 * * * * *`). Screenshots `docs/screenshots/phase-7/` (148, 1280/375 px, light/dark; reviewed) |
-| P7-13 | Fake-clock unit tests; concurrent, crash, restart/misfire and failover integration tests | ✅ | Core 76 tests (planner 20); worker scheduler 17; API 99; web 63; all suites 450 unit/integration. `pnpm verify` ✔ (306 E2E); `pnpm coverage` ✔ (core 96.9 %, shared 85.5 %, providers 99.6 %, db 88.4 %, queue 100 %, api 90.2 %, **worker scheduler 91.7 %** — newly measured) |
+| P7-13 | Fake-clock unit tests; concurrent, crash, restart/misfire and failover integration tests | ✅ | Core 76 tests (planner 19); worker scheduler 17; API 99; web 63; all suites 450 unit/integration. `pnpm verify` ✔ (306 E2E); `pnpm coverage` ✔ (core 96.9 %, shared 85.5 %, providers 99.6 %, db 88.4 %, queue 100 %, api 90.2 %, **worker scheduler 91.7 %** — newly measured) |
 
 **Notes / known issues:**
 - Created runs stay `queued` until the Phase 8 executor and reconciler pick them up.
 - The due-scan index on `nextDueAt` is single-field (not workspace-first) on purpose: one scheduler serves all workspaces (ADR-023).
 - The live E2E stack now starts a real worker and allows a 5 s minimum interval so a schedule fires during the test.
 
-## Phase 8 — 24/7 Execution Engine · 🟨 In progress (started 2026-11-29)
+## Phase 8 — 24/7 Execution Engine · ✅ (2026-11-29)
 
 | ID | Criterion (short) | Status | Evidence |
 |---|---|---|---|
-| P8-01 | Atomic index-backed claim; change streams + polling fallback | ⬜ | |
-| P8-02 | Run state machine (invalid transitions rejected) | ⬜ | |
-| P8-03 | Executor interface + prompt executor | ⬜ | |
-| P8-04 | Retries, backoff + jitter, retryAfter, attempts, dead-letter | ⬜ | |
-| P8-05 | Timeouts + cancel within 5 s | ⬜ | |
-| P8-06 | Worker / provider / trigger concurrency controls | ⬜ | |
-| P8-07 | Fenced leases, heartbeats, crash recovery ≤ 60 s | ⬜ | |
-| P8-08 | Graceful shutdown with grace period | ⬜ | |
-| P8-09 | Supervisor: crash restart + memory recycle | ⬜ | |
-| P8-10 | Outbound webhooks (SSRF guard, Idempotency-Key) + chaining | ⬜ | |
-| P8-11 | Change streams → SSE → live UI | ⬜ | |
-| P8-12 | Run detail UI (incl. re-executions) + cancel / re-run | ⬜ | |
-| P8-13 | Retention (TTL / batched cleanup) | ⬜ | |
-| P8-14 | ≥ 3 workers, ≥ 500 runs: no double lease, no dup runs, all terminal | ⬜ | |
-| P8-15 | Hard-kill crash test, no stuck runs, stale writes rejected | ⬜ | |
-| P8-16 | ≥ 60 min soak with injected kills, ≥ 3,000 runs, report saved | ⬜ | |
-| P8-17 | Modular `JobQueue` interface + contract tests + BullMQ ADR | ⬜ | |
-| P8-18 | RELIABILITY.md + UI copy match delivery guarantees | ⬜ | |
+| P8-01 | Atomic index-backed claim; change streams + polling fallback | ✅ | `packages/queue/src/mongo-queue.ts`: one `findOneAndUpdate` on `{status, availableAt}` sorted by priority then `availableAt`. `mongo-queue.test.ts` "claims through an index (no COLLSCAN)" (`explain()` IXSCAN), "wakes listeners through change streams when a job is enqueued", "works by polling alone (no change streams)"; contract "never gives one job to two concurrent claimers". API "Run now and inbound webhooks enqueue a job per run (ID = run ID)" |
+| P8-02 | Run state machine (invalid transitions rejected) | ✅ | `packages/core/src/runs/state.ts`; `state.test.ts` "allows the documented transitions", "rejects everything else"; repository transitions are compare-and-set on the allowed source states |
+| P8-03 | Executor interface + prompt executor | ✅ | `apps/worker/src/engine/executor.ts` (one executor per target type), `prompt-executor.ts`; engine tests "runs a prompt and records output, usage, cost, attempt, logs and timeline", "validates JSON output against the prompt schema" |
+| P8-04 | Retries, backoff + jitter, retryAfter, attempts, dead-letter | ✅ | `retryDelayMs` tests "doubles from the initial delay up to the maximum", "adds ±20 % jitter and honours the provider's retry-after"; engine "retries retryable errors with backoff, then dead-letters", "fails non-retryable errors at once"; dead-letter filter + badge in the UI (web "marks dead letters", API "…filters dead letters") |
+| P8-05 | Timeouts + cancel within 5 s | ✅ | AbortController per run; engine "times out a run that takes too long", "cancels a running run within 5 s, and a queued run at once" (asserted < 5 s); API "cancels a queued run at once, together with its job", "asks a running run to stop" |
+| P8-06 | Worker / provider / trigger concurrency controls | ✅ | Worker-wide `WORKER_CONCURRENCY`; shared `limiters` slots and per-minute counters across workers. Engine "skips a trigger's run while its previous run is still going (skip_if_running)", "runs one at a time per trigger with the queue policy, and per connection limit", "enforces requests per minute"; connection limits in the provider form |
+| P8-07 | Fenced leases, heartbeats, `workers`, recovery ≤ 60 s | ✅ | Lease token on every heartbeat/complete/fail; worker heartbeats in `workers` (TTL). Engine "recovers a job whose worker stopped renewing its lease, recording the re-execution" (stale `complete`/`finish` rejected), "fails a lost run with worker_lost when no attempts are left", "the reconciler gives a queued run without a job its job"; default recovery interval 5 s + lease 30 s ⇒ < 60 s |
+| P8-08 | Graceful shutdown with grace period | ✅ | `engine.stop(graceMs)` (default 30 s via `SHUTDOWN_GRACE_MS`), SIGINT/SIGTERM/IPC `shutdown`. Engine "finishes in-flight runs within the grace period and stops claiming", "hands unfinished runs back when the grace period ends" |
+| P8-09 | Supervisor: crash restart + memory recycle | ✅ | `pnpm worker:supervise` (`scripts/supervise.mjs`, no OS service). `supervisor.process.test.ts` "restarts a crashed worker with backoff and logs why", "recycles the worker when its memory passes the limit" |
+| P8-10 | Outbound webhooks (SSRF guard, Idempotency-Key) + chaining | ✅ | `post-run.ts`: `deliveries` + `delivery` jobs. Engine "delivers outbound webhooks with a stable Idempotency-Key, retrying failures" (every try recorded), "refuses private delivery targets (SSRF guard)", "starts event triggers once per parent run, and stops at the maximum chain depth" |
+| P8-11 | Change streams → SSE → live UI | ✅ | `apps/api/src/modules/triggers/run-events.ts`; API "streams run changes for the list and for one run" (change stream **and** polling fallback). Live E2E "a run executes on the worker and its page updates without a reload" |
+| P8-12 | Run detail UI (incl. re-executions) + cancel / re-run | ✅ | `run-detail-page.tsx` + `run-sections.tsx` (timeline, attempts with recovery marker and at-least-once note, rendered prompt, output, logs, tokens, cost, duration, error category, deliveries). Web tests (4) "shows the timeline, attempts…", "shows deliveries with every try", "marks dead letters", "cancels a running run and re-runs a finished one"; API "re-runs with the same input as a new, enqueued run"; screenshots `docs/screenshots/phase-8/` (160, 1280/375 px, light/dark; reviewed) |
+| P8-13 | Retention (TTL / batched cleanup) | ✅ | `runLogs`/`deliveries` TTL; payload purge in batches of 200 (`RETENTION_DAYS`, default 30) keeping the summary. Engine "removes payloads of old runs and keeps the summary", "scans stale, unprocessed and purgeable runs without a COLLSCAN" |
+| P8-14 | ≥ 3 workers, ≥ 500 runs | ✅ | `processes.test.ts` "3 workers, 500 runs, one worker killed and restarted: every run ends once, every execution is an attempt" (real worker processes; no duplicate idempotency keys, no job running at the end, attempts contiguous and non-overlapping) |
+| P8-15 | Hard-kill crash test | ✅ | `processes.test.ts` "a worker killed mid-job: lease expiry → re-execution as a new attempt; no run stays running" (SIGKILL during a slow run; stale lease token rejected) |
+| P8-16 | ≥ 60 min soak, ≥ 3,000 runs, report saved | ✅ | `pnpm soak` → `docs/reports/phase-8-soak.md`: 60 min, API + 3 workers, 4,416 runs, 8 SIGKILLs, 0 lost / 0 stuck / 0 duplicate runs, 118/118 repeated webhooks deduplicated, every execution an attempt, worker RSS 92 → 94 MB (+2.2 %). See note below on the kill timing |
+| P8-17 | Modular `JobQueue` + contract tests + BullMQ ADR | ✅ | `packages/queue/src/types.ts` (backend-agnostic interface), `contract.ts` (`describeJobQueueContract`, 10 cases) run against the MongoDB implementation; boundary rule `jobs-collection-outside-queue` (also caught and fixed four tests that touched `jobs` directly); ADR-024 describes the BullMQ plug-in |
+| P8-18 | RELIABILITY.md + UI copy match delivery guarantees | ✅ | `docs/RELIABILITY.md`; run detail says a provider call or webhook can happen more than once (web test), delivery copy mentions the stable Idempotency-Key; `grep -ri "exactly-once"` finds the phrase only in "no exactly-once" statements |
 
-**Notes / known issues:** —
+**Gate:** `pnpm verify` ✔ (boundaries, format, lint, typecheck, 564 unit/integration tests — core 81, shared 22, config 5, queue 13, db 66, providers 115, api 106, worker 46, web 69 — build, 307 E2E); `pnpm coverage` ✔ (core 97.0 %, shared 84.9 %, providers 99.6 %, db 89.7 %, queue 96.1 %, api 89.8 %, worker engine + scheduler 86.3 %).
 
-## Phase 9 — Browser Automation · ⬜
+**Notes / known issues:**
+- Soak kill timing: the 8 kills in this run landed while the killed worker had no run in flight, so the soak itself recorded no re-executions (the criterion holds, but vacuously for that check). Mid-job kills and their recovery are covered by P8-14/P8-15. The soak runner now waits until the victim is executing a run before killing it; it is re-run with that change and the report updated (see the change log).
+- `playwright` is already a worker dependency and `pnpm browsers:install` exists; both are used from Phase 9.
+- Bug found by the live E2E and fixed: a run that changed before its page's SSE stream connected (a fast re-run) stayed on its old status. The hook now refetches whenever the stream opens (regression test `run-hooks.test.tsx`).
+- Flaky tests fixed during the gate: two engine tests raced with jobs left by earlier tests in the shared collection and with an enqueue during shutdown (`claimRunJob` helper; stop is requested before the late enqueue).
+- `packages/db` coverage fell to 77.6 % with the new execution repository (exercised only from the worker); `repositories/execution.test.ts` (11 tests) brings it to 89.7 %.
+
+## Phase 9 — Browser Automation · 🟨 In progress (started 2026-11-29)
 
 | ID | Criterion (short) | Status | Evidence |
 |---|---|---|---|
@@ -350,3 +357,4 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 | 2026-11-29 | 5 | **Phase 5 complete.** Safe template engine (paths, five filters, no code or prototype access) with typed, auto-detected variables; immutable versions with compare-and-set saves, diff and restore; render preview; playground on the selected connection (60 s, last 20 runs, cost estimate, Ajv JSON validation); list filters, duplicate, archive, JSON import/export; full editor UI with unsaved-changes guard. Gate: 352 unit/integration tests, 284 E2E incl. the P5-12 live journey; new `pnpm coverage` (all targets met). Found and fixed: spurious "Unsaved changes" when stored variable order differed from the template, prompt-list actions off-screen on phones, CodeMirror needing Range layout stubs in jsdom, load-dependent 1 s test waits (ADR-020). Local commit `phase 5: Prompt Management complete`. |
 | 2026-11-29 | 6 | **Phase 6 complete.** Manual, schedule (cron/interval/once, timezone, bounds), webhook and event triggers; prompt targets with version pinning; input mapping validated against prompt variables; signed, size- and rate-limited webhooks with replaceable URL and secret; chain cycle detection; Run now with overrides; deduplicated queued runs; validated output actions; five-step wizard with live schedule preview, detail page with runs and webhook tabs (ADR-022). Gate: 411 unit/integration tests, 297 E2E incl. the P6-12 live journey, coverage targets met. Found and fixed: radio cards not clickable by pointer, missing focus ring on the date picker button, stale runs tab, misleading placeholder run actions. Local commit `phase 6: Trigger Management complete`. |
 | 2026-11-29 | 7 | **Phase 7 complete.** Worker scheduler with a leased, fenced leader; index-backed due scan; compare-and-set advance (transaction when available); unique slot index; misfire policies; jitter; seconds cron; DST rules; pause/resume/edit semantics; scheduler health; Upcoming runs page (ADR-023). Gate: 450 unit/integration tests, 306 E2E incl. a live schedule fired by a real worker; coverage now also measures the worker scheduler (91.7 %). Found and fixed: edits kept the old next fire time (Phase 6 bug), invalid timezone crashing the new frequency check, partial index unused by the due query. Local commit `phase 7: Scheduling Engine complete`. |
+| 2026-11-29 | 8 | **Phase 8 complete.** `packages/queue` (backend-agnostic `JobQueue`, MongoDB implementation, reusable contract suite, boundary rule); run state machine; executor interface + prompt executor; retries with jittered backoff, retry-after and dead letters; timeouts and cancel; worker/connection/trigger concurrency limits; fenced leases, heartbeats, recovery sweeper and reconciler; graceful shutdown; supervisor; outbound webhooks (SSRF guard, stable Idempotency-Key) and chaining; change-stream SSE with polling fallback; run detail timeline/attempts/deliveries with cancel and re-run; retention; 3-process and hard-kill tests; 60-minute soak (4,416 runs, report in `docs/reports/`); RELIABILITY.md; ADR-024. Fixed during the gate: an SSE race that left fast re-runs showing their old status, two racy engine tests, and tests that touched `jobs` directly. Phase 9 started. |

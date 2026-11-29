@@ -101,6 +101,7 @@ export function createFixtures(nowDate: Date = new Date()): MockFixtures {
     keyPreview: p.keyPreview,
     defaultModel: p.defaultModel,
     defaultParams: { temperature: index === 0 ? 0.2 : null, maxTokens: null, topP: null },
+    limits: { maxConcurrent: index === 0 ? 4 : null, requestsPerMinute: index === 0 ? 60 : null },
     enabled: index !== 3,
     status: p.status as ProviderConnection['status'],
     lastTestedAt: p.status === 'untested' ? null : iso(now - (index + 2) * HOUR),
@@ -431,6 +432,8 @@ export function createFixtures(nowDate: Date = new Date()): MockFixtures {
     allowedDomains: [new URL(startUrl as string).hostname],
   }));
 
+  // The first succeeded run also shows an outbound webhook delivery (with one retry).
+  let deliveryShown = false;
   const runs: RunDetail[] = Array.from({ length: 64 }, (_, index) => {
     const trigger = triggers[index % triggers.length] as TriggerDetail;
     const status =
@@ -442,7 +445,17 @@ export function createFixtures(nowDate: Date = new Date()): MockFixtures {
     const createdAt = now - index * 37 * MIN - Math.floor(rand() * 10) * MIN;
     const started = status === 'queued' ? null : createdAt + 2_000;
     const durationMs = status === 'queued' || status === 'running' ? null : 800 + Math.floor(rand() * 14_000);
-    const finished = started !== null && durationMs !== null ? started + durationMs : null;
+    // Retried runs finish after their last attempt (attempts start 30 s apart).
+    const lastStart =
+      started === null
+        ? null
+        : started +
+          Math.max(
+            0,
+            (status === 'retry_scheduled' ? 2 : status === 'failed' || status === 'timed_out' ? 3 : 1) - 1,
+          ) *
+            30_000;
+    const finished = lastStart !== null && durationMs !== null ? lastStart + durationMs : null;
     const isPrompt = trigger.target.type === 'prompt';
     const inputTokens = isPrompt && durationMs ? 300 + Math.floor(rand() * 2_500) : null;
     const outputTokens = isPrompt && durationMs ? 80 + Math.floor(rand() * 900) : null;
@@ -481,9 +494,15 @@ export function createFixtures(nowDate: Date = new Date()): MockFixtures {
       outputTokens,
       costMicroUsd: inputTokens && outputTokens ? Math.round(inputTokens * 2.5 + outputTokens * 10) : null,
       error,
+      deadLettered: status === 'failed' && error?.category === 'rate_limited',
+      cancelRequested: false,
+      nextAttemptAt: status === 'retry_scheduled' ? iso(now + 30_000) : null,
       input: { input: `Sample payload #${index + 1}`, source: trigger.type },
       renderedPrompt: isPrompt
-        ? `Write a summary for the team.\n\nSource material:\nSample payload #${index + 1}`
+        ? {
+            system: 'You are a precise, concise assistant. Never invent facts.',
+            user: `Write a summary for the team.\n\nSource material:\nSample payload #${index + 1}`,
+          }
         : null,
       output:
         status === 'succeeded'
@@ -505,7 +524,52 @@ export function createFixtures(nowDate: Date = new Date()): MockFixtures {
         workerId: `worker-${(a % 2) + 1}`,
         error:
           a + 1 < attempt ? { category: 'rate_limited' as const, message: 'HTTP 429 from provider' } : error,
+        recovered: false,
       })),
+      timeline: [
+        { status: 'queued' as const, at: iso(createdAt), attempt: 0, note: null },
+        ...Array.from({ length: attempt }, (_, a) => [
+          { status: 'running' as const, at: iso(createdAt + 2_000 + a * 30_000), attempt: a + 1, note: null },
+          ...(a + 1 < attempt
+            ? [
+                {
+                  status: 'retry_scheduled' as const,
+                  at: iso(createdAt + 3_500 + a * 30_000),
+                  attempt: a + 1,
+                  note: `Retry ${a + 2} of 3`,
+                },
+                {
+                  status: 'queued' as const,
+                  at: iso(createdAt + 31_000 + a * 30_000),
+                  attempt: a + 1,
+                  note: null,
+                },
+              ]
+            : []),
+        ]).flat(),
+        ...(finished === null ? [] : [{ status, at: iso(finished), attempt, note: null }]),
+      ],
+      deliveries:
+        status === 'succeeded' && !deliveryShown && (deliveryShown = true)
+          ? [
+              {
+                id: `dlv_${index}`,
+                url: 'https://hooks.example.com/tickets',
+                status: 'succeeded' as const,
+                attempts: [
+                  {
+                    at: iso((finished ?? createdAt) + 1_000),
+                    httpStatus: 503,
+                    error: 'HTTP 503',
+                    durationMs: 120,
+                  },
+                  { at: iso((finished ?? createdAt) + 11_000), httpStatus: 200, error: null, durationMs: 95 },
+                ],
+              },
+            ]
+          : [],
+      parentRunId: null,
+      payloadsPurged: false,
       logs: [
         { at: iso(createdAt), level: 'info', message: 'Run queued', data: { trigger: trigger.name } },
         ...(started === null

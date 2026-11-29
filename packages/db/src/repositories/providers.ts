@@ -29,6 +29,7 @@ export interface NewProviderConnection {
   keyPreview: string | null;
   defaultModel: string | null;
   defaultParams: ProviderDefaultParams;
+  limits?: ProviderConnectionDoc['limits'];
   enabled: boolean;
   createdBy: string | null;
 }
@@ -42,6 +43,7 @@ export type ProviderConnectionPatch = Partial<
     | 'keyPreview'
     | 'defaultModel'
     | 'defaultParams'
+    | 'limits'
     | 'enabled'
     | 'status'
     | 'lastError'
@@ -80,6 +82,7 @@ export function createProviderRepository(db: Database) {
           keyPreview: input.keyPreview,
           defaultModel: input.defaultModel,
           defaultParams: input.defaultParams,
+          ...(input.limits ? { limits: input.limits } : {}),
           enabled: input.enabled,
           createdBy: input.createdBy ? toObjectId(input.createdBy) : null,
         });

@@ -1,6 +1,8 @@
 import { type WorkerHealth, workerHealthSchema } from '@triggerx/shared';
 import type { Logger } from 'pino';
 import { type HealthServer, startHealthServer } from './health-server';
+import type { Engine } from './engine/engine';
+import type { Maintenance } from './engine/maintenance';
 import type { Scheduler } from './scheduler/scheduler';
 
 export interface WorkerConfig {
@@ -18,14 +20,23 @@ export interface WorkerDependencies {
   version: string;
   /** The schedule firing loop (Phase 7); absent when SCHEDULER_ENABLED=false. */
   scheduler?: Scheduler;
+  /** The job consumer and its upkeep (Phase 8). */
+  engine?: Engine;
+  maintenance?: Maintenance;
+  /** Registers this worker in the `workers` collection on every heartbeat. */
+  register?: (state: {
+    activeJobs: number;
+    rssMb: number;
+    status: 'running' | 'stopping';
+  }) => Promise<unknown>;
   now?: () => Date;
 }
 
 export interface Worker {
   start(): Promise<{ healthPort: number }>;
   /**
-   * Stop the scheduler (finishing its current tick and releasing its lease), heartbeats and the
-   * health endpoint. In-flight job draining arrives with the job engine (Phase 8).
+   * Stop claiming jobs and let in-flight ones finish within the grace period (P8-08), stop the
+   * scheduler (releasing its lease), heartbeats and the health endpoint.
    */
   stop(reason: string): Promise<void>;
   heartbeat(): Promise<void>;
@@ -62,6 +73,18 @@ export function createWorker(deps: WorkerDependencies): Worker {
         uptimeSeconds: uptimeSeconds(),
         rssMb: Math.round(process.memoryUsage().rss / 1_048_576),
       };
+      const rssMb = Math.round(process.memoryUsage().rss / 1_048_576);
+      if (dbUp && deps.register) {
+        await deps
+          .register({
+            activeJobs: deps.engine?.status().active ?? 0,
+            rssMb,
+            status: stopped ? 'stopping' : 'running',
+          })
+          .catch((err: unknown) => log.warn({ err }, 'worker registration failed'));
+      }
+      // The supervisor recycles the worker when memory grows past its limit (P8-09).
+      process.send?.({ type: 'stats', rssMb });
       if (dbUp) log.info(fields, 'worker heartbeat');
       else log.warn(fields, 'worker heartbeat: database unavailable');
     },
@@ -99,6 +122,8 @@ export function createWorker(deps: WorkerDependencies): Worker {
         worker.heartbeat().catch((err: unknown) => log.error({ err }, 'heartbeat failed'));
       }, deps.config.heartbeatIntervalMs);
       deps.scheduler?.start();
+      deps.engine?.start();
+      deps.maintenance?.start();
       log.info({ heartbeatIntervalMs: deps.config.heartbeatIntervalMs }, 'worker started');
       return { healthPort: healthServer.port };
     },
@@ -107,6 +132,8 @@ export function createWorker(deps: WorkerDependencies): Worker {
       if (stopped) return;
       stopped = true;
       log.info({ reason }, 'worker stopping');
+      deps.maintenance?.stop();
+      await deps.engine?.stop(deps.config.shutdownGraceMs);
       clearInterval(timer);
       await deps.scheduler?.stop();
       await healthServer?.close();

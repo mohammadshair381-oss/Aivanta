@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { useRuns } from '@/lib/api/hooks';
+import { useRunEvents } from '@/lib/api/run-hooks';
 import {
   RUN_SOURCE_LABELS,
   RUN_STATUS_LABELS,
@@ -72,9 +73,13 @@ function RunQuickView({ run, onClose }: { run: RunSummary | null; onClose: () =>
 }
 
 export function RunsPage() {
-  const [status, setStatus] = useState<RunStatus | 'all'>('all');
+  const [status, setStatus] = useState<RunStatus | 'all' | 'dead_letter'>('all');
   const [quickView, setQuickView] = useState<RunSummary | null>(null);
-  const { data, isPending, error, refetch } = useRuns(status === 'all' ? {} : { status });
+  const { data, isPending, error, refetch } = useRuns(
+    status === 'all' ? {} : status === 'dead_letter' ? { deadLettered: true } : { status },
+    { live: true },
+  );
+  useRunEvents();
 
   const columns: DataTableColumn<RunSummary>[] = [
     {
@@ -162,12 +167,16 @@ export function RunsPage() {
         searchPlaceholder="Search runs"
         initialSort={{ id: 'created', direction: 'desc' }}
         toolbar={
-          <Select value={status} onValueChange={(value) => setStatus(value as RunStatus | 'all')}>
+          <Select
+            value={status}
+            onValueChange={(value) => setStatus(value as RunStatus | 'all' | 'dead_letter')}
+          >
             <SelectTrigger aria-label="Filter by status" className="w-[170px]">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All statuses</SelectItem>
+              <SelectItem value="dead_letter">Dead letters</SelectItem>
               {runStatusSchema.options.map((option) => (
                 <SelectItem key={option} value={option}>
                   {RUN_STATUS_LABELS[option]}
@@ -179,7 +188,13 @@ export function RunsPage() {
         empty={
           <EmptyState
             icon={HistoryIcon}
-            title={status === 'all' ? 'No runs yet' : `No ${RUN_STATUS_LABELS[status].toLowerCase()} runs`}
+            title={
+              status === 'all'
+                ? 'No runs yet'
+                : status === 'dead_letter'
+                  ? 'No dead letters'
+                  : `No ${RUN_STATUS_LABELS[status].toLowerCase()} runs`
+            }
             description="Runs appear here when a trigger fires or you run something manually."
             action={
               <Button asChild variant="outline">

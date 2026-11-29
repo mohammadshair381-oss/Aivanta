@@ -6,6 +6,20 @@ import { estimateTokens, sampleFromSchema } from './mock';
 const ask = (content: string) => [{ role: 'user' as const, content }];
 
 describe('Mock adapter', () => {
+  it('mock-sleep-<seconds> waits that long and can be aborted (timeouts)', async () => {
+    const adapter = createProvider({ type: 'mock' });
+    const controller = new AbortController();
+    const started = Date.now();
+    setTimeout(() => controller.abort(new Error('stop')), 100);
+    await expect(
+      adapter.generate({ model: 'mock-sleep-30', messages: ask('x'), signal: controller.signal }),
+    ).rejects.toThrow();
+    expect(Date.now() - started).toBeLessThan(2_000);
+    const quick = await adapter.generate({ model: 'mock-sleep-1', messages: ask('y') });
+    expect(quick.text).toBe('Mock response: y');
+    expect(quick.latencyMs).toBeGreaterThanOrEqual(900);
+  });
+
   it('echoes the last user message deterministically with usage', async () => {
     const adapter = createProvider({ type: 'mock' });
     const a = await adapter.generate({ model: 'mock-echo', messages: ask('ping') });

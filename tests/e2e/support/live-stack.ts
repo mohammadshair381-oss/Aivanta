@@ -50,6 +50,8 @@ function waitForReady(child: ChildProcess, output: () => string, name = 'API'): 
 export async function startLiveStack(): Promise<() => Promise<void>> {
   const replSet = await startTestReplSet();
   const dbName = `e2e_live_${randomBytes(4).toString('hex')}`;
+  // A throwaway key for this run, shared by the API (stores provider keys) and the worker.
+  const masterKey = generateMasterKey('e2e');
 
   let apiOutput = '';
   const api = fork(path.join(apiDir, 'src', 'main.ts'), [], {
@@ -69,8 +71,7 @@ export async function startLiveStack(): Promise<() => Promise<void>> {
       AUTH_RATE_LIMIT_PER_15_MIN: '1000',
       // Lets the journey use a schedule that fires every few seconds.
       SCHEDULE_MIN_INTERVAL_SECONDS: '5',
-      // A throwaway key for this run, so provider keys can be stored encrypted.
-      TRIGGERX_MASTER_KEY: generateMasterKey('e2e'),
+      TRIGGERX_MASTER_KEY: masterKey,
     }),
   });
   api.stdout?.on('data', (chunk) => (apiOutput += chunk));
@@ -91,6 +92,8 @@ export async function startLiveStack(): Promise<() => Promise<void>> {
       WORKER_HEALTH_PORT: '0',
       LOG_LEVEL: 'warn',
       SCHEDULER_TICK_MS: '500',
+      JOB_POLL_MS: '250',
+      TRIGGERX_MASTER_KEY: masterKey,
     }),
   });
   worker.stdout?.on('data', (chunk) => (workerOutput += chunk));

@@ -1,4 +1,5 @@
 import type { Database } from '../connection';
+import { createExecutionRepository } from './execution';
 import { createIdentityRepository } from './identity';
 import { createAuditRepository, createCounterRepository, createSettingsRepository } from './operations';
 import { createPromptRepository } from './prompts';
@@ -7,6 +8,7 @@ import { createRunRepository } from './runs';
 import { createLeaseRepository, createSchedulerRepository } from './scheduler';
 import { createTriggerRepository } from './triggers';
 
+export * from './execution';
 export * from './identity';
 export * from './ids';
 export * from './operations';
@@ -28,6 +30,7 @@ export function createRepositories(db: Database) {
     runs: createRunRepository(db),
     leases: createLeaseRepository(db),
     scheduler: createSchedulerRepository(db),
+    execution: createExecutionRepository(db),
   };
 }
 

@@ -31,6 +31,12 @@ export const runSummarySchema = z.object({
   /** Estimated cost in micro-USD; null when pricing is unknown. */
   costMicroUsd: z.number().int().nonnegative().nullable(),
   error: runErrorSchema.nullable(),
+  /** Every attempt failed with a retryable error: the job is in the dead-letter state. */
+  deadLettered: z.boolean(),
+  /** A cancel was requested and the worker has not stopped yet. */
+  cancelRequested: z.boolean(),
+  /** When the next attempt starts (status retry_scheduled). */
+  nextAttemptAt: isoDateTimeSchema.nullable(),
 });
 export type RunSummary = z.infer<typeof runSummarySchema>;
 
@@ -50,6 +56,8 @@ export const runAttemptSchema = z.object({
   durationMs: z.number().int().nonnegative().nullable(),
   workerId: z.string().nullable(),
   error: runErrorSchema.nullable(),
+  /** This attempt re-executed the run after the previous worker was lost. */
+  recovered: z.boolean(),
 });
 export type RunAttempt = z.infer<typeof runAttemptSchema>;
 
@@ -60,21 +68,59 @@ export const runOutputSchema = z.object({
 });
 export type RunOutput = z.infer<typeof runOutputSchema>;
 
+export const runTimelineEntrySchema = z.object({
+  status: runStatusSchema,
+  at: isoDateTimeSchema,
+  attempt: z.number().int().min(0),
+  note: z.string().nullable(),
+});
+export type RunTimelineEntry = z.infer<typeof runTimelineEntrySchema>;
+
+export const runDeliverySchema = z.object({
+  id: idSchema,
+  url: z.string(),
+  status: z.enum(['pending', 'succeeded', 'failed']),
+  attempts: z.array(
+    z.object({
+      at: isoDateTimeSchema,
+      httpStatus: z.number().int().nullable(),
+      error: z.string().nullable(),
+      durationMs: z.number().int().nonnegative(),
+    }),
+  ),
+});
+export type RunDelivery = z.infer<typeof runDeliverySchema>;
+
 export const runDetailSchema = runSummarySchema.extend({
   input: z.record(z.string(), z.unknown()),
-  renderedPrompt: z.string().nullable(),
+  /** The system and user prompt as sent to the provider (removed by retention). */
+  renderedPrompt: z.object({ system: z.string(), user: z.string() }).nullable(),
   output: runOutputSchema.nullable(),
   provider: z.string().nullable(),
   model: z.string().nullable(),
   attempts: z.array(runAttemptSchema),
   logs: z.array(runLogEntrySchema),
+  timeline: z.array(runTimelineEntrySchema),
+  deliveries: z.array(runDeliverySchema),
+  parentRunId: idSchema.nullable(),
+  /** Input and output were removed by retention; the summary remains. */
+  payloadsPurged: z.boolean(),
 });
 export type RunDetail = z.infer<typeof runDetailSchema>;
 
 export const runListSchema = paginatedSchema(runSummarySchema);
 
+/** Server-sent event: a run changed (the client re-reads what it shows). */
+export const runEventSchema = z.object({
+  id: idSchema,
+  status: runStatusSchema,
+  updatedAt: isoDateTimeSchema,
+});
+export type RunEvent = z.infer<typeof runEventSchema>;
+
 export const runListQuerySchema = listQuerySchema.extend({
   status: runStatusSchema.optional(),
+  deadLettered: z.enum(['true', 'false']).optional(),
   triggerId: idSchema.optional(),
 });
 export type RunListQuery = z.infer<typeof runListQuerySchema>;
