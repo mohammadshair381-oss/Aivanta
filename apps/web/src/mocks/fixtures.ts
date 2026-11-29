@@ -400,37 +400,85 @@ export function createFixtures(nowDate: Date = new Date()): MockFixtures {
     ],
   }));
 
-  const browserTasks: BrowserTaskDetail[] = [
-    ['Competitor price check', 'https://shop.example.com/products', 8],
-    ['Status page snapshot', 'https://status.example.com', 3],
-    ['Job board scrape', 'https://jobs.example.com/search?q=ai', 6],
-    ['Login + export report', 'https://app.example.com/login', 9],
-  ].map(([name, startUrl, stepCount], index) => ({
-    id: `bt_${index + 1}`,
-    name: name as string,
-    description: `Browser automation: ${(name as string).toLowerCase()}.`,
-    startUrl: startUrl as string,
-    stepCount: stepCount as number,
-    version: index + 1,
-    lastRunStatus: index === 3 ? 'failed' : 'succeeded',
-    tags: index === 0 ? ['production'] : [],
-    updatedAt: iso(now - (index + 2) * 7 * HOUR),
-    steps: [
-      { id: 's1', type: 'goto', label: 'Open start page', selector: null, value: startUrl as string },
+  const browserTasks: BrowserTaskDetail[] = (
+    [
+      ['Competitor price check', 'https://shop.example.com/products', 'shop.example.com'],
+      ['Status page snapshot', 'https://status.example.com', 'status.example.com'],
+      ['Job board scrape', 'https://jobs.example.com/search?q=ai', 'jobs.example.com'],
+      ['Login + export report', 'https://app.example.com/login', 'app.example.com'],
+    ] as const
+  ).map(([name, startUrl, host], index) => {
+    const steps: BrowserTaskDetail['steps'] = [
+      {
+        id: 's1',
+        label: 'Wait for the product grid',
+        timeoutMs: null,
+        retries: 1,
+        type: 'wait_for',
+        mode: 'selector',
+        selector: { by: 'css', value: '[data-testid="grid"]', name: null },
+        url: null,
+        ms: null,
+      },
       {
         id: 's2',
-        type: 'wait_for',
-        label: 'Wait for product grid',
-        selector: '[data-testid="grid"]',
-        value: null,
+        label: '',
+        timeoutMs: null,
+        retries: 0,
+        type: 'extract',
+        selector: { by: 'css', value: 'table.prices', name: null },
+        what: 'table',
+        attribute: null,
+        saveAs: 'prices',
       },
-      { id: 's3', type: 'extract', label: 'Extract prices', selector: '.price', value: 'text' },
-      { id: 's4', type: 'screenshot', label: 'Capture page', selector: null, value: 'page' },
-    ],
-    viewport: { width: 1280, height: 800 },
-    timeoutSeconds: 90,
-    allowedDomains: [new URL(startUrl as string).hostname],
-  }));
+      {
+        id: 's3',
+        label: 'Next page',
+        timeoutMs: null,
+        retries: 0,
+        type: 'click',
+        selector: { by: 'role', value: 'link', name: 'Next page' },
+      },
+      {
+        id: 's4',
+        label: '',
+        timeoutMs: null,
+        retries: 0,
+        type: 'screenshot',
+        target: 'page',
+        selector: null,
+        fullPage: true,
+      },
+    ];
+    return {
+      id: `bt_${index + 1}`,
+      name,
+      description: `Browser automation: ${name.toLowerCase()}.`,
+      tags: index === 0 ? ['production'] : [],
+      startUrl,
+      stepCount: steps.length,
+      latestVersion: index + 1,
+      lastRunStatus: index === 3 ? 'failed' : 'succeeded',
+      archived: false,
+      updatedAt: iso(now - (index + 2) * 7 * HOUR),
+      steps,
+      variables: [],
+      viewport: { width: 1280, height: 800 },
+      timeoutSeconds: 120,
+      stepTimeoutMs: 15_000,
+      allowedDomains: [host],
+      sessionProfileId: index === 3 ? 'ses_1' : null,
+      captureHtml: false,
+      sessionProfileName: index === 3 ? 'App admin' : null,
+      versions: Array.from({ length: index + 1 }, (_, v) => ({
+        version: index + 1 - v,
+        author: 'Avery Admin',
+        note: v === index ? 'First version' : 'Tightened selectors',
+        createdAt: iso(now - (index + 2 + v) * 7 * HOUR),
+      })),
+      createdAt: iso(now - (index + 20) * DAY),
+    };
+  });
 
   // The first succeeded run also shows an outbound webhook delivery (with one retry).
   let deliveryShown = false;
@@ -570,6 +618,9 @@ export function createFixtures(nowDate: Date = new Date()): MockFixtures {
           : [],
       parentRunId: null,
       payloadsPurged: false,
+      ...(trigger.target.type === 'browser_task' && started !== null
+        ? browserRunExtras(runId, attempt, status, started)
+        : { steps: [], artifacts: [] }),
       logs: [
         { at: iso(createdAt), level: 'info', message: 'Run queued', data: { trigger: trigger.name } },
         ...(started === null
@@ -676,4 +727,52 @@ export function createFixtures(nowDate: Date = new Date()): MockFixtures {
   };
 
   return { users, providers, prompts, triggers, workflows, browserTasks, runs, dashboard, monitoring };
+}
+
+/** Steps and screenshots of a mock browser run: all succeed, or the third step fails. */
+function browserRunExtras(
+  runId: string,
+  attempt: number,
+  status: RunDetail['status'],
+  started: number,
+): Pick<RunDetail, 'steps' | 'artifacts'> {
+  const failed = status === 'failed' || status === 'timed_out';
+  const at = (ms: number) => new Date(started + ms).toISOString();
+  const plan = [
+    { type: 'wait_for', label: 'Wait for the product grid', detail: 'Found [data-testid="grid"]' },
+    { type: 'extract', label: '', detail: 'prices = 10 rows' },
+    { type: 'click', label: 'Next page', detail: null },
+    { type: 'screenshot', label: '', detail: 'Saved a screenshot' },
+  ];
+  const shot = `art_${runId}_shot`;
+  const steps: RunDetail['steps'] = plan.map((p, i) => {
+    const state = failed ? (i < 2 ? 'succeeded' : i === 2 ? 'failed' : 'skipped') : 'succeeded';
+    return {
+      index: i + 1,
+      attempt: Math.max(1, attempt),
+      type: p.type,
+      label: p.label,
+      status: state,
+      startedAt: at(400 + i * 900),
+      durationMs: state === 'skipped' ? 0 : 300 + i * 150,
+      detail: state === 'succeeded' ? p.detail : null,
+      error: state === 'failed' ? 'Timed out after 15 s waiting for the element' : null,
+      selector: state === 'failed' ? 'role=link[name="Next page"]' : null,
+      screenshotId: (failed && i === 2) || (!failed && i === 3) ? shot : null,
+    };
+  });
+  return {
+    steps,
+    artifacts: [
+      {
+        id: shot,
+        kind: 'screenshot',
+        name: failed ? 'Step 3 failed' : 'Step 4',
+        contentType: 'image/svg+xml',
+        sizeBytes: 48_213,
+        stepIndex: failed ? 3 : 4,
+        createdAt: at(4_000),
+      },
+    ],
+  };
 }

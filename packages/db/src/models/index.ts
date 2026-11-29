@@ -25,6 +25,20 @@ import {
   promptSchema,
   promptVersionSchema,
 } from './prompts';
+import {
+  type ArtifactDoc,
+  type BrowserSessionDoc,
+  type BrowserTaskDoc,
+  type BrowserTaskVersionDoc,
+  type RunStepDoc,
+  type SecretDoc,
+  artifactSchema,
+  browserSessionSchema,
+  browserTaskSchema,
+  browserTaskVersionSchema,
+  runStepSchema,
+  secretSchema,
+} from './browser';
 import { type ProviderConnectionDoc, providerConnectionSchema } from './providers';
 import {
   type DeliveryDoc,
@@ -43,6 +57,7 @@ import { type LockDoc, type SchedulerStateDoc, lockSchema, schedulerStateSchema 
 import { type SystemInfo, systemInfoSchema } from './system-info';
 import { type TriggerDoc, triggerSchema } from './triggers';
 
+export * from './browser';
 export * from './identity';
 export * from './operations';
 export * from './prompts';
@@ -76,6 +91,12 @@ export interface Models {
   Delivery: Model<DeliveryDoc>;
   Worker: Model<WorkerDoc>;
   Limiter: Model<LimiterDoc>;
+  BrowserTask: Model<BrowserTaskDoc>;
+  BrowserTaskVersion: Model<BrowserTaskVersionDoc>;
+  Secret: Model<SecretDoc>;
+  BrowserSession: Model<BrowserSessionDoc>;
+  Artifact: Model<ArtifactDoc>;
+  RunStep: Model<RunStepDoc>;
 }
 
 /** Register every model on a connection. Each phase adds its models here. */
@@ -105,5 +126,14 @@ export function registerModels(connection: Connection): Models {
     Delivery: connection.model<DeliveryDoc>('Delivery', deliverySchema),
     Worker: connection.model<WorkerDoc>('Worker', workerSchema),
     Limiter: connection.model<LimiterDoc>('Limiter', limiterSchema),
+    BrowserTask: connection.model<BrowserTaskDoc>('BrowserTask', browserTaskSchema),
+    BrowserTaskVersion: connection.model<BrowserTaskVersionDoc>(
+      'BrowserTaskVersion',
+      browserTaskVersionSchema,
+    ),
+    Secret: connection.model<SecretDoc>('Secret', secretSchema),
+    BrowserSession: connection.model<BrowserSessionDoc>('BrowserSession', browserSessionSchema),
+    Artifact: connection.model<ArtifactDoc>('Artifact', artifactSchema),
+    RunStep: connection.model<RunStepDoc>('RunStep', runStepSchema),
   };
 }

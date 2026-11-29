@@ -1,5 +1,6 @@
 export * from './contracts/auth';
 export * from './contracts/automations';
+export * from './contracts/browser';
 export * from './contracts/common';
 export * from './contracts/enums';
 export * from './contracts/errors';

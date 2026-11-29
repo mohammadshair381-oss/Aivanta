@@ -12,7 +12,7 @@ const outputDir = path.resolve(
   'docs',
   'screenshots',
   // Folder per phase, e.g. SCREENSHOTS_DIR=phase-3 pnpm screenshots (default: latest UI review).
-  process.env.SCREENSHOTS_DIR ?? 'phase-8',
+  process.env.SCREENSHOTS_DIR ?? 'phase-9',
 );
 
 const VIEWPORTS = [
@@ -181,6 +181,34 @@ for (const viewport of VIEWPORTS) {
       await shot('run-attempts');
       await page.getByRole('tab', { name: 'Input' }).click();
       await shot('run-input');
+    });
+  }
+}
+
+// Browser tasks (Phase 9): the step editor with an open step, and a browser run's steps and files.
+for (const viewport of VIEWPORTS) {
+  for (const theme of ['light', 'dark'] as const) {
+    test(`@screenshots browser automation ${viewport.name} ${theme}`, async ({ page }) => {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      await prepare(page, { theme });
+      const shot = (name: string) =>
+        page.screenshot({
+          path: path.join(outputDir, `${name}--${viewport.name}--${theme}.jpg`),
+          fullPage: true,
+          type: 'jpeg',
+          quality: 70,
+          animations: 'disabled',
+        });
+      await open(page, '/browser-tasks/bt_1', 'Competitor price check');
+      await page.getByRole('button', { name: /Read data/ }).click();
+      await shot('browser-task-step-open');
+      await open(page, '/runs/run_993', 'Competitor price check');
+      // Wait for the real images (a placeholder shows while they load).
+      await expect(page.locator('img[alt="Screenshot of step 4"]')).toHaveJSProperty('complete', true);
+      await shot('browser-run-steps');
+      await page.getByRole('tab', { name: /Files/ }).click();
+      await expect(page.locator('img[alt="Step 4"]')).toHaveJSProperty('complete', true);
+      await shot('browser-run-files');
     });
   }
 }

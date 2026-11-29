@@ -18,6 +18,7 @@ import { http, HttpResponse, delay } from 'msw';
 import { type MockFixtures, createFixtures } from './fixtures';
 import { promptHandlers } from './prompt-handlers';
 import { providerHandlers } from './provider-handlers';
+import { browserHandlers } from './browser-handlers';
 import { runSummaryOf, triggerHandlers } from './trigger-handlers';
 import { errorResponse, validationError } from './responses';
 
@@ -228,10 +229,7 @@ export function createHandlers(options: MockOptions) {
     ...promptHandlers({ data, at, wait, scenario, currentUserName: () => currentUser?.name ?? 'You' }),
     list(apiRoutes.workflows, () => data.workflows.map(({ nodes: _n, edges: _e, ...s }) => s)),
     detail(apiRoutes.workflow, data.workflows, 'Workflow'),
-    list(apiRoutes.browserTasks, () =>
-      data.browserTasks.map(({ steps: _s, viewport: _v, timeoutSeconds: _t, allowedDomains: _a, ...s }) => s),
-    ),
-    detail(apiRoutes.browserTask, data.browserTasks, 'Browser task'),
+    ...browserHandlers({ data, at, wait, scenario }),
     ...providerHandlers({ data, settings, at, wait, list }),
     list(apiRoutes.users, () => data.users),
     http.post(at(apiRoutes.users), async ({ request }) => {

@@ -189,11 +189,16 @@ function InputRowEditor({
 
 export function StepInputs({ form }: { form: UseFormReturn<TriggerFormValues> }) {
   const { control } = form;
-  const [type, promptId, versionPolicy, pinnedVersion, rows] = useWatch({
+  const [type, promptId, versionPolicy, pinnedVersion, rows, targetType] = useWatch({
     control,
-    name: ['type', 'promptId', 'versionPolicy', 'pinnedVersion', 'inputs'],
+    name: ['type', 'promptId', 'versionPolicy', 'pinnedVersion', 'inputs', 'targetType'],
   });
-  const { variables, isLoading, error } = useTargetVariables(promptId, versionPolicy, pinnedVersion);
+  const { variables, isLoading, error } = useTargetVariables(
+    promptId,
+    versionPolicy,
+    pinnedVersion,
+    targetType,
+  );
 
   // Keep one row per variable of the chosen version. Added rows are not an edit by the user, so
   // they do not mark the form as changed (opening an existing trigger stays "no unsaved changes").

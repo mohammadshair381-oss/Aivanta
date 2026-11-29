@@ -47,6 +47,12 @@ export const workerEnvSchema = z.object({
   RETENTION_DAYS: z.coerce.number().int().min(1).max(3_650).default(30),
   RETENTION_INTERVAL_MS: z.coerce.number().int().min(10_000).max(86_400_000).default(3_600_000),
   MAX_CHAIN_DEPTH: z.coerce.number().int().min(1).max(50).default(5),
+  /** Browser task runs at the same time on this worker (P9-05); 0 turns browser runs off here. */
+  BROWSER_CONCURRENCY: z.coerce.number().int().min(0).max(16).default(2),
+  BROWSER_RECYCLE_AFTER_RUNS: z.coerce.number().int().min(1).max(10_000).default(50),
+  BROWSER_MAX_HEAP_MB: z.coerce.number().int().min(64).max(8_192).default(512),
+  /** Screenshots and HTML snapshots (default: <project>/.data/artifacts). */
+  ARTIFACTS_DIR: z.string().min(1).optional(),
   /** Same keys as apps/api: needed to decrypt stored provider API keys. */
   TRIGGERX_MASTER_KEY: masterKey.optional(),
   TRIGGERX_MASTER_KEY_PREVIOUS: z

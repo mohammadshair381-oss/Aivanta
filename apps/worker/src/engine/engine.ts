@@ -2,6 +2,7 @@
 // each under a renewed lease, and writes results only while the lease is still ours:
 //
 //  - run:       execute a run (prompt executor), with timeout, cancellation, retries (P8-02…P8-06)
+//  - browser_run: the same for browser task runs, claimed in a separate lane (P9-05)
 //  - post_run:  create outbound deliveries and chained runs once a run has finished (P8-10)
 //  - delivery:  POST one outbound webhook, retried on its own schedule (P8-10)
 //
@@ -16,8 +17,10 @@ import { createPostRunHandlers } from './post-run';
 
 export interface EngineConfig {
   workerId: string;
-  /** Jobs this worker runs at the same time. */
+  /** Jobs this worker runs at the same time (prompt runs, post-run work, deliveries). */
   concurrency: number;
+  /** Browser task runs at the same time, in their own lane (P9-05); 0 turns the lane off. */
+  browserConcurrency?: number;
   leaseMs: number;
   /** Polling interval: the fallback when change streams are unavailable (P8-01). */
   pollMs: number;
@@ -58,9 +61,24 @@ export function createEngine(deps: EngineDependencies): Engine {
   const log = deps.logger.child({ component: 'engine', workerId: config.workerId });
   const ex = repos.execution;
   const inFlight = new Map<string, { controller: AbortController; done: Promise<void> }>();
+  // Lanes claim different job types with their own limits, so slow browser runs never take the
+  // slots of prompt runs and webhook deliveries.
+  const lanes = [
+    {
+      types: [JOB_TYPES.run, JOB_TYPES.postRun, JOB_TYPES.delivery] as string[],
+      max: config.concurrency,
+      active: 0,
+      pumping: false,
+    },
+    {
+      types: [JOB_TYPES.browserRun] as string[],
+      max: config.browserConcurrency ?? 0,
+      active: 0,
+      pumping: false,
+    },
+  ].filter((lane) => lane.max > 0);
   let processed = 0;
   let claiming = false;
-  let pumping = false;
   let pollTimer: NodeJS.Timeout | undefined;
   let unsubscribe: (() => void) | null = null;
   const post = createPostRunHandlers({ ...deps, log, now, random });
@@ -258,7 +276,7 @@ export function createEngine(deps: EngineDependencies): Engine {
     const controller = new AbortController();
     const done = (async () => {
       try {
-        if (job.type === JOB_TYPES.run) await runJob(job, controller);
+        if (job.type === JOB_TYPES.run || job.type === JOB_TYPES.browserRun) await runJob(job, controller);
         else if (job.type === JOB_TYPES.postRun) await post.postRun(job);
         else if (job.type === JOB_TYPES.delivery) await post.deliver(job);
         else
@@ -277,25 +295,31 @@ export function createEngine(deps: EngineDependencies): Engine {
     await done;
   }
 
-  /** Claim while there is room (P8-06: worker-wide maximum). */
-  async function pump() {
-    if (pumping || !claiming) return;
-    pumping = true;
+  /** Claim while a lane has room (P8-06: worker-wide maximum per lane). */
+  async function pumpLane(lane: (typeof lanes)[number]) {
+    if (lane.pumping || !claiming) return;
+    lane.pumping = true;
     try {
-      while (claiming && inFlight.size < config.concurrency) {
+      while (claiming && lane.active < lane.max) {
         const job = (await queue.claim({
           workerId: config.workerId,
           leaseMs: config.leaseMs,
+          types: lane.types,
         })) as ClaimedJob | null;
         if (!job) break;
-        void handle(job).then(() => void pump());
+        lane.active += 1;
+        void handle(job).then(() => {
+          lane.active -= 1;
+          void pumpLane(lane);
+        });
       }
     } catch (err) {
       log.error({ err }, 'claiming failed');
     } finally {
-      pumping = false;
+      lane.pumping = false;
     }
   }
+  const pump = () => Promise.all(lanes.map(pumpLane));
 
   return {
     start() {
@@ -303,7 +327,14 @@ export function createEngine(deps: EngineDependencies): Engine {
       unsubscribe = queue.onReady(() => void pump());
       pollTimer = setInterval(() => void pump(), config.pollMs);
       void pump();
-      log.info({ concurrency: config.concurrency, leaseMs: config.leaseMs }, 'job engine started');
+      log.info(
+        {
+          concurrency: config.concurrency,
+          browserConcurrency: config.browserConcurrency ?? 0,
+          leaseMs: config.leaseMs,
+        },
+        'job engine started',
+      );
     },
 
     async stop(graceMs) {

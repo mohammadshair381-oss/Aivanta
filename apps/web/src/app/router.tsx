@@ -185,6 +185,24 @@ export const routes: RouteObject[] = [
             HydrateFallback: PageSkeleton,
           },
           {
+            path: 'secrets',
+            handle: handle('Secrets'),
+            lazy: () => import('@/pages/settings/secrets-page'),
+            HydrateFallback: PageSkeleton,
+          },
+          {
+            path: 'browser-sessions',
+            handle: handle('Browser sessions'),
+            lazy: () => import('@/pages/settings/sessions-page'),
+            HydrateFallback: PageSkeleton,
+          },
+          {
+            path: 'network',
+            handle: handle('Network'),
+            lazy: () => import('@/pages/settings/network-page'),
+            HydrateFallback: PageSkeleton,
+          },
+          {
             path: 'security',
             handle: handle('Security'),
             lazy: () => import('@/pages/settings/security-page'),

@@ -36,6 +36,7 @@ function OverrideFields({
     trigger.target.id,
     trigger.target.versionPolicy,
     trigger.target.version ? String(trigger.target.version) : '',
+    trigger.target.type === 'browser_task' ? 'browser_task' : 'prompt',
   );
   if (isLoading) return <Skeleton className="h-20 w-full" />;
   if (!variables?.length)

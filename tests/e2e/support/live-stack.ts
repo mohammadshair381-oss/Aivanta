@@ -52,6 +52,21 @@ export async function startLiveStack(): Promise<() => Promise<void>> {
   const dbName = `e2e_live_${randomBytes(4).toString('hex')}`;
   // A throwaway key for this run, shared by the API (stores provider keys) and the worker.
   const masterKey = generateMasterKey('e2e');
+  // API and worker share the artifacts folder (screenshots), inside the project.
+  const artifactsDir = path.join(root, '.data', 'e2e-artifacts', dbName);
+
+  // The local fixture website browser tasks run against (P9-12); no external site is ever used.
+  const site = fork(path.join(root, 'tests', 'e2e', 'fixtures', 'site-server.mjs'), [], {
+    stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+  });
+  const siteUrl = await new Promise<string>((resolve, reject) => {
+    site.on('message', (m: { type?: string; url?: string }) => {
+      if (m.type === 'ready' && m.url) resolve(m.url);
+    });
+    site.once('exit', (code) => reject(new Error(`fixture site exited with code ${code}`)));
+  });
+  // Read by the journey specs (Playwright passes the global setup's env to its workers).
+  process.env.E2E_FIXTURE_SITE_URL = siteUrl;
 
   let apiOutput = '';
   const api = fork(path.join(apiDir, 'src', 'main.ts'), [], {
@@ -72,6 +87,7 @@ export async function startLiveStack(): Promise<() => Promise<void>> {
       // Lets the journey use a schedule that fires every few seconds.
       SCHEDULE_MIN_INTERVAL_SECONDS: '5',
       TRIGGERX_MASTER_KEY: masterKey,
+      ARTIFACTS_DIR: artifactsDir,
     }),
   });
   api.stdout?.on('data', (chunk) => (apiOutput += chunk));
@@ -94,6 +110,8 @@ export async function startLiveStack(): Promise<() => Promise<void>> {
       SCHEDULER_TICK_MS: '500',
       JOB_POLL_MS: '250',
       TRIGGERX_MASTER_KEY: masterKey,
+      ARTIFACTS_DIR: artifactsDir,
+      PLAYWRIGHT_BROWSERS_PATH: path.join(root, '.cache', 'ms-playwright'),
     }),
   });
   worker.stdout?.on('data', (chunk) => (workerOutput += chunk));
@@ -143,6 +161,7 @@ export async function startLiveStack(): Promise<() => Promise<void>> {
 
   return async () => {
     preview.kill();
+    site.kill();
     const workerExited = new Promise((resolve) => worker.once('exit', resolve));
     worker.send({ type: 'shutdown' });
     await Promise.race([workerExited, new Promise((resolve) => setTimeout(resolve, 10_000))]);

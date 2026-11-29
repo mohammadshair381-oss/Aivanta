@@ -13,7 +13,7 @@ import {
   validateInputMapping,
   validateSchedule,
 } from '@triggerx/core';
-import { isObjectId, type Repositories, type TriggerDoc } from '@triggerx/db';
+import { isObjectId, lookupTarget, type Repositories, type TriggerDoc } from '@triggerx/db';
 import type { TriggerInput, triggerInputSchema } from '@triggerx/shared';
 import type { z } from 'zod';
 import type { ApiConfig } from '../../config';
@@ -85,29 +85,13 @@ export function createTriggerValidator({
     input: ParsedTriggerInput,
     issues: Issue[],
   ): Promise<ValidatedTrigger | null> {
-    const { target } = input;
-    if (target.type !== 'prompt') {
-      issues.push({
-        path: 'body.target.type',
-        message: 'Browser task and workflow targets become available in a later version',
-      });
+    const found = await lookupTarget(repos, ctx(auth), input.target);
+    if (!found.ok) {
+      issues.push({ path: `body.target.${found.field}`, message: found.message });
       return null;
     }
-    const prompt = isObjectId(target.id) ? await repos.prompts.get(ctx(auth), target.id) : null;
-    if (!prompt) {
-      issues.push({ path: 'body.target.id', message: 'Prompt not found' });
-      return null;
-    }
-    if (prompt.archivedAt) issues.push({ path: 'body.target.id', message: `"${prompt.name}" is archived` });
-    if (target.versionPolicy === 'pinned' && target.version !== null) {
-      const version = await repos.prompts.getVersion(ctx(auth), target.id, target.version);
-      if (!version) {
-        issues.push({ path: 'body.target.version', message: `Version ${target.version} does not exist` });
-        return null;
-      }
-      return { targetName: prompt.name, variables: version.snapshot.variables };
-    }
-    return { targetName: prompt.name, variables: prompt.variables };
+    if (found.archived) issues.push({ path: 'body.target.id', message: `"${found.name}" is archived` });
+    return { targetName: found.name, variables: found.variables };
   }
 
   async function checkOutputActions(auth: AuthContext, input: ParsedTriggerInput, issues: Issue[]) {

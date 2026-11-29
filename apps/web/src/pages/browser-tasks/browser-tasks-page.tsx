@@ -1,4 +1,4 @@
-import type { BrowserTaskSummary } from '@triggerx/shared';
+import { type BrowserTaskSummary, runStatusSchema } from '@triggerx/shared';
 import { GlobeIcon, PlusIcon } from 'lucide-react';
 import { Link } from 'react-router';
 import { DataTable, type DataTableColumn } from '@/components/common/data-table';
@@ -28,19 +28,21 @@ const columns: DataTableColumn<BrowserTaskSummary>[] = [
     id: 'version',
     header: 'Version',
     hideBelow: 'lg',
-    sortValue: (t) => t.version,
-    cell: (t) => `v${t.version}`,
+    sortValue: (t) => t.latestVersion,
+    cell: (t) => `v${t.latestVersion}`,
   },
   {
     id: 'last',
     header: 'Last run',
     sortValue: (t) => t.lastRunStatus,
-    cell: (t) =>
-      t.lastRunStatus ? (
-        <StatusBadge status={t.lastRunStatus} />
+    cell: (t) => {
+      const status = runStatusSchema.safeParse(t.lastRunStatus);
+      return status.success ? (
+        <StatusBadge status={status.data} />
       ) : (
         <span className="text-muted-foreground">Never</span>
-      ),
+      );
+    },
   },
   {
     id: 'updated',

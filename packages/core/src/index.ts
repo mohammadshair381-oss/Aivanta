@@ -6,3 +6,4 @@ export * from './json-schema';
 export * from './template';
 export * from './triggers';
 export * from './runs/state';
+export * from './storage';

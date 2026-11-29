@@ -44,6 +44,8 @@ export const apiEnvSchema = z
     API_RATE_LIMIT_PER_MINUTE: envHelpers.positiveInt(600),
     LOGIN_MAX_FAILURES: envHelpers.positiveInt(5),
     LOGIN_LOCKOUT_MINUTES: envHelpers.positiveInt(15),
+    /** Browser run screenshots and HTML snapshots, shared with the worker (default: <project>/.data/artifacts). */
+    ARTIFACTS_DIR: z.string().min(1).optional(),
     /** Current key for encrypting secrets at rest (AES-256-GCM). Required in production. */
     TRIGGERX_MASTER_KEY: masterKey.optional(),
     /** Older keys still needed to decrypt records not yet rotated (comma-separated). */

@@ -5,6 +5,7 @@
 //  - P5-12: prompt create → playground (Mock) → save version → diff → restore
 //  - P6-12: every trigger type, signed webhooks with idempotency, Run now, dependents
 //  - P8-11/12: a run executes on the real worker; its page updates live (SSE) and shows the result
+//  - P9-11/12: browser tasks built in the editor run headless against the local fixture site only
 import { createHmac } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { expect, failedRequest, test } from '../../support/fixtures';
@@ -466,5 +467,111 @@ test.describe('execution (P8-11, P8-12)', () => {
     await page.getByRole('button', { name: 'Run again' }).click();
     await expect(page.getByText('Run queued again')).toBeVisible();
     await expect(page.getByText('Succeeded', { exact: true }).first()).toBeVisible({ timeout: 20_000 });
+  });
+});
+
+test.describe('browser automation (P9-07…P9-12)', () => {
+  // The local fixture website started by the live stack; no external site is ever opened.
+  const site = () => process.env.E2E_FIXTURE_SITE_URL as string;
+
+  async function addStep(page: Page, type: string) {
+    await page.getByRole('combobox', { name: 'Step type' }).click();
+    await page.getByRole('option', { name: type, exact: true }).click();
+    await page.getByRole('button', { name: /Add step/ }).click();
+  }
+
+  test('an admin allows the local test site and an editor stores a secret', async ({ page }) => {
+    await signIn(page, ADMIN.email, ADMIN.password);
+    await page.goto('/settings/network');
+    await page.getByLabel('Private hosts browser tasks may open').fill('127.0.0.1');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByText('Network settings saved')).toBeVisible();
+    await signOut(page);
+
+    await signIn(page, EDITOR.email, EDITOR.password);
+    await page.goto('/settings/secrets');
+    await page.getByLabel('Name').fill('SITE_PASSWORD');
+    await page.getByLabel('Value').fill('correct-horse');
+    await page.getByRole('button', { name: 'Add secret' }).click();
+    await expect(page.getByText('SITE_PASSWORD', { exact: true })).toBeVisible();
+    await expect(page.getByText('correct-horse')).toHaveCount(0);
+  });
+
+  test('a task built in the editor signs in with the secret, reads data and saves a screenshot', async ({
+    page,
+  }) => {
+    await signIn(page, EDITOR.email, EDITOR.password);
+    await page.goto('/browser-tasks/new');
+    await page.getByRole('textbox', { name: 'Name' }).fill('Account balance');
+    await page.getByRole('textbox', { name: 'Start page' }).fill(`${site()}/login`);
+    await addStep(page, 'Type into a field');
+    await page.getByRole('textbox', { name: 'Selector' }).fill('#username');
+    await page.getByRole('textbox', { name: 'Text' }).fill('demo');
+    await addStep(page, 'Type into a field');
+    await page.getByRole('textbox', { name: 'Selector' }).fill('#password');
+    await page.getByRole('textbox', { name: 'Text' }).fill('{{ secrets.SITE_PASSWORD }}');
+    await addStep(page, 'Click');
+    await page.getByRole('textbox', { name: 'Selector' }).fill('button[type=submit]');
+    await addStep(page, 'Read data');
+    await page.getByRole('textbox', { name: 'Selector' }).fill('#welcome');
+    await page.getByRole('textbox', { name: 'Save as' }).fill('welcome');
+    await addStep(page, 'Take a screenshot');
+    await page.getByRole('button', { name: 'Create task' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Account balance' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Test run' }).click();
+    await expect(page).toHaveURL(/\/runs\/[a-f0-9]{24}$/);
+    await expect(page.getByText('Succeeded', { exact: true }).first()).toBeVisible({ timeout: 60_000 });
+    const steps = page.getByRole('list', { name: 'Steps' }).getByRole('listitem');
+    // A new task starts with a screenshot of the start page, then the five steps added above.
+    await expect(steps).toHaveCount(6);
+    await expect(page.getByText('succeeded', { exact: true })).toHaveCount(6);
+    // The screenshot is served by the API to the signed-in user, and actually loads.
+    const image = page.getByRole('img', { name: 'Screenshot of step 6' });
+    await expect(image).toBeVisible();
+    await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    await page.getByRole('tab', { name: 'Output' }).click();
+    await expect(page.getByLabel('Run output', { exact: true })).toContainText('Welcome back, demo');
+    // The secret value appears nowhere on the run page.
+    for (const tab of ['Steps', 'Output', 'Input', 'Logs']) {
+      await page.getByRole('tab', { name: tab }).click();
+      await expect(page.getByText(/correct-horse/)).toHaveCount(0);
+    }
+  });
+
+  test('a trigger runs the browser task', async ({ page }) => {
+    await signIn(page, EDITOR.email, EDITOR.password);
+    await page.goto('/triggers/new');
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('radio', { name: /A browser task/ }).check();
+    await page.getByRole('combobox', { name: 'Browser task' }).click();
+    await page.getByRole('option', { name: 'Account balance' }).click();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('textbox', { name: 'Name' }).fill('Balance on demand');
+    await page.getByRole('button', { name: 'Create trigger' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Balance on demand' })).toBeVisible();
+    await page.getByRole('button', { name: 'Run now' }).click();
+    await page
+      .getByRole('dialog', { name: 'Run Balance on demand now' })
+      .getByRole('button', { name: 'Run now' })
+      .click();
+    await page.getByRole('tab', { name: 'Runs' }).click();
+    await expect(page.getByRole('row').filter({ hasText: 'Run now' })).toContainText('Succeeded', {
+      timeout: 60_000,
+    });
+  });
+
+  test('a redirect to the cloud metadata address is blocked (SSRF guard)', async ({ page }) => {
+    await signIn(page, EDITOR.email, EDITOR.password);
+    await page.goto('/browser-tasks/new');
+    await page.getByRole('textbox', { name: 'Name' }).fill('Sneaky redirect');
+    await page.getByRole('textbox', { name: 'Start page' }).fill(`${site()}/to-metadata`);
+    await page.getByRole('button', { name: 'Create task' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Sneaky redirect' })).toBeVisible();
+    await page.getByRole('button', { name: 'Test run' }).click();
+    await expect(page.getByText('Failed', { exact: true }).first()).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByText(/169\.254\.169\.254/).first()).toBeVisible();
   });
 });

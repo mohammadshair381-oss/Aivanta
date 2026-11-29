@@ -65,7 +65,10 @@ export const triggerFormSchema = z
     eventSourceId: z.string(),
     eventOn: eventConditionSchema,
     requireSignature: z.boolean(),
-    promptId: z.string().min(1, 'Choose the prompt this trigger runs'),
+    /** What the trigger runs (Phase 9 adds browser tasks). */
+    targetType: z.enum(['prompt', 'browser_task']),
+    /** The prompt or browser task ID (named for the original, prompt-only form). */
+    promptId: z.string().min(1, 'Choose what this trigger runs'),
     versionPolicy: z.enum(['latest', 'pinned']),
     pinnedVersion: z.string(),
     inputs: z.array(inputRowSchema),
@@ -142,7 +145,7 @@ export const STEP_FIELDS: Record<
     'jitterSeconds',
     'eventSourceId',
   ],
-  target: ['promptId', 'versionPolicy', 'pinnedVersion'],
+  target: ['targetType', 'promptId', 'versionPolicy', 'pinnedVersion'],
   inputs: ['inputs'],
   policies: [
     'maxAttempts',
@@ -179,6 +182,7 @@ export function emptyTriggerForm(timezone = browserTimezone()): TriggerFormValue
     eventSourceId: '',
     eventOn: 'success',
     requireSignature: false,
+    targetType: 'prompt',
     promptId: '',
     versionPolicy: 'latest',
     pinnedVersion: '',
@@ -333,7 +337,7 @@ export function inputFromForm(v: TriggerFormValues, mapping: InputMapping): Trig
     event: v.type === 'event' ? { sourceTriggerId: v.eventSourceId, on: v.eventOn } : null,
     webhook: v.type === 'webhook' ? { requireSignature: v.requireSignature } : null,
     target: {
-      type: 'prompt',
+      type: v.targetType,
       id: v.promptId,
       versionPolicy: v.versionPolicy,
       version: v.versionPolicy === 'pinned' ? Number(v.pinnedVersion) : null,
@@ -386,6 +390,7 @@ export function formFromDetail(t: TriggerDetail): TriggerFormValues {
     eventSourceId: t.event?.sourceTriggerId ?? '',
     eventOn: t.event?.on ?? 'success',
     requireSignature: t.webhook?.requireSignature ?? false,
+    targetType: t.target.type === 'browser_task' ? 'browser_task' : 'prompt',
     promptId: t.target.id,
     versionPolicy: t.target.versionPolicy,
     pinnedVersion: t.target.version ? String(t.target.version) : '',

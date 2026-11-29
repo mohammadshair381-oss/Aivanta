@@ -1,4 +1,10 @@
 import type { Database } from '../connection';
+import {
+  createArtifactRepository,
+  createBrowserSessionRepository,
+  createBrowserTaskRepository,
+  createSecretRepository,
+} from './browser';
 import { createExecutionRepository } from './execution';
 import { createIdentityRepository } from './identity';
 import { createAuditRepository, createCounterRepository, createSettingsRepository } from './operations';
@@ -8,6 +14,7 @@ import { createRunRepository } from './runs';
 import { createLeaseRepository, createSchedulerRepository } from './scheduler';
 import { createTriggerRepository } from './triggers';
 
+export * from './browser';
 export * from './execution';
 export * from './identity';
 export * from './ids';
@@ -31,6 +38,10 @@ export function createRepositories(db: Database) {
     leases: createLeaseRepository(db),
     scheduler: createSchedulerRepository(db),
     execution: createExecutionRepository(db),
+    browserTasks: createBrowserTaskRepository(db),
+    secrets: createSecretRepository(db),
+    browserSessions: createBrowserSessionRepository(db),
+    artifacts: createArtifactRepository(db),
   };
 }
 

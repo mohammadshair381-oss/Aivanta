@@ -17,6 +17,7 @@ import {
   type Repositories,
   type TriggerDoc,
   schedulePolicyFromDoc,
+  targetNames,
 } from '@triggerx/db';
 import {
   type FiringResult,
@@ -133,10 +134,13 @@ export function createTriggersService({
 
   async function lookups(auth: AuthContext, docs: TriggerDoc[]): Promise<Lookups> {
     const all = await repos.triggers.all(ctx(auth));
-    const promptIds = [...new Set(docs.map((d) => d.target.id.toString()))];
-    const prompts = promptIds.length ? await repos.prompts.getMany(ctx(auth), promptIds) : [];
+    const names = await targetNames(
+      repos,
+      ctx(auth),
+      docs.map((d) => ({ type: d.target.type, id: d.target.id.toString() })),
+    );
     return {
-      targetNames: new Map(prompts.map((p) => [p._id.toString(), p.name])),
+      targetNames: names,
       triggers: new Map(all.map((t) => [t._id.toString(), { name: t.name, type: t.type }])),
     };
   }
@@ -342,6 +346,7 @@ export function createTriggersService({
             id: result.run._id.toString(),
             workspaceId: auth.workspaceId,
             maxAttempts: result.run.maxAttempts,
+            targetType: result.run.target.type,
           }),
         );
         if (!result.duplicate)

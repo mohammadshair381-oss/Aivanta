@@ -4,8 +4,9 @@
 //  - reconciler (CLAUDE.md §2.4): a queued run without a job gets one; a running run whose job is
 //    gone is failed; a finished run whose post-run job is missing gets one;
 //  - retention (P8-13): payloads of old runs are removed in small batches (logs and deliveries
-//    expire through TTL indexes).
+//    expire through TTL indexes); expired browser artifacts lose their file, then their record (P9-06).
 import { isTerminalJobStatus, JOB_TYPES, type JobQueue, runJob } from '@triggerx/queue';
+import type { ArtifactStore } from '@triggerx/core';
 import type { Repositories } from '@triggerx/db';
 import type { Logger } from 'pino';
 
@@ -30,6 +31,8 @@ export function createMaintenance(deps: {
   queue: JobQueue;
   repos: Repositories;
   logger: Logger;
+  /** Where artifact files live; without it, artifact retention is skipped. */
+  store?: ArtifactStore;
   now?: () => Date;
 }): Maintenance {
   const { config, queue, repos } = deps;
@@ -79,6 +82,7 @@ export function createMaintenance(deps: {
             id: run._id.toString(),
             workspaceId: run.workspaceId.toString(),
             maxAttempts: run.maxAttempts,
+            targetType: run.target.type,
             availableAt: run.nextAttemptAt,
           }),
         );
@@ -119,6 +123,23 @@ export function createMaintenance(deps: {
         await new Promise((resolve) => setTimeout(resolve, 200));
       }
       if (total) log.info({ runs: total, retentionDays: config.retentionDays }, 'removed old run payloads');
+      if (deps.store) {
+        let files = 0;
+        for (let i = 0; i < 20; i += 1) {
+          const expired = await repos.artifacts.expired(now(), 200);
+          for (const artifact of expired) {
+            // The file goes first: a crash in between leaves a record whose file is gone (retried
+            // next time), never an orphaned file.
+            await deps.store.delete(artifact.storageKey);
+            await repos.artifacts.deleteById(artifact._id);
+          }
+          files += expired.length;
+          if (expired.length < 200) break;
+          await new Promise((resolve) => setTimeout(resolve, 200));
+        }
+        if (files) log.info({ artifacts: files }, 'removed expired artifacts');
+        total += files;
+      }
       return total;
     },
 

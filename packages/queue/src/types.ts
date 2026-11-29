@@ -123,19 +123,29 @@ export function isJobStatus(value: unknown): value is JobStatus {
 }
 
 /** Job types used by TriggerX (the queue itself accepts any string). */
-export const JOB_TYPES = { run: 'run', postRun: 'post_run', delivery: 'delivery' } as const;
+export const JOB_TYPES = {
+  run: 'run',
+  /** Browser task runs: their own lane with its own concurrency (P9-05). */
+  browserRun: 'browser_run',
+  postRun: 'post_run',
+  delivery: 'delivery',
+} as const;
 
-/** The job that executes a run: its ID is the run ID, so enqueueing twice is a no-op. */
+/**
+ * The job that executes a run: its ID is the run ID, so enqueueing twice is a no-op. Browser task
+ * runs go to the browser lane.
+ */
 export function runJob(run: {
   id: string;
   workspaceId: string;
   maxAttempts: number;
+  targetType: string;
   availableAt?: Date | null;
 }): EnqueueInput {
   return {
     id: run.id,
     workspaceId: run.workspaceId,
-    type: JOB_TYPES.run,
+    type: run.targetType === 'browser_task' ? JOB_TYPES.browserRun : JOB_TYPES.run,
     maxAttempts: run.maxAttempts,
     ...(run.availableAt ? { availableAt: run.availableAt } : {}),
   };

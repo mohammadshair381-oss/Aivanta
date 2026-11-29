@@ -60,7 +60,12 @@ export function createPostRunHandlers(deps: PostRunDependencies) {
           parentRunId: run._id,
         });
         await queue.enqueue(
-          runJob({ id: child._id.toString(), workspaceId: ctx.workspaceId, maxAttempts: child.maxAttempts }),
+          runJob({
+            id: child._id.toString(),
+            workspaceId: ctx.workspaceId,
+            maxAttempts: child.maxAttempts,
+            targetType: child.target.type,
+          }),
         );
         if (!duplicate)
           lines.push({

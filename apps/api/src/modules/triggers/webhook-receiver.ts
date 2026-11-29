@@ -111,6 +111,7 @@ export function webhookRouter({
           id: run._id.toString(),
           workspaceId: trigger.workspaceId.toString(),
           maxAttempts: run.maxAttempts,
+          targetType: run.target.type,
         }),
       );
       logger.info(

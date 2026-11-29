@@ -289,3 +289,30 @@ Vendored skill files are kept identical to upstream (excluded from Prettier). Us
 Nothing outside `packages/queue` would change.
 
 **Consequences.** Execution is at-least-once and every re-execution is visible as an attempt, with no exactly-once claims (`docs/RELIABILITY.md`). Throughput is bounded by MongoDB write rates. The soak test sustains about 70 runs a minute on one in-memory replica set with three workers; that is far below the limit, but the limit exists.
+
+## ADR-025 — Browser automation: lane, pool, network guard, artifacts and the vault
+
+**Status:** Accepted (2026-11-29)
+
+**Context.** Phase 9 runs user-defined browser tasks headless on the worker, on any trigger, against arbitrary websites. They must not starve prompt runs, must not leak memory over weeks, must not reach internal networks, and must keep credentials safe.
+
+**Decision.**
+- **Playwright 1.65 (Chromium only)**, installed by `pnpm browsers:install` into `.cache/ms-playwright`. The worker's entry points import `playwright-path.ts` first, because Playwright reads `PLAYWRIGHT_BROWSERS_PATH` once at load. Tests set it in the Vitest config.
+- **Task model:** `browserTasks` plus immutable `browserTaskVersions`, with the same compare-and-set save as prompts (ADR-020). Steps are a zod discriminated union of 15 types in `packages/shared`, shared by the editor, the API and the worker. Selectors are CSS, text or ARIA role + name, with a per-step timeout and retries.
+- **Queue lane:** browser runs use the job type `browser_run` (`runJob` picks it from the target type). The engine claims them in a **separate lane** limited to `BROWSER_CONCURRENCY` (default 2), so slow pages never take the slots of prompt runs and deliveries.
+- **Pool:** one Chromium per worker, with a fresh **isolated context per run**. The browser is recycled after `BROWSER_RECYCLE_AFTER_RUNS` runs or once its pages' JS heap passes `BROWSER_MAX_HEAP_MB`, but only when no run is using it. A hard timer closes a run's context at the task's time limit, whatever the page is doing.
+- **Network guard:** every request passes `context.route`:
+  - only http(s);
+  - only hosts in the task's allowed sites (the start host when none are listed);
+  - the shared SSRF guard. Private and loopback addresses are refused unless an admin lists the exact host (**Settings → Network**). Link-local and cloud-metadata addresses are always refused.
+  - **Redirects:** Playwright's interception does not see redirect hops (verified: a 302 to `169.254.169.254` went straight to the network). So the route handler fetches each request itself with `maxRedirects: 0` and checks the `Location` target before handing the response to the browser, which then requests the target through the same guard.
+  - **Downloads** are refused (`acceptDownloads: false`).
+- **Artifacts:** an `ArtifactStore` interface in `packages/core` (`put` / `get` / `delete` by key), with a local-folder implementation (`ARTIFACTS_DIR`, default `.data/artifacts`, shared by API and worker). It is S3-ready: a second implementation of the same three methods. Metadata lives in `artifacts` with `expiresAt`; retention deletes the file first, then the record. Files are served only by `GET /api/artifacts/:id`: authenticated, workspace-scoped, `nosniff`, and HTML always as a download.
+- **Secrets vault:** `secrets` values and `browserSessions` storage state are AES-256-GCM encrypted with the keyring. The associated data binds each value to its workspace and name or ID (`secrets:<ws>:<name>`, `browserSessions:<ws>:<id>`). The encrypted fields are `select: false`, and only the worker asks for them. Steps reference `{{ secrets.NAME }}`; values are masked in step records, logs and errors before anything is stored.
+- **Session capture** is a local CLI (`pnpm browser:capture-session`): a headed window where the user signs in by hand. Profiles can also be imported as Playwright storage-state JSON. No credentials are ever typed into TriggerX for capture.
+- **Run records:** one `runSteps` document per executed step and attempt (status, duration, masked detail or error, selector, screenshot). A failure screenshot is always taken, plus HTML when the task asks for it.
+
+**Consequences.**
+- Fetching each request from Node costs a little latency per request, but it is the only way to check redirect targets.
+- Browser actions on websites are external actions: at-least-once at best (CLAUDE.md §2.6).
+- Tests use only the local fixture website (`tests/e2e/fixtures/site-server.mjs`).

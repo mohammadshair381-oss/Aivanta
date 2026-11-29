@@ -66,6 +66,8 @@ export const runSummaryOf = ({
   deliveries: _d,
   parentRunId: _pr,
   payloadsPurged: _pp,
+  steps: _s,
+  artifacts: _ar,
   ...summary
 }: RunDetail) => summary;
 
@@ -332,6 +334,8 @@ export function triggerHandlers({ data, at, wait, scenario }: TriggerHandlerCont
         deliveries: [],
         parentRunId: null,
         payloadsPurged: false,
+        steps: [],
+        artifacts: [],
       };
       data.runs.unshift(run);
       const {

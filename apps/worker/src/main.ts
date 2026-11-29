@@ -1,5 +1,8 @@
+// Must come first: Playwright reads its browser location when it is first imported.
+import { PROJECT_ROOT } from './playwright-path';
 import os from 'node:os';
-import { EnvValidationError, Keyring } from '@triggerx/core';
+import path from 'node:path';
+import { EnvValidationError, Keyring, createLocalArtifactStore } from '@triggerx/core';
 import { createLogger } from '@triggerx/core/logger';
 import { DatabaseConnectionError, createDatabase, createRepositories } from '@triggerx/db';
 import { loadWorkerEnv } from './env';
@@ -9,6 +12,8 @@ import type { Db } from 'mongodb';
 import { createEngine } from './engine/engine';
 import { createMaintenance } from './engine/maintenance';
 import { createPromptExecutor } from './engine/prompt-executor';
+import { createBrowserExecutor } from './browser/browser-executor';
+import { createBrowserPool } from './browser/pool';
 import { createScheduler } from './scheduler/scheduler';
 import { type Worker, createWorker } from './worker';
 
@@ -51,11 +56,19 @@ const keyring = env.TRIGGERX_MASTER_KEY
   ? Keyring.fromStrings(env.TRIGGERX_MASTER_KEY, env.TRIGGERX_MASTER_KEY_PREVIOUS)
   : null;
 const startedAt = new Date();
+const store = createLocalArtifactStore(env.ARTIFACTS_DIR ?? path.join(PROJECT_ROOT, '.data', 'artifacts'));
+const pool = createBrowserPool({
+  recycleAfterRuns: env.BROWSER_RECYCLE_AFTER_RUNS,
+  maxHeapMb: env.BROWSER_MAX_HEAP_MB,
+  logger,
+});
+const promptExecutor = createPromptExecutor({ repos, keyring });
 
 const engine = createEngine({
   config: {
     workerId: env.WORKER_ID,
     concurrency: env.WORKER_CONCURRENCY,
+    browserConcurrency: env.BROWSER_CONCURRENCY,
     leaseMs: env.JOB_LEASE_MS,
     pollMs: env.JOB_POLL_MS,
     retentionDays: env.RETENTION_DAYS,
@@ -63,7 +76,17 @@ const engine = createEngine({
   },
   queue,
   repos,
-  executors: { prompt: createPromptExecutor({ repos, keyring }) },
+  executors: {
+    prompt: promptExecutor,
+    browser_task: createBrowserExecutor({
+      repos,
+      pool,
+      store,
+      keyring,
+      retentionDays: env.RETENTION_DAYS,
+      promptExecutor,
+    }),
+  },
   logger,
 });
 const maintenance = createMaintenance({
@@ -77,6 +100,7 @@ const maintenance = createMaintenance({
   queue,
   repos,
   logger,
+  store,
 });
 
 const scheduler = env.SCHEDULER_ENABLED
@@ -138,6 +162,7 @@ async function shutdown(reason: string, exitCode = 0): Promise<void> {
   forceExit.unref();
   try {
     await worker.stop(reason);
+    await pool.close().catch((err: unknown) => logger.warn({ err }, 'closing the browser pool failed'));
     await repos.execution.removeWorker(env.WORKER_ID).catch(() => undefined);
     await db.disconnect();
     logger.info('shutdown complete');

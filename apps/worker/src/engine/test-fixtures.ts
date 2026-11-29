@@ -130,7 +130,12 @@ export async function queueRun(h: Harness, options: RunOptions): Promise<RunDoc>
   });
   if (options.enqueue !== false) {
     await h.queue.enqueue(
-      runJob({ id: run._id.toString(), workspaceId: h.ctx.workspaceId, maxAttempts: run.maxAttempts }),
+      runJob({
+        id: run._id.toString(),
+        workspaceId: h.ctx.workspaceId,
+        maxAttempts: run.maxAttempts,
+        targetType: run.target.type,
+      }),
     );
   }
   return run;

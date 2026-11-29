@@ -1,4 +1,4 @@
-import type { ResolveHost } from '@triggerx/core';
+import type { ArtifactStore, ResolveHost } from '@triggerx/core';
 import type { Database, Repositories } from '@triggerx/db';
 import type { ProviderAdapter, ProviderConfig } from '@triggerx/providers';
 import cookieParser from 'cookie-parser';
@@ -17,6 +17,9 @@ import { type AnyRoute, mountRoutes } from './http/route';
 import { createErrorHandler, notFoundHandler } from './middleware/error-handler';
 import { REQUEST_ID_HEADER, assignRequestId } from './middleware/request-id';
 import { createAuditLog } from './modules/audit';
+import { browserRoutes } from './modules/browser/browser.routes';
+import { createBrowserTasksService } from './modules/browser/browser-tasks.service';
+import { createVaultService } from './modules/browser/vault.service';
 import { authRoutes } from './modules/auth/auth.routes';
 import { createAuthService } from './modules/auth/auth.service';
 import type { PasswordHasher } from './modules/auth/passwords';
@@ -58,6 +61,8 @@ export interface AppDependencies {
   queue: JobQueue;
   /** Live run updates for server-sent events (Phase 8). */
   runEvents: RunEvents;
+  /** Where browser runs keep screenshots and HTML snapshots (Phase 9); served only through the API. */
+  artifacts: ArtifactStore;
   /** Hook for registering extra routes before the 404/error handlers (tests). */
   configure?: (app: Express) => void;
 }
@@ -140,12 +145,20 @@ export function createApp(deps: AppDependencies): App {
     queue: deps.queue,
   });
   const runsService = createRunsService({ repos, queue: deps.queue, audit, now: deps.now });
+  const browserTasksService = createBrowserTasksService({
+    repos,
+    queue: deps.queue,
+    audit,
+    resolveHost: deps.resolveHost,
+  });
+  const vaultService = createVaultService({ repos, audit, keyring: config.keyring, store: deps.artifacts });
   const routes: AnyRoute[] = [
     ...authRoutes(authService),
     ...usersRoutes(usersService),
     ...providersRoutes(providersService, pricingService),
     ...promptsRoutes(promptsService, playgroundService, transferService),
     ...triggersRoutes(triggersService, runsService, deps.runEvents),
+    ...browserRoutes(browserTasksService, vaultService),
   ];
 
   // Interactive API docs (development only) are mounted before helmet's strict CSP.

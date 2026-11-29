@@ -1,16 +1,19 @@
 // Database documents → API contracts for triggers and runs.
 import { describeSchedule } from '@triggerx/core';
 import {
+  type ArtifactDoc,
   type DeliveryDoc,
   type RunAttemptDoc,
   type RunDoc,
   type RunLogDoc,
+  type RunStepDoc,
   type TriggerDoc,
   type TriggerScheduleDoc,
   scheduleFromDoc,
   schedulePolicyFromDoc,
 } from '@triggerx/db';
 import type {
+  Artifact,
   InputMapping,
   OutputAction,
   RunDetail,
@@ -134,6 +137,9 @@ export interface RunExtras {
   attempts: RunAttemptDoc[];
   logs: RunLogDoc[];
   deliveries: DeliveryDoc[];
+  /** Browser task runs (Phase 9). */
+  steps?: RunStepDoc[];
+  artifacts?: ArtifactDoc[];
 }
 
 /** Everything the run page shows (P8-12): timeline, attempts, input, output, logs, deliveries. */
@@ -186,6 +192,32 @@ export function toRunDetail(doc: RunDoc, lookups: Pick<Lookups, 'triggers'>, ext
     })),
     parentRunId: doc.parentRunId?.toString() ?? null,
     payloadsPurged: Boolean(doc.payloadsPurgedAt),
+    steps: (extras.steps ?? []).map((s) => ({
+      index: s.index,
+      attempt: s.attempt,
+      type: s.type,
+      label: s.label,
+      status: s.status,
+      startedAt: s.startedAt.toISOString(),
+      durationMs: s.durationMs,
+      detail: s.detail,
+      error: s.error,
+      selector: s.selector,
+      screenshotId: s.screenshotId?.toString() ?? null,
+    })),
+    artifacts: (extras.artifacts ?? []).map(toArtifact),
+  };
+}
+
+export function toArtifact(doc: ArtifactDoc): Artifact {
+  return {
+    id: doc._id.toString(),
+    kind: doc.kind,
+    name: doc.name,
+    contentType: doc.contentType,
+    sizeBytes: doc.sizeBytes,
+    stepIndex: doc.stepIndex,
+    createdAt: doc.createdAt.toISOString(),
   };
 }
 

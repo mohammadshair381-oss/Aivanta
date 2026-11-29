@@ -1,4 +1,6 @@
-import { generateMasterKey, Keyring } from '@triggerx/core';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Keyring, createLocalArtifactStore, findWorkspaceRoot, generateMasterKey } from '@triggerx/core';
 import { createLogger } from '@triggerx/core/logger';
 import { createRepositories, ensureIndexes } from '@triggerx/db';
 import { type TestDatabase, createTestDatabase } from '@triggerx/db/testing';
@@ -61,6 +63,16 @@ export async function clearDatabase(db: TestDatabase): Promise<void> {
   await Promise.all(Object.values(db.connection.collections).map((c) => c.deleteMany({})));
 }
 
+/** Test artifacts live under .data/test-artifacts in the project (never the system temp folder). */
+export const testArtifactStore = createLocalArtifactStore(
+  path.join(
+    findWorkspaceRoot(path.dirname(fileURLToPath(import.meta.url))),
+    '.data',
+    'test-artifacts',
+    'api',
+  ),
+);
+
 export async function buildTestApp(
   db: TestDatabase,
   options: Partial<Omit<AppDependencies, 'config'>> & {
@@ -77,6 +89,7 @@ export async function buildTestApp(
     logger: options.logger ?? silentLogger,
     db: options.db ?? db,
     queue,
+    artifacts: options.artifacts ?? testArtifactStore,
     runEvents:
       options.runEvents ??
       createRunEvents({ db, logger: options.logger ?? silentLogger, changeStreams: options.changeStreams }),

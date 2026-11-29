@@ -17,6 +17,7 @@ import { describeError } from '@/lib/api/client';
 import { useRun } from '@/lib/api/hooks';
 import { useCancelRun, useRerunRun, useRunEvents } from '@/lib/api/run-hooks';
 import { usePermissions } from '@/lib/permissions';
+import { ArtifactGallery, RunSteps } from './run-browser-sections';
 import { RunAttempts, RunDeliveries, RunPrompt, RunTimeline } from './run-sections';
 import {
   RUN_SOURCE_LABELS,
@@ -108,6 +109,7 @@ export function RunDetailPage() {
   }
   if (isPending) return <PageSkeleton />;
 
+  const isBrowser = run.target.type === 'browser_task';
   return (
     <>
       <PageHeader
@@ -206,14 +208,22 @@ export function RunDetailPage() {
 
       <RunTimeline run={run} />
 
-      <Tabs defaultValue="output">
-        <TabsList>
+      <Tabs defaultValue={isBrowser ? 'steps' : 'output'}>
+        <TabsList className="max-w-full justify-start overflow-x-auto">
+          {isBrowser ? <TabsTrigger value="steps">Steps</TabsTrigger> : null}
+          {isBrowser ? <TabsTrigger value="files">Files ({run.artifacts.length})</TabsTrigger> : null}
           <TabsTrigger value="output">Output</TabsTrigger>
           <TabsTrigger value="input">Input</TabsTrigger>
           <TabsTrigger value="logs">Logs</TabsTrigger>
           <TabsTrigger value="attempts">Attempts ({run.attempts.length})</TabsTrigger>
           {run.deliveries.length ? <TabsTrigger value="deliveries">Deliveries</TabsTrigger> : null}
         </TabsList>
+        <TabsContent value="steps" className="pt-2">
+          <RunSteps steps={run.steps} />
+        </TabsContent>
+        <TabsContent value="files" className="pt-2">
+          <ArtifactGallery artifacts={run.artifacts} />
+        </TabsContent>
         <TabsContent value="output" className="pt-2">
           {run.output === null ? (
             <p className="text-sm text-muted-foreground">

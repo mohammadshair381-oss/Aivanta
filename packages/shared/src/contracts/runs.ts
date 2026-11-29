@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { idSchema, isoDateTimeSchema, listQuerySchema, paginatedSchema } from './common';
 import { errorCategorySchema, runStatusSchema, targetTypeSchema, triggerTypeSchema } from './enums';
+import { artifactSchema, runStepSchema } from './browser';
 
 export const runErrorSchema = z.object({ category: errorCategorySchema, message: z.string() });
 export type RunError = z.infer<typeof runErrorSchema>;
@@ -105,6 +106,9 @@ export const runDetailSchema = runSummarySchema.extend({
   parentRunId: idSchema.nullable(),
   /** Input and output were removed by retention; the summary remains. */
   payloadsPurged: z.boolean(),
+  /** Browser task runs (Phase 9): one entry per executed step, and the files they saved. */
+  steps: z.array(runStepSchema),
+  artifacts: z.array(artifactSchema),
 });
 export type RunDetail = z.infer<typeof runDetailSchema>;
 

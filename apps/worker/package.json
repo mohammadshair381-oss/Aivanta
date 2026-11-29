@@ -10,7 +10,8 @@
     "start": "node --env-file-if-exists=.env dist/main.js",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "capture-session": "tsx --env-file-if-exists=.env src/capture-session.main.ts"
   },
   "dependencies": {
     "@triggerx/core": "workspace:*",

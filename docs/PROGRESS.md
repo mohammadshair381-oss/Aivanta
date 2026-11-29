@@ -10,9 +10,9 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 
 | | |
 |---|---|
-| **Current phase** | Phase 9: Browser Automation |
-| **State** | Phases 1–8 ✅ complete (2026-11-29; Atlas live checks pending D2). Phase 9 in progress. |
-| **Next action** | Build Phase 9, then continue automatically through Phase 12. |
+| **Current phase** | Phase 10: Workflow Automation |
+| **State** | Phases 1–9 ✅ complete (2026-11-29; Atlas live checks pending D2). Phase 10 in progress. |
+| **Next action** | Build Phase 10, then continue automatically through Phase 12. |
 | **Last updated** | 2026-11-29 |
 
 ## Phase summary
@@ -27,11 +27,11 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 | 6 | Trigger Management | ✅ | 2026-11-29 | 2026-11-29 | 12 / 12 |
 | 7 | Scheduling Engine | ✅ | 2026-11-29 | 2026-11-29 | 13 / 13 |
 | 8 | 24/7 Execution Engine | ✅ | 2026-11-29 | 2026-11-29 | 18 / 18 |
-| 9 | Browser Automation | 🟨 | 2026-11-29 | — | 0 / 12 |
-| 10 | Workflow Automation | ⬜ | — | — | 0 / 12 |
+| 9 | Browser Automation | ✅ | 2026-11-29 | 2026-11-29 | 12 / 12 |
+| 10 | Workflow Automation | 🟨 | 2026-11-29 | — | 0 / 12 |
 | 11 | Monitoring & Security | ⬜ | — | — | 0 / 13 |
 | 12 | Deployment & Final QA | ⬜ | — | — | 0 / 14 |
-| | **Total** | | | | **109 / 160** |
+| | **Total** | | | | **121 / 160** |
 
 ## Blockers & pending approvals
 
@@ -262,26 +262,33 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 - Flaky tests fixed during the gate: two engine tests raced with jobs left by earlier tests in the shared collection and with an enqueue during shutdown (`claimRunJob` helper; stop is requested before the late enqueue).
 - `packages/db` coverage fell to 77.6 % with the new execution repository (exercised only from the worker); `repositories/execution.test.ts` (11 tests) brings it to 89.7 %.
 
-## Phase 9 — Browser Automation · 🟨 In progress (started 2026-11-29)
+## Phase 9 — Browser Automation · ✅ (2026-11-29)
 
 | ID | Criterion (short) | Status | Evidence |
 |---|---|---|---|
-| P9-01 | Project-local Playwright Chromium install | ⬜ | |
-| P9-02 | browserTasks + immutable versions | ⬜ | |
-| P9-03 | Full step-type set incl. ai_extract | ⬜ | |
-| P9-04 | Selector strategies, timeouts, failure diagnostics | ⬜ | |
-| P9-05 | Browser queue lane, isolated contexts, pooling/recycling | ⬜ | |
-| P9-06 | Artifacts via storage abstraction, authenticated serving | ⬜ | |
-| P9-07 | Encrypted session profiles (import / capture login) | ⬜ | |
-| P9-08 | Secrets vault + masking | ⬜ | |
-| P9-09 | SSRF guard, domain allowlist, downloads blocked | ⬜ | |
-| P9-10 | Test run from UI with step results | ⬜ | |
-| P9-11 | Task editor + run step timeline UI; trigger target enabled | ⬜ | |
-| P9-12 | Fixture-site E2E + SSRF tests, no external sites | ⬜ | |
+| P9-01 | Playwright Chromium in `.cache/ms-playwright` via a project script; nothing in the user profile | ✅ | `pnpm browsers:install` (`scripts/install-browsers.mjs`, `PLAYWRIGHT_BROWSERS_PATH` → `.cache/ms-playwright`, no `--with-deps`); the worker imports `playwright-path.ts` first and Vitest sets the path in its config. Found and fixed during the phase: the browser tests first resolved Playwright's default `%LOCALAPPDATA%` path (read only, nothing was written there) because the env var was set after Playwright loaded |
+| P9-02 | Workspace-scoped tasks + immutable versions (start URL, steps, variables, viewport, timeouts, domains, session) | ✅ | `packages/db/src/models/browser.ts`, `repositories/browser.ts` (transactional create, compare-and-set `saveVersion`). db `browser.test.ts` "creates version 1, saves new immutable versions with compare-and-set, and archives"; API `browser.test.ts` "creates, lists, saves new versions with compare-and-set, archives and restores" (409 on a stale base version and on archived tasks; viewers 403) |
+| P9-03 | All 15 step types incl. bounded `for_each_element` and `ai_extract` | ✅ | `browserStepSchema` (shared, discriminated union) + `apps/worker/src/browser/steps.ts`. Worker `browser.test.ts` on the fixture site: "logs in with a secret, reads data, takes a screenshot…" (goto, fill, click, assert, extract, set_variable, screenshot), "reads a table, each row, and follows pagination" (extract table/list, for_each_element max, wait_for url), "waits for dynamic content, fills a form, and runs only up to step N" (wait_for selector/time, select, check), "presses keys, hovers, scrolls, reads attributes and HTML, screenshots an element and extracts with AI" (press, hover, scroll top/element, extract attribute/html, element screenshot, wait_for network idle, and `ai_extract` sending the element text to a JSON prompt on the Mock provider, output validated against its schema) |
+| P9-04 | CSS/text/role selectors, per-step timeout + retry; failure reports index, selector, error, screenshot | ✅ | `locate()` (css / text / role + name), per-step `timeoutMs` and `retries`. "reports the step, selector and error with a screenshot, and skips the rest" (message `Step 2 (css=#does-not-exist) failed: …`, failure screenshot artifact, later steps recorded as skipped) |
+| P9-05 | Browser lane (default 2), isolated context per run, pooled + recycled browsers, hard timeout | ✅ | `JOB_TYPES.browserRun` + engine lanes (`BROWSER_CONCURRENCY`, default 2); `pool.ts` (fresh context per run, recycle after N runs or heap limit). "recycles the browser after N runs and uses the browser lane" (job type `browser_run`), "stops a task that exceeds its time limit" (`timeout`, context killed); API "queues a test run … on the browser lane" |
+| P9-06 | Artifacts via storage abstraction (local now, S3-ready), metadata collection, authenticated serving, retention | ✅ | `ArtifactStore` + `createLocalArtifactStore` (`packages/core/src/storage.ts`, `storage.test.ts` incl. path-traversal keys), `artifacts` collection with `expiresAt`, maintenance removes file then record. API "serves files only to signed-in members of the owning workspace" (401 anonymous, 404 other workspace, `nosniff`, clear message when retention removed the file); db "records steps per attempt, lists artifacts per run, and finds expired ones" |
+| P9-07 | Encrypted, reusable session profiles via import or local headed capture | ✅ | `browserSessions` (AES-256-GCM, AAD `browserSessions:<ws>:<id>`, `select: false`), Settings → Browser sessions (import), `pnpm browser:capture-session` (headed window, manual sign-in). Worker "captures a signed-in session and reuses it"; API "imports state encrypted, lists metadata only, and refuses to delete one in use" |
+| P9-08 | `{{secrets.NAME}}` vault, encrypted at rest, masked in logs/steps | ✅ | `secrets` (AAD `secrets:<ws>:<name>`), Settings → Secrets. API "stores values encrypted, never returns them, and audits changes"; worker "…the secret never appears" (step records, logs, errors, output); live E2E checks the secret appears on no run tab |
+| P9-09 | SSRF guard (private/loopback/link-local/metadata unless allowlisted), per-task domain allowlist, downloads blocked | ✅ | `network-guard.ts`: allowed sites + shared SSRF guard on **every request and every redirect hop** (Playwright interception misses redirects; the handler fetches with `maxRedirects: 0` and checks each `Location`, ADR-025). Worker "refuses private hosts unless an admin allows them", "blocks cloud-metadata redirects, other domains and downloads"; API start-page validation; live E2E "a redirect to the cloud metadata address is blocked (SSRF guard)" |
+| P9-10 | Test run (whole task or up to step N) with step results + screenshots | ✅ | `POST /api/browser-tasks/:id/test-run` (`upToStep`), editor **Test run**; run page Steps and Files tabs. Web "starts a test run up to a chosen step and opens the run", "shows the latest attempt with the failing selector, error and screenshot"; live E2E "a task built in the editor signs in with the secret, reads data and saves a screenshot" (6 steps succeeded, screenshot served and loaded) |
+| P9-11 | Editor (drag reorder, per-step forms, variables), run step timeline + gallery, triggers target browser tasks | ✅ | `browser-task-editor-page.tsx`, `editor/steps-editor.tsx` (drag + move buttons), `step-fields.tsx`; `run-browser-sections.tsx`; trigger wizard target choice; shared `lookupTarget` for validation and firing. Web "reorders, adds and removes steps, then saves a new version", "lists screenshots and other files"; API "lets triggers target browser tasks, with input mapped to the task variables"; live E2E "a trigger runs the browser task"; screenshots `docs/screenshots/phase-9/` (188 files, 1280/375 px, light/dark; reviewed) |
+| P9-12 | E2E against the local fixture site (forms, login, tables, pagination, dynamic, slow, failures) + SSRF; no external sites | ✅ | `tests/e2e/fixtures/site-server.mjs` (login, form, paginated table, dynamic and slow pages, broken/error pages, download, metadata redirect, external image), started by the live stack and the worker tests. Live E2E 4 browser journeys; worker fixture-site suite 10 tests. No external site is opened: other hosts are refused by the task's allowed sites (asserted in the logs) |
 
-**Notes / known issues:** —
+**Gate:** `pnpm verify` ✔ (boundaries, format, lint, typecheck, 553 unit/integration tests — core 84, shared 22, config 5, queue 13, db 71, providers 115, api 113, web 74, worker 56 — build, 343 E2E incl. 22 live journeys); `pnpm coverage` ✔ (core 97.1 %, shared 84.0 %, providers 99.6 %, db 90.0 %, queue 96.1 %, api 90.2 %, worker engine + scheduler 84.6 %).
 
-## Phase 10 — Workflow Automation · ⬜
+**Notes / known issues:**
+- The worker fetches each browser request itself (to check redirects) before handing it to Chromium; this adds a little latency per request (ADR-025).
+- A new task starts with one "Take a screenshot" step, so a first test run always shows the start page.
+- Browser runs started by triggers use the trigger's time limit; the task's own limit also applies (whichever is shorter).
+- `pnpm test` now runs in three groups (`scripts/test.mjs`): libraries + API four at a time, then the web suite, then the worker suite (`maxWorkers: 2`). Running everything at once on 12 cores made timing-sensitive UI and process tests time out once Chromium tests were added.
+- Found and fixed: Playwright request interception does not see redirect hops (SSRF gap, ADR-025); mock-mode screenshots could not load through `<img>` (only `fetch` is mocked; `ArtifactImage` fetches them in mock mode).
+
+## Phase 10 — Workflow Automation · 🟨 In progress (started 2026-11-29)
 
 | ID | Criterion (short) | Status | Evidence |
 |---|---|---|---|
@@ -359,3 +366,4 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 | 2026-11-29 | 7 | **Phase 7 complete.** Worker scheduler with a leased, fenced leader; index-backed due scan; compare-and-set advance (transaction when available); unique slot index; misfire policies; jitter; seconds cron; DST rules; pause/resume/edit semantics; scheduler health; Upcoming runs page (ADR-023). Gate: 450 unit/integration tests, 306 E2E incl. a live schedule fired by a real worker; coverage now also measures the worker scheduler (91.7 %). Found and fixed: edits kept the old next fire time (Phase 6 bug), invalid timezone crashing the new frequency check, partial index unused by the due query. Local commit `phase 7: Scheduling Engine complete`. |
 | 2026-11-29 | 8 | **Phase 8 complete.** `packages/queue` (backend-agnostic `JobQueue`, MongoDB implementation, reusable contract suite, boundary rule); run state machine; executor interface + prompt executor; retries with jittered backoff, retry-after and dead letters; timeouts and cancel; worker/connection/trigger concurrency limits; fenced leases, heartbeats, recovery sweeper and reconciler; graceful shutdown; supervisor; outbound webhooks (SSRF guard, stable Idempotency-Key) and chaining; change-stream SSE with polling fallback; run detail timeline/attempts/deliveries with cancel and re-run; retention; 3-process and hard-kill tests; 60-minute soak (4,416 runs, report in `docs/reports/`); RELIABILITY.md; ADR-024. Fixed during the gate: an SSE race that left fast re-runs showing their old status, two racy engine tests, and tests that touched `jobs` directly. Phase 9 started. |
 | 2026-11-29 | 8 | Soak re-run with kills timed mid-job: 8 lost attempts, all traced to the injected kills and re-executed as recorded attempts; report replaced. |
+| 2026-11-29 | 9 | **Phase 9 complete.** Project-local Playwright; versioned browser tasks with 15 step types (incl. AI extraction); browser queue lane, pooled and recycled Chromium, isolated contexts and hard timeouts; network guard on every request and redirect hop; artifact store with authenticated serving and retention; encrypted secrets vault and session profiles (import or local capture); test runs up to step N; task editor, run steps and screenshot gallery; triggers can target browser tasks; fixture-site worker tests and live E2E journeys; ADR-025. Phase 10 started. |

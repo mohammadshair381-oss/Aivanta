@@ -181,11 +181,11 @@ export function TriggerWizard({ trigger }: { trigger: TriggerDetail | null }) {
     defaultValues: trigger ? formFromDetail(trigger) : emptyTriggerForm(),
   });
   const { isDirty, isSubmitting } = useFormState({ control: form.control });
-  const [promptId, versionPolicy, pinnedVersion] = useWatch({
+  const [promptId, versionPolicy, pinnedVersion, targetType] = useWatch({
     control: form.control,
-    name: ['promptId', 'versionPolicy', 'pinnedVersion'],
+    name: ['promptId', 'versionPolicy', 'pinnedVersion', 'targetType'],
   });
-  const target = useTargetVariables(promptId, versionPolicy, pinnedVersion);
+  const target = useTargetVariables(promptId, versionPolicy, pinnedVersion, targetType);
   const create = useCreateTrigger();
   const update = useUpdateTrigger();
   const [current, setCurrent] = useState(0);

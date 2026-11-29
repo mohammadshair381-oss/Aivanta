@@ -35,13 +35,15 @@ export function createRunsService({ repos, queue, audit, now = () => new Date() 
 
   async function detail(auth: AuthContext, id: string): Promise<RunDetail> {
     const run = await load(auth, id);
-    const [attempts, logs, deliveries, lookups] = await Promise.all([
+    const [attempts, logs, deliveries, steps, artifacts, lookups] = await Promise.all([
       repos.execution.attempts(ctx(auth), run._id),
       repos.execution.logs(ctx(auth), run._id),
       repos.execution.deliveries(ctx(auth), run._id),
+      repos.artifacts.steps(ctx(auth), run._id),
+      repos.artifacts.forRun(ctx(auth), run._id),
       triggerLookup(auth),
     ]);
-    return toRunDetail(run, lookups, { attempts, logs, deliveries });
+    return toRunDetail(run, lookups, { attempts, logs, deliveries, steps, artifacts });
   }
 
   const record = (auth: AuthContext, req: Request, action: string, targetId: string, metadata = {}) =>
@@ -105,7 +107,12 @@ export function createRunsService({ repos, queue, audit, now = () => new Date() 
         createdBy: null,
       });
       await queue.enqueue(
-        runJob({ id: run._id.toString(), workspaceId: auth.workspaceId, maxAttempts: run.maxAttempts }),
+        runJob({
+          id: run._id.toString(),
+          workspaceId: auth.workspaceId,
+          maxAttempts: run.maxAttempts,
+          targetType: run.target.type,
+        }),
       );
       await record(auth, req, 'run.rerun', run._id.toString(), { rerunOf: id });
       return detail(auth, run._id.toString());

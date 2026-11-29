@@ -47,7 +47,7 @@ export const DEFAULT_SCHEDULER_CONFIG: Omit<SchedulerConfig, 'workerId'> = {
 export interface SchedulerDependencies {
   config: SchedulerConfig;
   db: Database;
-  repos: Pick<Repositories, 'prompts' | 'runs' | 'leases' | 'scheduler'>;
+  repos: Pick<Repositories, 'prompts' | 'browserTasks' | 'runs' | 'leases' | 'scheduler'>;
   logger: Logger;
   now?: () => Date;
   random?: () => number;
@@ -234,7 +234,12 @@ export function createScheduler(deps: SchedulerDependencies): Scheduler {
     if (plan.exhausted) log.info({ triggerId: trigger._id.toString() }, 'schedule completed');
     for (const run of created) {
       await deps.queue?.enqueue(
-        runJob({ id: run._id.toString(), workspaceId: built.ctx.workspaceId, maxAttempts: run.maxAttempts }),
+        runJob({
+          id: run._id.toString(),
+          workspaceId: built.ctx.workspaceId,
+          maxAttempts: run.maxAttempts,
+          targetType: run.target.type,
+        }),
       );
     }
     return { runs: built.runs.length, misfires: plan.misfireCount };

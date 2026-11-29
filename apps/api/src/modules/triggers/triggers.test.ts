@@ -203,8 +203,17 @@ describe('targets and input mapping (P6-03, P6-05)', () => {
         target: { type: 'browser_task', id: promptId, versionPolicy: 'latest', version: null },
       }),
     );
-    expect(issuesOf(browser.body)).toEqual([
-      'body.target.type: Browser task and workflow targets become available in a later version',
+    // Browser tasks are valid targets since Phase 9, but the ID must be one.
+    expect(issuesOf(browser.body)).toEqual(['body.target.id: The browser task was not found']);
+    const workflow = await admin.write(
+      'post',
+      apiRoutes.triggers,
+      triggerBody(promptId, {
+        target: { type: 'workflow', id: promptId, versionPolicy: 'latest', version: null },
+      }),
+    );
+    expect(issuesOf(workflow.body)).toEqual([
+      'body.target.type: Workflow targets become available in a later version',
     ]);
     const pinned = await admin.write(
       'post',
@@ -213,7 +222,9 @@ describe('targets and input mapping (P6-03, P6-05)', () => {
         target: { type: 'prompt', id: promptId, versionPolicy: 'pinned', version: 9 },
       }),
     );
-    expect(issuesOf(pinned.body)).toEqual(['body.target.version: Version 9 does not exist']);
+    expect(issuesOf(pinned.body)).toEqual([
+      expect.stringMatching(/^body\.target\.version: Version 9 of ".+" does not exist$/),
+    ]);
     const mapping = await admin.write(
       'post',
       apiRoutes.triggers,

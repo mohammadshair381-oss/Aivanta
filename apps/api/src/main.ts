@@ -1,4 +1,6 @@
-import { EnvValidationError } from '@triggerx/core';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { EnvValidationError, createLocalArtifactStore, findWorkspaceRoot } from '@triggerx/core';
 import { createLogger } from '@triggerx/core/logger';
 import {
   DatabaseConnectionError,
@@ -99,6 +101,10 @@ try {
     db,
     queue: createMongoJobQueue(() => db.connection.db as unknown as Db, { changeStreams: false }),
     runEvents,
+    artifacts: createLocalArtifactStore(
+      env.ARTIFACTS_DIR ??
+        path.join(findWorkspaceRoot(path.dirname(fileURLToPath(import.meta.url))), '.data', 'artifacts'),
+    ),
     repos: createRepositories(db),
     passwords: await createPasswordHasher(config.password),
     config,
