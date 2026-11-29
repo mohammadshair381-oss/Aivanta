@@ -385,6 +385,33 @@ test.describe('trigger management (P6-12)', () => {
     await expect(page.getByText('After "Weekday digest" succeeds')).toBeVisible();
   });
 
+  // P7-12: the live stack runs a real worker; its scheduler fires this schedule every 5 seconds.
+  test('the scheduler fires a schedule, lists it as upcoming, and stops when paused', async ({ page }) => {
+    await signIn(page, EDITOR.email, EDITOR.password);
+    await page.goto('/triggers/new');
+    await page.getByRole('textbox', { name: 'Cron expression' }).fill('*/5 * * * * *');
+    await page.getByRole('combobox', { name: 'Timezone' }).fill('UTC');
+    await expect(page.getByTestId('schedule-description')).toHaveText('Every 5 seconds (UTC)');
+    await finishWizard(page, 'Every five seconds', async (p) => {
+      await mapInput(p, 'audience', 'Fixed value', 'ops');
+      await mapInput(p, 'input', 'Template', 'Tick at {{ trigger.firedAt }}');
+    });
+    const url = page.url();
+
+    await page.getByRole('tab', { name: 'Runs' }).click();
+    const scheduled = page.getByRole('row').filter({ hasText: 'Schedule' });
+    await expect(scheduled.first()).toBeVisible({ timeout: 25_000 });
+
+    await page.goto('/triggers/upcoming');
+    await expect(page.getByText('Scheduler running')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Every five seconds' }).first()).toBeVisible();
+
+    await page.goto(url);
+    await page.getByRole('button', { name: 'Pause' }).click();
+    await expect(page.getByText('Schedule paused')).toBeVisible();
+    await expect(page.getByText('Paused', { exact: true })).toBeVisible();
+  });
+
   test.describe(() => {
     // Deleting a trigger that others depend on answers 409, which the browser logs.
     test.use({ allowedConsoleError: failedRequest(401, 403, 404, 409) });

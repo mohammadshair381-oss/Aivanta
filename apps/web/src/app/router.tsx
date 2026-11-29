@@ -61,6 +61,12 @@ export const routes: RouteObject[] = [
             HydrateFallback: PageSkeleton,
           },
           {
+            path: 'upcoming',
+            handle: handle('Upcoming runs'),
+            lazy: () => import('@/pages/triggers/upcoming-page'),
+            HydrateFallback: PageSkeleton,
+          },
+          {
             path: ':triggerId',
             handle: handle('Trigger'),
             children: [

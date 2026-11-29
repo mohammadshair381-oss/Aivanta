@@ -17,6 +17,18 @@ export interface TriggerScheduleDoc {
   startAt: Date | null;
   endAt: Date | null;
   maxRuns: number | null;
+  /** What happens to slots missed during downtime (Phase 7). */
+  misfirePolicy: 'skip' | 'fire_once' | 'catch_up';
+  catchUpLimit: number;
+  /** Each slot becomes due 0–N seconds late, to spread load. */
+  jitterSeconds: number;
+}
+
+/** Why the scheduler could not create a run for a slot (e.g. the target prompt was archived). */
+export interface TriggerScheduleErrorDoc {
+  message: string;
+  at: Date;
+  slot: Date;
 }
 
 export interface TriggerWebhookDoc {
@@ -61,10 +73,21 @@ export interface TriggerDoc {
   concurrencyPolicy: (typeof CONCURRENCY_POLICIES)[number];
   /** Validated by the API contract (store / webhook / chain). */
   outputActions: Array<Record<string, unknown>>;
+  /** Next schedule slot (the run's `scheduledFor`); null when nothing is scheduled. */
   nextFireAt: Date | null;
+  /** When that slot becomes due: `nextFireAt` plus jitter. The scheduler scans on this field. */
+  nextDueAt: Date | null;
   lastFiredAt: Date | null;
   lastRunStatus: string | null;
+  /** Slots that got a run (counted against `maxRuns`). */
   firedCount: number;
+  misfireCount: number;
+  lastMisfireAt: Date | null;
+  /** Set when a schedule has no slots left (one-time done, end date passed, max runs reached). */
+  scheduleCompletedAt: Date | null;
+  lastScheduleError: TriggerScheduleErrorDoc | null;
+  /** Fencing token of the scheduler leader that last advanced this trigger. */
+  schedulerFence: number;
   deletedAt: Date | null;
   createdBy: Types.ObjectId | null;
   updatedBy: Types.ObjectId | null;
@@ -82,6 +105,9 @@ const scheduleSchema = new Schema<TriggerScheduleDoc>(
     startAt: { type: Date, default: null },
     endAt: { type: Date, default: null },
     maxRuns: { type: Number, default: null, min: 1 },
+    misfirePolicy: { type: String, enum: ['skip', 'fire_once', 'catch_up'], default: 'fire_once' },
+    catchUpLimit: { type: Number, default: 10, min: 1, max: 100 },
+    jitterSeconds: { type: Number, default: 0, min: 0, max: 3_600 },
   },
   { _id: false },
 );
@@ -144,9 +170,25 @@ export const triggerSchema = new Schema<TriggerDoc>(
     concurrencyPolicy: { type: String, enum: CONCURRENCY_POLICIES, required: true },
     outputActions: { type: Schema.Types.Mixed, default: () => [] },
     nextFireAt: { type: Date, default: null },
+    nextDueAt: { type: Date, default: null },
     lastFiredAt: { type: Date, default: null },
     lastRunStatus: { type: String, default: null },
     firedCount: { type: Number, required: true, default: 0, min: 0 },
+    misfireCount: { type: Number, required: true, default: 0, min: 0 },
+    lastMisfireAt: { type: Date, default: null },
+    scheduleCompletedAt: { type: Date, default: null },
+    lastScheduleError: {
+      type: new Schema<TriggerScheduleErrorDoc>(
+        {
+          message: { type: String, required: true, maxlength: 1_000 },
+          at: { type: Date, required: true },
+          slot: { type: Date, required: true },
+        },
+        { _id: false },
+      ),
+      default: null,
+    },
+    schedulerFence: { type: Number, required: true, default: 0, min: 0 },
     deletedAt: { type: Date, default: null },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     updatedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
@@ -159,6 +201,9 @@ triggerSchema.index({ workspaceId: 1, deletedAt: 1, type: 1, enabled: 1 });
 triggerSchema.index({ workspaceId: 1, 'event.sourceTriggerId': 1 });
 triggerSchema.index({ workspaceId: 1, 'target.id': 1 });
 triggerSchema.index({ workspaceId: 1, 'outputActions.triggerId': 1 });
+// The scheduler's due scan runs across workspaces (one scheduler serves all of them), so this is a
+// single-field index (P7-02). A `$lte <date>` range never visits the many null entries.
+triggerSchema.index({ nextDueAt: 1 });
 // Inbound webhooks are matched by token alone (the request has no workspace yet), like sessions.
 triggerSchema.index(
   { 'webhook.tokenHash': 1 },

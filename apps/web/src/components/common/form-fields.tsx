@@ -84,14 +84,19 @@ export function SelectField<T extends FieldValues>({
   description,
   options,
   placeholder = 'Select…',
-}: BaseFieldProps<T> & { options: readonly { value: string; label: string }[]; placeholder?: string }) {
+  className,
+}: BaseFieldProps<T> & {
+  options: readonly { value: string; label: string }[];
+  placeholder?: string;
+  className?: string;
+}) {
   const id = useId();
   return (
     <Controller
       control={control}
       name={name}
       render={({ field, fieldState }) => (
-        <Field data-invalid={fieldState.invalid || undefined}>
+        <Field data-invalid={fieldState.invalid || undefined} className={className}>
           <FieldLabel htmlFor={id}>{label}</FieldLabel>
           <Select value={field.value ?? ''} onValueChange={field.onChange} name={field.name}>
             <SelectTrigger

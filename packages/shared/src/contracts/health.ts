@@ -28,6 +28,14 @@ export const workerHealthSchema = z.object({
   db: dependencyStatusSchema,
   uptimeSeconds: z.number().nonnegative(),
   lastHeartbeatAt: z.iso.datetime().nullable(),
+  /** Phase 7: this worker's scheduler role and the last tick it ran as leader. */
+  scheduler: z.object({
+    enabled: z.boolean(),
+    role: z.enum(['leader', 'standby', 'stopped']),
+    leaderToken: z.number().int().nullable(),
+    lastTickAt: z.iso.datetime().nullable(),
+    lagMs: z.number().int().nonnegative().nullable(),
+  }),
   timestamp: z.iso.datetime(),
 });
 export type WorkerHealth = z.infer<typeof workerHealthSchema>;

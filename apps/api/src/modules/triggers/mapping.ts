@@ -1,6 +1,12 @@
 // Database documents → API contracts for triggers and runs.
-import { describeSchedule, type Schedule } from '@triggerx/core';
-import type { RunDoc, TriggerDoc, TriggerScheduleDoc } from '@triggerx/db';
+import { describeSchedule } from '@triggerx/core';
+import {
+  type RunDoc,
+  type TriggerDoc,
+  type TriggerScheduleDoc,
+  scheduleFromDoc,
+  schedulePolicyFromDoc,
+} from '@triggerx/db';
 import type {
   InputMapping,
   OutputAction,
@@ -15,22 +21,18 @@ import type {
 
 const iso = (date: Date | null | undefined) => (date ? date.toISOString() : null);
 
-export function scheduleFromDoc(doc: TriggerScheduleDoc): Schedule {
-  if (doc.kind === 'once') return { kind: 'once', runAt: doc.runAt as Date, timezone: doc.timezone };
-  const bounds = { timezone: doc.timezone, startAt: doc.startAt, endAt: doc.endAt, maxRuns: doc.maxRuns };
-  return doc.kind === 'cron'
-    ? { kind: 'cron', cron: doc.cron ?? '', ...bounds }
-    : { kind: 'interval', intervalSeconds: doc.intervalSeconds ?? 0, ...bounds };
-}
+export { scheduleFromDoc };
 
 export function scheduleToContract(doc: TriggerScheduleDoc): ScheduleConfig {
+  const policy = schedulePolicyFromDoc(doc);
   if (doc.kind === 'once')
-    return { kind: 'once', runAt: (doc.runAt as Date).toISOString(), timezone: doc.timezone };
+    return { kind: 'once', runAt: (doc.runAt as Date).toISOString(), timezone: doc.timezone, ...policy };
   const bounds = {
     timezone: doc.timezone,
     startAt: iso(doc.startAt),
     endAt: iso(doc.endAt),
     maxRuns: doc.maxRuns,
+    ...policy,
   };
   return doc.kind === 'cron'
     ? { kind: 'cron', cron: doc.cron ?? '', ...bounds }
@@ -39,13 +41,19 @@ export function scheduleToContract(doc: TriggerScheduleDoc): ScheduleConfig {
 
 export function scheduleToDoc(config: ScheduleConfig): TriggerScheduleDoc {
   const empty = { cron: null, intervalSeconds: null, runAt: null, startAt: null, endAt: null, maxRuns: null };
+  const policy = {
+    misfirePolicy: config.misfirePolicy,
+    catchUpLimit: config.catchUpLimit,
+    jitterSeconds: config.jitterSeconds,
+  };
   if (config.kind === 'once')
-    return { ...empty, kind: 'once', runAt: new Date(config.runAt), timezone: config.timezone };
+    return { ...empty, ...policy, kind: 'once', runAt: new Date(config.runAt), timezone: config.timezone };
   const bounds = {
     timezone: config.timezone,
     startAt: config.startAt ? new Date(config.startAt) : null,
     endAt: config.endAt ? new Date(config.endAt) : null,
     maxRuns: config.maxRuns,
+    ...policy,
   };
   return config.kind === 'cron'
     ? { ...empty, kind: 'cron', cron: config.cron.trim(), ...bounds }
@@ -139,6 +147,21 @@ export function toTriggerDetail(
   return {
     ...toTriggerSummary(doc, lookups),
     schedule: doc.schedule ? scheduleToContract(doc.schedule) : null,
+    scheduleState: doc.schedule
+      ? {
+          misfireCount: doc.misfireCount ?? 0,
+          lastMisfireAt: iso(doc.lastMisfireAt),
+          completedAt: doc.nextFireAt ? null : iso(doc.scheduleCompletedAt),
+          firedCount: doc.firedCount,
+          lastError: doc.lastScheduleError
+            ? {
+                message: doc.lastScheduleError.message,
+                at: doc.lastScheduleError.at.toISOString(),
+                slot: doc.lastScheduleError.slot.toISOString(),
+              }
+            : null,
+        }
+      : null,
     event: doc.event
       ? {
           sourceTriggerId: sourceId as string,

@@ -1,5 +1,5 @@
 import { type TriggerSummary, type TriggerType, triggerTypeSchema } from '@triggerx/shared';
-import { PlayIcon, PlusIcon, ZapIcon } from 'lucide-react';
+import { CalendarClockIcon, PlayIcon, PlusIcon, ZapIcon } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
@@ -128,14 +128,22 @@ export function TriggersPage() {
         title="Triggers"
         description="When something runs: schedules, webhooks, events or a manual button."
         actions={
-          canEdit ? (
-            <Button asChild>
-              <Link to="/triggers/new">
-                <PlusIcon aria-hidden="true" />
-                New trigger
+          <>
+            <Button variant="outline" asChild>
+              <Link to="/triggers/upcoming">
+                <CalendarClockIcon aria-hidden="true" />
+                Upcoming runs
               </Link>
             </Button>
-          ) : null
+            {canEdit ? (
+              <Button asChild>
+                <Link to="/triggers/new">
+                  <PlusIcon aria-hidden="true" />
+                  New trigger
+                </Link>
+              </Button>
+            ) : null}
+          </>
         }
       />
       <DataTable

@@ -7,6 +7,7 @@ import {
   type TriggerDetail,
   apiRoutes,
   rotateWebhookSchema,
+  upcomingQuerySchema,
   routePattern,
   runNowRequestSchema,
   schedulePreviewRequestSchema,
@@ -40,6 +41,7 @@ const toSchedule = (c: ScheduleConfig): Schedule =>
 
 const summaryOf = ({
   schedule: _s,
+  scheduleState: _ss,
   event: _e,
   webhook: _w,
   inputMapping: _i,
@@ -98,6 +100,15 @@ export function triggerHandlers({ data, at, wait, scenario }: TriggerHandlerCont
       tags: input.tags,
       updatedAt: now,
       schedule: input.schedule,
+      scheduleState: input.schedule
+        ? (base?.scheduleState ?? {
+            misfireCount: 0,
+            lastMisfireAt: null,
+            completedAt: null,
+            firedCount: 0,
+            lastError: null,
+          })
+        : null,
       event: input.event
         ? { ...input.event, sourceTriggerName: find(input.event.sourceTriggerId)?.name ?? null }
         : null,
@@ -137,6 +148,49 @@ export function triggerHandlers({ data, at, wait, scenario }: TriggerHandlerCont
         total: items.length,
         page: query.page,
         pageSize: query.pageSize,
+      });
+    }),
+    http.get(at(apiRoutes.triggerUpcoming), async ({ request }) => {
+      await wait();
+      if (scenario() === 'error')
+        return errorResponse(500, 'internal_error', 'Simulated server error (mock scenario)');
+      const { days } = upcomingQuerySchema.parse(Object.fromEntries(new URL(request.url).searchParams));
+      const from = new Date();
+      const to = new Date(from.getTime() + days * 86_400_000);
+      const items = (scenario() === 'empty' ? [] : data.triggers)
+        .filter((t) => t.enabled && t.schedule)
+        .flatMap((t) =>
+          nextFireTimes(toSchedule(t.schedule as ScheduleConfig), {
+            from,
+            count: 500,
+            anchor: new Date(t.createdAt),
+          })
+            .filter((d) => d <= to)
+            .map((d) => ({
+              at: d.toISOString(),
+              triggerId: t.id,
+              triggerName: t.name,
+              targetName: t.target.name,
+              scheduleDescription: t.scheduleDescription ?? '',
+            })),
+        )
+        .sort((a, b) => a.at.localeCompare(b.at));
+      return HttpResponse.json({
+        from: from.toISOString(),
+        to: to.toISOString(),
+        items: items.slice(0, 500),
+        truncated: items.length > 500,
+      });
+    }),
+    http.get(at(apiRoutes.schedulerStatus), async () => {
+      await wait();
+      return HttpResponse.json({
+        healthy: true,
+        leaderId: 'worker-demo-1',
+        lastTickAt: new Date(Date.now() - 800).toISOString(),
+        lagMs: 35,
+        runsCreated: 1284,
+        misfires: 2,
       });
     }),
     http.post(at(apiRoutes.triggerSchedulePreview), async ({ request }) => {

@@ -15,6 +15,11 @@ export type TriggerWrite = Omit<
   | 'lastFiredAt'
   | 'lastRunStatus'
   | 'firedCount'
+  | 'misfireCount'
+  | 'lastMisfireAt'
+  | 'scheduleCompletedAt'
+  | 'lastScheduleError'
+  | 'schedulerFence'
   | 'createdBy'
 >;
 
@@ -97,7 +102,16 @@ export function createTriggerRepository(db: Database) {
       (
         await Trigger.updateOne(
           { ...scope(ctx), _id: toObjectId(id) },
-          { $set: { deletedAt: new Date(), enabled: false, updatedBy: by ? toObjectId(by) : null } },
+          {
+            $set: {
+              deletedAt: new Date(),
+              enabled: false,
+              // The scheduler's compare-and-set on nextDueAt fails from here on (P7-09).
+              nextFireAt: null,
+              nextDueAt: null,
+              updatedBy: by ? toObjectId(by) : null,
+            },
+          },
         )
       ).modifiedCount === 1,
 

@@ -98,3 +98,8 @@ runSchema.index({ workspaceId: 1, idempotencyKey: 1 }, { unique: true });
 runSchema.index({ workspaceId: 1, createdAt: -1, _id: -1 });
 runSchema.index({ workspaceId: 1, status: 1, createdAt: -1 });
 runSchema.index({ workspaceId: 1, triggerId: 1, createdAt: -1 });
+// At most one run per schedule slot (P7-03), whatever the idempotency key says.
+runSchema.index(
+  { workspaceId: 1, triggerId: 1, scheduledFor: 1 },
+  { unique: true, partialFilterExpression: { scheduledFor: { $type: 'date' } } },
+);

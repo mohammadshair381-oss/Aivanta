@@ -30,7 +30,9 @@ describe('cron schedules (P6-04)', () => {
     expect(checkCron('@daily')).toBeNull();
     expect(checkCron('')).toMatch(/Enter a cron/);
     expect(checkCron('0 9 * *')).toMatch(/five fields/);
-    expect(checkCron('0 0 9 * * 1')).toMatch(/five fields/);
+    // Phase 7 (P7-06) adds an optional leading seconds field.
+    expect(checkCron('0 0 9 * * 1')).toBeNull();
+    expect(checkCron('0 0 9 * * 1 2027')).toMatch(/five fields/);
     expect(checkCron('61 9 * * *')).toMatch(/Invalid cron/);
   });
 

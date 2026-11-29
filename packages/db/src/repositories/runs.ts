@@ -1,4 +1,4 @@
-import type { Types } from 'mongoose';
+import type { ClientSession, Types } from 'mongoose';
 import type { Database } from '../connection';
 import type { RunDoc } from '../models';
 import { type WorkspaceContext, toObjectId } from './ids';
@@ -38,22 +38,47 @@ export function createRunRepository(db: Database) {
      * Insert a queued run. A second insert with the same idempotency key returns the existing run
      * instead (deduplicated run creation, CLAUDE.md §2.6).
      */
-    async createQueued(ctx: WorkspaceContext, run: NewRun): Promise<{ run: RunDoc; duplicate: boolean }> {
+    async createQueued(
+      ctx: WorkspaceContext,
+      run: NewRun,
+      session?: ClientSession,
+    ): Promise<{ run: RunDoc; duplicate: boolean }> {
       try {
-        const [doc] = await Run.create([
-          { ...run, workspaceId: toObjectId(ctx.workspaceId), status: 'queued', attempt: 0 },
-        ]);
+        const [doc] = await Run.create(
+          [{ ...run, workspaceId: toObjectId(ctx.workspaceId), status: 'queued', attempt: 0 }],
+          session ? { session } : {},
+        );
         if (!doc) throw new Error('run insert failed');
         return { run: doc.toObject(), duplicate: false };
       } catch (err) {
-        if (!isDuplicateKey(err)) throw err;
+        // Inside a transaction the error aborts it; the caller retries from scratch.
+        if (session || !isDuplicateKey(err)) throw err;
         const existing = await Run.findOne({
           ...scope(ctx),
-          idempotencyKey: run.idempotencyKey,
+          ...(run.scheduledFor && run.triggerId
+            ? { triggerId: run.triggerId, scheduledFor: run.scheduledFor }
+            : { idempotencyKey: run.idempotencyKey }),
         }).lean<RunDoc>();
         if (!existing) throw err;
         return { run: existing, duplicate: true };
       }
+    },
+
+    /** Which of these schedule slots already have a run (served by the unique slot index). */
+    async existingSlots(
+      ctx: WorkspaceContext,
+      triggerId: Types.ObjectId,
+      slots: Date[],
+    ): Promise<Set<number>> {
+      if (slots.length === 0) return new Set();
+      const docs = await Run.find({
+        ...scope(ctx),
+        triggerId,
+        scheduledFor: db.mongoose.trusted({ $in: slots }),
+      })
+        .select('scheduledFor')
+        .lean<Array<Pick<RunDoc, 'scheduledFor'>>>();
+      return new Set(docs.map((d) => (d.scheduledFor as Date).getTime()));
     },
 
     async list(ctx: WorkspaceContext, filter: RunListFilter): Promise<{ items: RunDoc[]; total: number }> {

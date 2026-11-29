@@ -68,6 +68,9 @@ describe('trigger form model', () => {
       startAt: null,
       endAt: null,
       maxRuns: null,
+      misfirePolicy: 'fire_once',
+      catchUpLimit: 10,
+      jitterSeconds: 0,
     });
     expect(
       scheduleFromForm({ ...base, scheduleKind: 'interval', intervalValue: '2', intervalUnit: 'hours' }),
@@ -79,7 +82,13 @@ describe('trigger form model', () => {
       kind: 'once',
       runAt: '2099-01-01T07:30:00Z',
       timezone: 'Europe/Berlin',
+      misfirePolicy: 'fire_once',
+      catchUpLimit: 10,
+      jitterSeconds: 0,
     });
+    expect(
+      scheduleFromForm({ ...base, misfirePolicy: 'catch_up', catchUpLimit: '4', jitterSeconds: '15' }),
+    ).toMatchObject({ misfirePolicy: 'catch_up', catchUpLimit: 4, jitterSeconds: 15 });
     expect(scheduleFromForm({ ...base, timezone: 'Nowhere/City' })).toBeNull();
     expect(scheduleFromForm({ ...base, scheduleKind: 'interval', intervalValue: '0' })).toBeNull();
   });

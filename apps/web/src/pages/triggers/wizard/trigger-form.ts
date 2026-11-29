@@ -14,6 +14,7 @@ import {
   type TriggerInput,
   concurrencyPolicySchema,
   eventConditionSchema,
+  misfirePolicySchema,
   scheduleKindSchema,
   triggerTypeSchema,
 } from '@triggerx/shared';
@@ -58,6 +59,9 @@ export const triggerFormSchema = z
     startAt: z.string(),
     endAt: z.string(),
     maxRuns: z.string(),
+    misfirePolicy: misfirePolicySchema,
+    catchUpLimit: z.string(),
+    jitterSeconds: z.string(),
     eventSourceId: z.string(),
     eventOn: eventConditionSchema,
     requireSignature: z.boolean(),
@@ -98,6 +102,10 @@ export const triggerFormSchema = z
         if (v.maxRuns.trim() && !isInt(v.maxRuns, 1, 1_000_000))
           fail('maxRuns', 'A whole number from 1, or leave empty for no limit');
       }
+      if (v.misfirePolicy === 'catch_up' && !isInt(v.catchUpLimit, 1, 100))
+        fail('catchUpLimit', 'A whole number from 1 to 100');
+      if (v.jitterSeconds.trim() && !isInt(v.jitterSeconds, 0, 3_600))
+        fail('jitterSeconds', 'Seconds from 0 to 3,600, or leave empty');
     }
     if (v.type === 'event' && !v.eventSourceId) fail('eventSourceId', 'Choose the trigger to follow');
     if (v.versionPolicy === 'pinned' && !v.pinnedVersion) fail('pinnedVersion', 'Choose a version to pin');
@@ -130,6 +138,8 @@ export const STEP_FIELDS: Record<
     'startAt',
     'endAt',
     'maxRuns',
+    'catchUpLimit',
+    'jitterSeconds',
     'eventSourceId',
   ],
   target: ['promptId', 'versionPolicy', 'pinnedVersion'],
@@ -163,6 +173,9 @@ export function emptyTriggerForm(timezone = browserTimezone()): TriggerFormValue
     startAt: '',
     endAt: '',
     maxRuns: '',
+    misfirePolicy: 'fire_once',
+    catchUpLimit: '10',
+    jitterSeconds: '',
     eventSourceId: '',
     eventOn: 'success',
     requireSignature: false,
@@ -218,11 +231,17 @@ function largestUnit(seconds: number): { value: string; unit: IntervalUnit } {
 export function scheduleFromForm(v: TriggerFormValues): ScheduleConfig | null {
   const timezone = v.timezone.trim();
   if (!isValidTimezone(timezone)) return null;
+  const policy = {
+    misfirePolicy: v.misfirePolicy,
+    catchUpLimit: isInt(v.catchUpLimit, 1, 100) ? Number(v.catchUpLimit) : 10,
+    jitterSeconds: isInt(v.jitterSeconds, 0, 3_600) ? Number(v.jitterSeconds) : 0,
+  };
   if (v.scheduleKind === 'once') {
     const runAt = wallTimeToUtc(v.runAt, timezone);
-    return runAt ? { kind: 'once', runAt, timezone } : null;
+    return runAt ? { kind: 'once', runAt, timezone, ...policy } : null;
   }
   const bounds = {
+    ...policy,
     timezone,
     startAt: v.startAt ? wallTimeToUtc(v.startAt, timezone) : null,
     endAt: v.endAt ? wallTimeToUtc(v.endAt, timezone) : null,
@@ -359,6 +378,9 @@ export function formFromDetail(t: TriggerDetail): TriggerFormValues {
           startAt: s.kind !== 'once' && s.startAt ? utcToWallTime(s.startAt, s.timezone) : '',
           endAt: s.kind !== 'once' && s.endAt ? utcToWallTime(s.endAt, s.timezone) : '',
           maxRuns: s.kind !== 'once' && s.maxRuns ? String(s.maxRuns) : '',
+          misfirePolicy: s.misfirePolicy,
+          catchUpLimit: String(s.catchUpLimit),
+          jitterSeconds: s.jitterSeconds ? String(s.jitterSeconds) : '',
         }
       : {}),
     eventSourceId: t.event?.sourceTriggerId ?? '',

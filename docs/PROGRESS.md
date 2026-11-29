@@ -10,9 +10,9 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 
 | | |
 |---|---|
-| **Current phase** | Phase 7: Scheduling Engine |
-| **State** | Phases 1–6 ✅ complete (2026-11-29; Atlas live checks pending D2). Phase 7 starting. |
-| **Next action** | Build Phase 7, then continue automatically through Phase 12. |
+| **Current phase** | Phase 8: 24/7 Execution Engine |
+| **State** | Phases 1–7 ✅ complete (2026-11-29; Atlas live checks pending D2). Phase 8 in progress. |
+| **Next action** | Build Phase 8, then continue automatically through Phase 12. |
 | **Last updated** | 2026-11-29 |
 
 ## Phase summary
@@ -25,13 +25,13 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 | 4 | AI Provider Connections | ✅ | 2026-11-28 | 2026-11-28 | 12 / 12 |
 | 5 | Prompt Management | ✅ | 2026-11-28 | 2026-11-29 | 12 / 12 |
 | 6 | Trigger Management | ✅ | 2026-11-29 | 2026-11-29 | 12 / 12 |
-| 7 | Scheduling Engine | ⬜ | — | — | 0 / 13 |
-| 8 | 24/7 Execution Engine | ⬜ | — | — | 0 / 18 |
+| 7 | Scheduling Engine | ✅ | 2026-11-29 | 2026-11-29 | 13 / 13 |
+| 8 | 24/7 Execution Engine | 🟨 | 2026-11-29 | — | 0 / 18 |
 | 9 | Browser Automation | ⬜ | — | — | 0 / 12 |
 | 10 | Workflow Automation | ⬜ | — | — | 0 / 12 |
 | 11 | Monitoring & Security | ⬜ | — | — | 0 / 13 |
 | 12 | Deployment & Final QA | ⬜ | — | — | 0 / 14 |
-| | **Total** | | | | **78 / 160** |
+| | **Total** | | | | **91 / 160** |
 
 ## Blockers & pending approvals
 
@@ -207,27 +207,30 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 - Fixed during the phase: radio cards hid their input, so pointer clicks hit the label (input now covers the card and draws its own focus ring); the `datetime-local` calendar button had no visible focus ring (`focus-within` styles on `Input`, caught by the keyboard E2E).
 - New helpers in core: `wallTimeToUtc` / `utcToWallTime` (date pickers in the schedule's timezone).
 
-## Phase 7 — Scheduling Engine · ⬜
+## Phase 7 — Scheduling Engine · ✅ (2026-11-29)
 
 | ID | Criterion (short) | Status | Evidence |
 |---|---|---|---|
-| P7-01 | Lease-lock leader election (fencing), failover ≤ 15 s | ⬜ | |
-| P7-02 | Index-backed due scan, idempotent create + CAS advance | ⬜ | |
-| P7-03 | No duplicate runs per slot (3 schedulers + injected crashes) | ⬜ | |
-| P7-04 | Timezone + DST correctness tests | ⬜ | |
-| P7-05 | Misfire policies skip / fire_once / catch_up | ⬜ | |
-| P7-06 | Cron (+seconds), interval, one-time, start/end, max runs | ⬜ | |
-| P7-07 | Deterministic jitter | ⬜ | |
-| P7-08 | Pause / resume without backlog burst | ⬜ | |
-| P7-09 | Edit recalculates; disable/delete stops firing | ⬜ | |
-| P7-10 | Accuracy ≤ 2 s over ≥ 100 fires | ⬜ | |
-| P7-11 | Scheduler health exposed | ⬜ | |
-| P7-12 | Upcoming-fires UI + schedule state + pause/resume | ⬜ | |
-| P7-13 | Fake-clock unit + concurrency/crash/restart/failover tests | ⬜ | |
+| P7-01 | Single leader via lease in `locks`, fencing token, takeover ≤ 15 s, deposed writes rejected | ✅ | `apps/worker/src/scheduler/scheduler.ts` + `packages/db/src/repositories/scheduler.ts` (atomic `findOneAndUpdate` renew/take-over with `$inc token`). `scheduler.test.ts` "one leader at a time; a standby takes over within 15 s" (fake clock: ≤ 11 s), "a graceful stop hands leadership over immediately", "rejects a deposed leader's writes" (a stalled leader's advance loses to the new leader's fence 2; stale token fails `advance`, `holds` and the in-transaction `fence`) |
+| P7-02 | `nextFireAt`, 1 s tick, index-backed due query, CAS advance, transaction where available | ✅ | Due scan on `nextDueAt` (single-field index; `explain()` IXSCAN, no COLLSCAN — "finds due triggers through the nextDueAt index"); compare-and-set on previous `nextDueAt` + `schedulerFence`; `SCHEDULER_TRANSACTIONS=auto` detects replica sets. "creates a queued run for the slot and advances nextFireAt" |
+| P7-03 | Unique `{workspaceId, triggerId, scheduledFor}`; 3 concurrent schedulers + crashes → exactly one run per slot, none skipped | ✅ | Unique partial index on runs. "3 concurrent schedulers with crashes between run creation and advance" run **with and without transactions**: 4 triggers × 15 slots, leases lapsing every step so all three race, injected crashes after the run insert and before the advance → every slot exactly one run, `firedCount` = 15; "the unique slot index rejects a second run for the same slot". Stable across 3 consecutive runs |
+| P7-04 | DST spring-forward/fall-back in ≥ 2 timezones, documented | ✅ | `scheduler-plan.test.ts`: New York and Berlin — skipped 02:30 fires once at 03:30; repeated time fires once (next run 25 h later); hourly keeps real time through the repeated hour. Documented in ADR-023 and README |
+| P7-05 | Misfire policies skip / fire_once (default) / catch_up (capped, default 10), recorded | ✅ | `planSlots` (core) + worker tests "skip records them…" (5 misfires), "fire_once runs the latest missed slot once", "catch_up replays up to the limit"; `misfireCount`/`lastMisfireAt` on the trigger, totals in `schedulerState`; wizard setting "If runs are missed", trigger page note |
+| P7-06 | Cron (5 fields + optional seconds), interval, one-time; start/end/max runs; exhausted schedules complete | ✅ | `checkCron` accepts 6 fields, frequency below `SCHEDULE_MIN_INTERVAL_SECONDS` rejected (core + API tests); "completes a one-time schedule and turns it off", "stops after max runs", end-date completion (core) |
+| P7-07 | Optional jitter, deterministic under test | ✅ | `dueAtFor` with injected RNG (core test); worker "applies jitter to the due time, never to the slot"; API stores `nextDueAt` = slot + jitter with injected random |
+| P7-08 | Pause stops immediately; resume from now, no burst unless policy | ✅ | API `scheduling.test.ts` "pausing clears the due time; resuming continues from now", "with catch-up, resuming replays the slots missed while paused"; worker "never fires a paused trigger"; UI Pause/Resume (web test) |
+| P7-09 | Edit recalculates atomically; disable/delete prevent further fires | ✅ | Edit writes `nextFireAt`+`nextDueAt` in the same update → scheduler CAS fails ("ignores a trigger changed since it was read"); "editing recalculates the next fire time; deleting stops it" — **found and fixed a Phase 6 bug** where an edit kept the old schedule's next fire time (regression test) |
+| P7-10 | ≥ 100 fires within 2 s | ✅ | "creates 100 runs within 2 s of their scheduled time, on the real clock" (max delay asserted ≤ 2,000 ms) |
+| P7-11 | Health: leader, last tick, lag via worker `/health` and `schedulerState` | ✅ | `workerHealthSchema.scheduler` (role, token, last tick, lag); process test boots the real worker → `role: leader`, lease released on shutdown; `GET /api/scheduler/status` (healthy = ticked within 15 s, API test) |
+| P7-12 | UI: upcoming fires (7 days), per-trigger state, pause/resume | ✅ | `/triggers/upcoming` (grouped by day, scheduler health pill, warning when not running), trigger page next run / paused / completed / missed runs / last error, Pause and Resume. Web tests `upcoming-page.test.tsx` (5); live E2E "the scheduler fires a schedule, lists it as upcoming, and stops when paused" (real worker in the live stack, `*/5 * * * * *`). Screenshots `docs/screenshots/phase-7/` (148, 1280/375 px, light/dark; reviewed) |
+| P7-13 | Fake-clock unit tests; concurrent, crash, restart/misfire and failover integration tests | ✅ | Core 76 tests (planner 20); worker scheduler 17; API 99; web 63; all suites 450 unit/integration. `pnpm verify` ✔ (306 E2E); `pnpm coverage` ✔ (core 96.9 %, shared 85.5 %, providers 99.6 %, db 88.4 %, queue 100 %, api 90.2 %, **worker scheduler 91.7 %** — newly measured) |
 
-**Notes / known issues:** —
+**Notes / known issues:**
+- Created runs stay `queued` until the Phase 8 executor and reconciler pick them up.
+- The due-scan index on `nextDueAt` is single-field (not workspace-first) on purpose: one scheduler serves all workspaces (ADR-023).
+- The live E2E stack now starts a real worker and allows a 5 s minimum interval so a schedule fires during the test.
 
-## Phase 8 — 24/7 Execution Engine · ⬜
+## Phase 8 — 24/7 Execution Engine · 🟨 In progress (started 2026-11-29)
 
 | ID | Criterion (short) | Status | Evidence |
 |---|---|---|---|
@@ -346,3 +349,4 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 | 2026-11-28 | 4 | **Phase 4 complete.** `packages/providers` (OpenAI, Anthropic, Gemini, OpenRouter, OpenAI-compatible, Mock) with a normalized interface and error taxonomy; AES-256-GCM keyring with record-bound AAD and `secrets:rotate`; outbound URL guard; `providerConnections` API with test connection, cached model listing and pricing; live Providers and Settings → Pricing UI; opt-in live smoke script (not run). Gate: 300 unit/integration tests (114 provider tests behind a network guard), 283 E2E incl. a 10-step live journey; 104 screenshots reviewed. Found and fixed: SDKs silently reading host env vars (keys, base URLs), Gemini SDK on `/v1`, Anthropic SDK 1.x bearer auth, Mongoose `new` deprecation, truncated CLI stderr on `process.exit`, mobile price inputs without labels (ADR-017/018/019). Local commit `phase 4: AI Provider Connections complete`. |
 | 2026-11-29 | 5 | **Phase 5 complete.** Safe template engine (paths, five filters, no code or prototype access) with typed, auto-detected variables; immutable versions with compare-and-set saves, diff and restore; render preview; playground on the selected connection (60 s, last 20 runs, cost estimate, Ajv JSON validation); list filters, duplicate, archive, JSON import/export; full editor UI with unsaved-changes guard. Gate: 352 unit/integration tests, 284 E2E incl. the P5-12 live journey; new `pnpm coverage` (all targets met). Found and fixed: spurious "Unsaved changes" when stored variable order differed from the template, prompt-list actions off-screen on phones, CodeMirror needing Range layout stubs in jsdom, load-dependent 1 s test waits (ADR-020). Local commit `phase 5: Prompt Management complete`. |
 | 2026-11-29 | 6 | **Phase 6 complete.** Manual, schedule (cron/interval/once, timezone, bounds), webhook and event triggers; prompt targets with version pinning; input mapping validated against prompt variables; signed, size- and rate-limited webhooks with replaceable URL and secret; chain cycle detection; Run now with overrides; deduplicated queued runs; validated output actions; five-step wizard with live schedule preview, detail page with runs and webhook tabs (ADR-022). Gate: 411 unit/integration tests, 297 E2E incl. the P6-12 live journey, coverage targets met. Found and fixed: radio cards not clickable by pointer, missing focus ring on the date picker button, stale runs tab, misleading placeholder run actions. Local commit `phase 6: Trigger Management complete`. |
+| 2026-11-29 | 7 | **Phase 7 complete.** Worker scheduler with a leased, fenced leader; index-backed due scan; compare-and-set advance (transaction when available); unique slot index; misfire policies; jitter; seconds cron; DST rules; pause/resume/edit semantics; scheduler health; Upcoming runs page (ADR-023). Gate: 450 unit/integration tests, 306 E2E incl. a live schedule fired by a real worker; coverage now also measures the worker scheduler (91.7 %). Found and fixed: edits kept the old next fire time (Phase 6 bug), invalid timezone crashing the new frequency check, partial index unused by the due query. Local commit `phase 7: Scheduling Engine complete`. |

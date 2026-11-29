@@ -26,6 +26,8 @@ export const apiRoutes = {
   triggerWebhookRotate: (id: string) => `/api/triggers/${encodeURIComponent(id)}/webhook/rotate`,
   /** Public inbound webhook endpoint (no session; the token in the URL identifies the trigger). */
   webhookReceive: (token: string) => `/hooks/${encodeURIComponent(token)}`,
+  triggerUpcoming: '/api/triggers/upcoming',
+  schedulerStatus: '/api/scheduler/status',
   prompts: '/api/prompts',
   prompt: (id: string) => `/api/prompts/${encodeURIComponent(id)}`,
   promptTags: '/api/prompts/tags',

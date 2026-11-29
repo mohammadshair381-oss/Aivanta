@@ -19,6 +19,12 @@ export const workerEnvSchema = z.object({
   WORKER_HEALTH_PORT: envHelpers.port(4100),
   HEARTBEAT_INTERVAL_MS: z.coerce.number().int().min(1_000).max(300_000).default(15_000),
   SHUTDOWN_GRACE_MS: envHelpers.positiveInt(30_000),
+  SCHEDULER_ENABLED: envHelpers.boolean(true),
+  SCHEDULER_TICK_MS: z.coerce.number().int().min(100).max(60_000).default(1_000),
+  SCHEDULER_LEASE_MS: z.coerce.number().int().min(2_000).max(60_000).default(10_000),
+  SCHEDULER_BATCH_SIZE: z.coerce.number().int().min(1).max(1_000).default(100),
+  SCHEDULER_MISFIRE_GRACE_SECONDS: z.coerce.number().int().min(1).max(86_400).default(60),
+  SCHEDULER_TRANSACTIONS: z.enum(['auto', 'on', 'off']).default('auto'),
 });
 
 export type WorkerEnv = z.infer<typeof workerEnvSchema> & { WORKER_ID: string };

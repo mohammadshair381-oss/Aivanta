@@ -41,20 +41,38 @@ const boundsSchema = {
   maxRuns: z.number().int().min(1).max(1_000_000).nullable(),
 };
 
+/** What happens to slots missed while the scheduler was down (Phase 7). */
+export const misfirePolicySchema = z.enum(['skip', 'fire_once', 'catch_up']);
+export type MisfirePolicy = z.infer<typeof misfirePolicySchema>;
+const schedulePolicySchema = {
+  misfirePolicy: misfirePolicySchema.default('fire_once'),
+  /** catch_up: at most this many missed slots are replayed. */
+  catchUpLimit: z.number().int().min(1).max(100).default(10),
+  /** Each slot becomes due 0–N seconds late, to spread load. */
+  jitterSeconds: z.number().int().min(0).max(3_600).default(0),
+};
+
 export const scheduleConfigSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('cron'),
     cron: z.string().trim().min(1).max(120),
     timezone: timezoneSchema,
     ...boundsSchema,
+    ...schedulePolicySchema,
   }),
   z.object({
     kind: z.literal('interval'),
     intervalSeconds: z.number().int().min(1).max(31_536_000),
     timezone: timezoneSchema,
     ...boundsSchema,
+    ...schedulePolicySchema,
   }),
-  z.object({ kind: z.literal('once'), runAt: isoDateTimeSchema, timezone: timezoneSchema }),
+  z.object({
+    kind: z.literal('once'),
+    runAt: isoDateTimeSchema,
+    timezone: timezoneSchema,
+    ...schedulePolicySchema,
+  }),
 ]);
 export type ScheduleConfig = z.infer<typeof scheduleConfigSchema>;
 
@@ -220,8 +238,21 @@ export const triggerSummarySchema = z.object({
 });
 export type TriggerSummary = z.infer<typeof triggerSummarySchema>;
 
+/** The scheduler's bookkeeping for a schedule trigger (P7-12). */
+export const scheduleStateSchema = z.object({
+  misfireCount: z.number().int().nonnegative(),
+  lastMisfireAt: isoDateTimeSchema.nullable(),
+  /** Set once a schedule has nothing left to fire (one-time done, end date, max runs). */
+  completedAt: isoDateTimeSchema.nullable(),
+  firedCount: z.number().int().nonnegative(),
+  /** Why the last slot could not get a run, e.g. the prompt was archived. */
+  lastError: z.object({ message: z.string(), at: isoDateTimeSchema, slot: isoDateTimeSchema }).nullable(),
+});
+export type ScheduleState = z.infer<typeof scheduleStateSchema>;
+
 export const triggerDetailSchema = triggerSummarySchema.extend({
   schedule: scheduleConfigSchema.nullable(),
+  scheduleState: scheduleStateSchema.nullable(),
   event: eventConfigSchema.extend({ sourceTriggerName: z.string().nullable() }).nullable(),
   webhook: z.object({ url: z.string(), requireSignature: z.boolean() }).nullable(),
   inputMapping: inputMappingSchema,
@@ -240,3 +271,38 @@ export const triggerListQuerySchema = listQuerySchema.extend({
   enabled: z.enum(['true', 'false']).optional(),
 });
 export type TriggerListQuery = z.infer<typeof triggerListQuerySchema>;
+
+// ── Scheduler (Phase 7) ──────────────────────────────────────────────────────────────────────
+
+export const upcomingQuerySchema = z.object({
+  days: z.coerce.number().int().min(1).max(31).default(7),
+});
+
+export const upcomingFireSchema = z.object({
+  at: isoDateTimeSchema,
+  triggerId: idSchema,
+  triggerName: z.string(),
+  targetName: z.string(),
+  scheduleDescription: z.string(),
+});
+export type UpcomingFire = z.infer<typeof upcomingFireSchema>;
+
+export const upcomingFiresSchema = z.object({
+  from: isoDateTimeSchema,
+  to: isoDateTimeSchema,
+  items: z.array(upcomingFireSchema),
+  /** True when the list was cut at the maximum number of entries. */
+  truncated: z.boolean(),
+});
+export type UpcomingFires = z.infer<typeof upcomingFiresSchema>;
+
+/** The scheduler's last published state (P7-11). `healthy` means it ticked recently. */
+export const schedulerStatusSchema = z.object({
+  healthy: z.boolean(),
+  leaderId: z.string().nullable(),
+  lastTickAt: isoDateTimeSchema.nullable(),
+  lagMs: z.number().int().nonnegative().nullable(),
+  runsCreated: z.number().int().nonnegative(),
+  misfires: z.number().int().nonnegative(),
+});
+export type SchedulerStatus = z.infer<typeof schedulerStatusSchema>;

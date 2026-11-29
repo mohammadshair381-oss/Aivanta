@@ -4,11 +4,20 @@ import { createHash, randomUUID } from 'node:crypto';
 import {
   type ResolveHost,
   describeSchedule,
+  dueAtFor,
+  firstSlot,
   nextFireTimes,
   randomToken,
   validateSchedule,
 } from '@triggerx/core';
-import { FiringError, fireTrigger, isObjectId, type Repositories, type TriggerDoc } from '@triggerx/db';
+import {
+  FiringError,
+  fireTrigger,
+  isObjectId,
+  type Repositories,
+  type TriggerDoc,
+  schedulePolicyFromDoc,
+} from '@triggerx/db';
 import {
   type FiringResult,
   type RunNowRequest,
@@ -16,6 +25,8 @@ import {
   type TriggerDetail,
   type TriggerListQuery,
   type TriggerSummary,
+  type UpcomingFires,
+  type SchedulerStatus,
   type WebhookCredentials,
   runNowRequestSchema,
   triggerInputSchema,
@@ -48,6 +59,7 @@ interface Deps {
   audit: AuditLog;
   now?: () => Date;
   resolveHost?: ResolveHost;
+  random?: () => number;
 }
 
 const RECENT_RUNS = 10;
@@ -55,7 +67,14 @@ export const sha256 = (value: string) => createHash('sha256').update(value).dige
 const aad = (workspaceId: string | Types.ObjectId, id: string | Types.ObjectId, part: 'token' | 'secret') =>
   `triggers:${String(workspaceId)}:${String(id)}:${part}`;
 
-export function createTriggersService({ repos, config, audit, now = () => new Date(), resolveHost }: Deps) {
+export function createTriggersService({
+  repos,
+  config,
+  audit,
+  now = () => new Date(),
+  resolveHost,
+  random = Math.random,
+}: Deps) {
   const ctx = (auth: AuthContext) => ({ workspaceId: auth.workspaceId });
   const validator = createTriggerValidator({ repos, config, now, resolveHost });
 
@@ -85,18 +104,28 @@ export function createTriggersService({ repos, config, audit, now = () => new Da
     return `${config.triggers.publicApiUrl}/hooks/${token}`;
   }
 
-  function computeNextFire(
-    doc: Pick<TriggerDoc, 'enabled' | 'schedule' | 'firedCount' | 'createdAt'>,
-  ): Date | null {
-    if (!doc.enabled || !doc.schedule) return null;
-    return (
-      nextFireTimes(scheduleFromDoc(doc.schedule), {
-        from: now(),
-        count: 1,
-        firedCount: doc.firedCount,
-        anchor: doc.createdAt,
-      })[0] ?? null
-    );
+  /**
+   * Where the schedule continues (P7-08, P7-09): the next slot from now, or — when resuming with
+   * catch-up — from the last fire, so missed slots are replayed (capped by the scheduler). The
+   * due time adds jitter. Saving these fields together makes an edit atomic for the scheduler,
+   * whose compare-and-set on `nextDueAt` then fails.
+   */
+  function scheduleFields(
+    doc: Pick<TriggerDoc, 'enabled' | 'schedule' | 'firedCount' | 'createdAt'> & {
+      lastFiredAt?: Date | null;
+    },
+    resuming = false,
+  ): Pick<TriggerDoc, 'nextFireAt' | 'nextDueAt'> {
+    if (!doc.enabled || !doc.schedule) return { nextFireAt: null, nextDueAt: null };
+    const policy = schedulePolicyFromDoc(doc.schedule);
+    const next = firstSlot(scheduleFromDoc(doc.schedule), {
+      now: now(),
+      anchor: doc.createdAt,
+      firedCount: doc.firedCount,
+      policy,
+      resumeFrom: resuming ? (doc.lastFiredAt ?? null) : null,
+    });
+    return { nextFireAt: next, nextDueAt: next ? dueAtFor(next, policy.jitterSeconds, random) : null };
   }
 
   async function lookups(auth: AuthContext, docs: TriggerDoc[]): Promise<Lookups> {
@@ -161,7 +190,8 @@ export function createTriggersService({ repos, config, audit, now = () => new Da
       timeoutSeconds: input.timeoutSeconds,
       concurrencyPolicy: input.concurrencyPolicy,
       outputActions: input.outputActions as Array<Record<string, unknown>>,
-      nextFireAt: computeNextFire({ enabled: input.enabled, schedule, ...base }),
+      // The saved values win over the current document (the edit must recalculate from the new schedule).
+      ...scheduleFields({ ...base, enabled: input.enabled, schedule }),
     };
   }
 
@@ -228,7 +258,7 @@ export function createTriggersService({ repos, config, audit, now = () => new Da
       const doc = await repos.triggers.update(
         ctx(auth),
         id,
-        { enabled, nextFireAt: computeNextFire({ ...current, enabled }) },
+        { enabled, ...scheduleFields({ ...current, enabled }, enabled) },
         auth.userId,
       );
       if (!doc) throw new NotFoundError('Trigger not found');
@@ -250,6 +280,11 @@ export function createTriggersService({ repos, config, audit, now = () => new Da
         lastRunStatus: _s,
         firedCount: _f,
         createdBy: _b,
+        misfireCount: _m,
+        lastMisfireAt: _lm,
+        scheduleCompletedAt: _sc,
+        lastScheduleError: _se,
+        schedulerFence: _sf,
         ...rest
       } = source;
       const doc = await repos.triggers.create(
@@ -260,6 +295,7 @@ export function createTriggersService({ repos, config, audit, now = () => new Da
           name: `Copy of ${source.name}`.slice(0, 100),
           enabled: false,
           nextFireAt: null,
+          nextDueAt: null,
           webhook: source.webhook
             ? newWebhook(auth.workspaceId, copyId, source.webhook.requireSignature)
             : null,
@@ -340,6 +376,59 @@ export function createTriggersService({ repos, config, audit, now = () => new Da
       await repos.triggers.update(ctx(auth), id, { webhook }, auth.userId);
       await record(auth, req, 'trigger.webhook_rotate', id, { part });
       return this.webhookCredentials(auth, id);
+    },
+
+    /** P7-12: every schedule slot in the next `days` days across the workspace, soonest first. */
+    async upcoming(auth: AuthContext, days: number): Promise<UpcomingFires> {
+      const from = now();
+      const to = new Date(from.getTime() + days * 86_400_000);
+      const limit = 500;
+      const all = (await repos.triggers.all(ctx(auth))).filter(
+        (t) => t.type === 'schedule' && t.enabled && t.schedule && t.nextFireAt,
+      );
+      const maps = await lookups(auth, all);
+      const items: UpcomingFires['items'] = [];
+      for (const trigger of all) {
+        const schedule = scheduleFromDoc(trigger.schedule as NonNullable<TriggerDoc['schedule']>);
+        const times = nextFireTimes(schedule, {
+          from: new Date(from.getTime() - 1),
+          count: limit + 1,
+          firedCount: trigger.firedCount,
+          anchor: trigger.createdAt,
+        }).filter((t) => t.getTime() <= to.getTime());
+        const summary = toTriggerSummary(trigger, maps);
+        for (const at of times) {
+          items.push({
+            at: at.toISOString(),
+            triggerId: summary.id,
+            triggerName: summary.name,
+            targetName: summary.target.name,
+            scheduleDescription: summary.scheduleDescription ?? '',
+          });
+        }
+      }
+      items.sort((a, b) => a.at.localeCompare(b.at) || a.triggerName.localeCompare(b.triggerName));
+      return {
+        from: from.toISOString(),
+        to: to.toISOString(),
+        items: items.slice(0, limit),
+        truncated: items.length > limit,
+      };
+    },
+
+    /** P7-11: the scheduler's last published state. Healthy = ticked within the last 15 s. */
+    async schedulerStatus(): Promise<SchedulerStatus> {
+      const state = await repos.scheduler.state();
+      if (!state)
+        return { healthy: false, leaderId: null, lastTickAt: null, lagMs: null, runsCreated: 0, misfires: 0 };
+      return {
+        healthy: now().getTime() - state.lastTickAt.getTime() <= 15_000,
+        leaderId: state.leaderId,
+        lastTickAt: state.lastTickAt.toISOString(),
+        lagMs: Math.round(state.lagMs),
+        runsCreated: state.runsCreated,
+        misfires: state.misfires,
+      };
     },
 
     /** P6-04: description, issues and the next 10 fire times, without saving anything. */

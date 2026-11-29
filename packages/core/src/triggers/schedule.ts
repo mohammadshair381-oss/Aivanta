@@ -42,14 +42,18 @@ const MAX_CRON_ITERATIONS = 10_000;
 
 export const isValidTimezone = (zone: string) => IANAZone.isValidZone(zone);
 
-/** Standard 5-field cron (minute hour day-of-month month day-of-week), plus the usual @aliases. */
+/**
+ * Standard 5-field cron (minute hour day-of-month month day-of-week), an optional leading seconds
+ * field (6 fields), plus the usual @aliases.
+ */
 const CRON_ALIASES = new Set(['@yearly', '@annually', '@monthly', '@weekly', '@daily', '@hourly']);
 
 export function checkCron(expression: string): string | null {
   const trimmed = expression.trim();
   if (!trimmed) return 'Enter a cron expression';
-  if (!CRON_ALIASES.has(trimmed) && trimmed.split(/\s+/).length !== 5) {
-    return 'Use five fields: minute hour day-of-month month day-of-week (e.g. "0 9 * * 1-5")';
+  const fields = trimmed.split(/\s+/).length;
+  if (!CRON_ALIASES.has(trimmed) && fields !== 5 && fields !== 6) {
+    return 'Use five fields: minute hour day-of-month month day-of-week (e.g. "0 9 * * 1-5"), optionally with seconds first';
   }
   try {
     CronExpressionParser.parse(trimmed, { tz: 'UTC' });
@@ -72,11 +76,17 @@ export function validateSchedule(
     }
     return issues;
   }
+  const min = options.minIntervalSeconds ?? DEFAULT_MIN_INTERVAL_SECONDS;
   if (schedule.kind === 'cron') {
     const problem = checkCron(schedule.cron);
     if (problem) issues.push({ field: 'cron', message: problem });
+    else if (isValidTimezone(schedule.timezone) && cronFiresTooOften(schedule, min, options.now)) {
+      issues.push({
+        field: 'cron',
+        message: `The schedule must not fire more often than every ${min} seconds`,
+      });
+    }
   } else {
-    const min = options.minIntervalSeconds ?? DEFAULT_MIN_INTERVAL_SECONDS;
     if (!Number.isInteger(schedule.intervalSeconds) || schedule.intervalSeconds < min) {
       issues.push({ field: 'intervalSeconds', message: `The interval must be at least ${min} seconds` });
     }
@@ -94,6 +104,13 @@ export function validateSchedule(
     issues.push({ field: 'cron', message: 'This schedule never fires within its start and end dates' });
   }
   return issues;
+}
+
+/** True when two of the next fire times are closer together than the minimum interval. */
+function cronFiresTooOften(schedule: CronSchedule, minSeconds: number, now: Date): boolean {
+  const unbounded: CronSchedule = { ...schedule, startAt: null, endAt: null, maxRuns: null };
+  const times = nextFireTimes(unbounded, { from: now, count: 6 });
+  return times.some((t, i) => i > 0 && t.getTime() - (times[i - 1] as Date).getTime() < minSeconds * 1000);
 }
 
 function plural(n: number, unit: string) {

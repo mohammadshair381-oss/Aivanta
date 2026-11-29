@@ -33,6 +33,7 @@ describe('workerHealthSchema', () => {
       db: 'down',
       uptimeSeconds: 0,
       lastHeartbeatAt: null,
+      scheduler: { enabled: true, role: 'standby', leaderToken: null, lastTickAt: null, lagMs: null },
       timestamp: '2026-11-28T10:00:00.000Z',
     };
     expect(workerHealthSchema.parse(payload)).toEqual(payload);

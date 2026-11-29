@@ -27,6 +27,7 @@ import {
 } from './prompts';
 import { type ProviderConnectionDoc, providerConnectionSchema } from './providers';
 import { type RunDoc, runSchema } from './runs';
+import { type LockDoc, type SchedulerStateDoc, lockSchema, schedulerStateSchema } from './scheduler';
 import { type SystemInfo, systemInfoSchema } from './system-info';
 import { type TriggerDoc, triggerSchema } from './triggers';
 
@@ -35,6 +36,7 @@ export * from './operations';
 export * from './prompts';
 export * from './providers';
 export * from './runs';
+export * from './scheduler';
 export * from './system-info';
 export * from './triggers';
 export * from './workspace-scope';
@@ -54,6 +56,8 @@ export interface Models {
   PlaygroundRun: Model<PlaygroundRunDoc>;
   Trigger: Model<TriggerDoc>;
   Run: Model<RunDoc>;
+  Lock: Model<LockDoc>;
+  SchedulerState: Model<SchedulerStateDoc>;
 }
 
 /** Register every model on a connection. Each phase adds its models here. */
@@ -76,5 +80,7 @@ export function registerModels(connection: Connection): Models {
     PlaygroundRun: connection.model<PlaygroundRunDoc>('PlaygroundRun', playgroundRunSchema),
     Trigger: connection.model<TriggerDoc>('Trigger', triggerSchema),
     Run: connection.model<RunDoc>('Run', runSchema),
+    Lock: connection.model<LockDoc>('Lock', lockSchema),
+    SchedulerState: connection.model<SchedulerStateDoc>('SchedulerState', schedulerStateSchema),
   };
 }

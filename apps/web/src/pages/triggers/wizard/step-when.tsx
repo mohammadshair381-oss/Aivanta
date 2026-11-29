@@ -176,11 +176,45 @@ function ScheduleFields({ form }: { form: UseFormReturn<TriggerFormValues> }) {
             />
           </div>
         ) : null}
+        <div className="grid gap-4 sm:grid-cols-3">
+          <SelectField
+            control={control}
+            name="misfirePolicy"
+            label="If runs are missed"
+            className="sm:col-span-2"
+            options={MISFIRE_CHOICES}
+            description="For example while TriggerX was stopped."
+          />
+          {values.misfirePolicy === 'catch_up' ? (
+            <TextField
+              control={control}
+              name="catchUpLimit"
+              label="Catch up at most"
+              inputMode="numeric"
+              description="Missed runs."
+            />
+          ) : null}
+        </div>
+        <TextField
+          control={control}
+          name="jitterSeconds"
+          label="Random delay"
+          inputMode="numeric"
+          placeholder="None"
+          className="max-w-xs"
+          description="Up to this many seconds after each time, to spread load across many triggers."
+        />
       </FieldGroup>
       <SchedulePreview schedule={schedule} />
     </div>
   );
 }
+
+export const MISFIRE_CHOICES = [
+  { value: 'fire_once', label: 'Run once to catch up' },
+  { value: 'catch_up', label: 'Run each missed time' },
+  { value: 'skip', label: 'Skip them' },
+] as const;
 
 export function StepWhen({
   form,

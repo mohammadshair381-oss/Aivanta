@@ -4,6 +4,7 @@ import { createAuditRepository, createCounterRepository, createSettingsRepositor
 import { createPromptRepository } from './prompts';
 import { createProviderRepository } from './providers';
 import { createRunRepository } from './runs';
+import { createLeaseRepository, createSchedulerRepository } from './scheduler';
 import { createTriggerRepository } from './triggers';
 
 export * from './identity';
@@ -12,6 +13,7 @@ export * from './operations';
 export * from './prompts';
 export * from './providers';
 export * from './runs';
+export * from './scheduler';
 export * from './triggers';
 
 export function createRepositories(db: Database) {
@@ -24,6 +26,8 @@ export function createRepositories(db: Database) {
     prompts: createPromptRepository(db),
     triggers: createTriggerRepository(db),
     runs: createRunRepository(db),
+    leases: createLeaseRepository(db),
+    scheduler: createSchedulerRepository(db),
   };
 }
 

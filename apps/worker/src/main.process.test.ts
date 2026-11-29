@@ -51,10 +51,15 @@ describe('worker process', () => {
       () => expect(worker.output().match(/"msg":"worker heartbeat"/g)?.length ?? 0).toBeGreaterThanOrEqual(2),
       { timeout: 15_000, interval: 100 },
     );
+    // The only worker becomes the scheduler leader and reports its ticks (P7-11).
+    const health = workerHealthSchema.parse(await (await fetch(`http://127.0.0.1:${port}/health`)).json());
+    expect(health.scheduler).toMatchObject({ enabled: true, role: 'leader', lagMs: 0 });
+    expect(health.scheduler.lastTickAt).not.toBeNull();
 
     worker.child.send({ type: 'shutdown' });
     expect(await worker.exited).toBe(0);
     const output = worker.output();
+    expect(output).toContain('scheduler lease released');
     expect(output).toContain('"reason":"ipc"');
     expect(output).toContain('worker stopped');
     expect(output).toContain('shutdown complete');

@@ -48,6 +48,8 @@ export interface AppDependencies {
   jsonBodyLimit?: string;
   /** DNS resolution used by the outbound URL guard (tests inject a fake). */
   resolveHost?: ResolveHost;
+  /** Random source for schedule jitter (tests inject a fixed one). */
+  random?: () => number;
   /** Provider adapter factory (tests may inject one). */
   createProviderAdapter?: (config: ProviderConfig) => ProviderAdapter;
   /** Hook for registering extra routes before the 404/error handlers (tests). */
@@ -128,6 +130,7 @@ export function createApp(deps: AppDependencies): App {
     audit,
     now: deps.now,
     resolveHost: deps.resolveHost,
+    random: deps.random,
   });
   const runsService = createRunsService({ repos });
   const routes: AnyRoute[] = [

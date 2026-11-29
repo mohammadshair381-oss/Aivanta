@@ -72,6 +72,8 @@ In development the API applies database migrations and indexes at startup (`DB_A
 
 Webhook triggers receive requests at `<PUBLIC_API_URL>/hooks/<token>`. Set `PUBLIC_API_URL` in `apps/api/.env` to the address other systems use to reach the API (default `http://localhost:4000`). Related limits: `WEBHOOK_MAX_BODY_KB` (default 256), `WEBHOOK_RATE_LIMIT_PER_MINUTE` per webhook URL (default 60) and `SCHEDULE_MIN_INTERVAL_SECONDS` (default 30). Until the execution engine arrives (Phase 8), firing a trigger records a queued run but does not execute it yet.
 
+Schedules fire from the worker: one worker at a time is the scheduler leader (others stand by and take over within about 11 seconds). Its settings are in `apps/worker/.env` (`SCHEDULER_*`: tick, lease length, misfire grace period, transactions). **Triggers → Upcoming runs** lists the next 7 days and warns when no worker is running the scheduler. Daylight-saving rules and misfire handling are described in ADR-023 (`docs/DECISIONS.md`).
+
 Run one app alone with `pnpm dev:web`, `pnpm dev:api` or `pnpm dev:worker`.
 
 To explore the dashboard without a database or API, run the web app in mock mode — it serves realistic sample data from an in-browser mock of the REST API:

@@ -73,6 +73,7 @@ export async function buildTestApp(
     ...(options.now ? { now: options.now } : {}),
     ...(options.configure ? { configure: options.configure } : {}),
     ...(options.resolveHost ? { resolveHost: options.resolveHost } : {}),
+    ...(options.random ? { random: options.random } : {}),
     ...(options.createProviderAdapter ? { createProviderAdapter: options.createProviderAdapter } : {}),
     ...(options.jsonBodyLimit ? { jsonBodyLimit: options.jsonBodyLimit } : {}),
   });

@@ -8,11 +8,11 @@ import {
   resolveInputMapping,
   resolveValues,
 } from '@triggerx/core';
-import type { Types } from 'mongoose';
+import type { ClientSession, Types } from 'mongoose';
 import type { RunDoc, TriggerDoc } from './models';
 import { type WorkspaceContext, toObjectId } from './repositories/ids';
 import type { PromptRepository } from './repositories/prompts';
-import type { RunRepository } from './repositories/runs';
+import type { NewRun, RunRepository } from './repositories/runs';
 import type { TriggerRepository } from './repositories/triggers';
 
 /** The repositories a firing needs (passed in, so the API and the worker share this code). */
@@ -54,7 +54,7 @@ interface ResolvedTarget {
 }
 
 async function resolvePromptTarget(
-  { prompts }: FiringRepositories,
+  { prompts }: Pick<FiringRepositories, 'prompts'>,
   ctx: WorkspaceContext,
   trigger: TriggerDoc,
 ): Promise<ResolvedTarget> {
@@ -71,11 +71,15 @@ async function resolvePromptTarget(
   return { name: prompt.name, version: prompt.latestVersion, variables: prompt.variables };
 }
 
-export async function fireTrigger(
-  repos: FiringRepositories,
+/**
+ * Resolve a firing into the run document to insert: target version, mapped and typed input, and
+ * the policies copied from the trigger. Throws `FiringError` when no valid run can be made.
+ */
+export async function prepareRun(
+  repos: Pick<FiringRepositories, 'prompts'>,
   ctx: WorkspaceContext,
   input: FireInput,
-): Promise<{ run: RunDoc; duplicate: boolean }> {
+): Promise<NewRun> {
   const { trigger } = input;
   if (trigger.target.type !== 'prompt') {
     throw new FiringError(`${trigger.target.type} targets are not available yet`);
@@ -99,7 +103,7 @@ export async function fireTrigger(
   ];
   if (issues.length) throw new FiringError('The input for this run is incomplete or invalid', issues);
 
-  const result = await repos.runs.createQueued(ctx, {
+  return {
     idempotencyKey: input.idempotencyKey,
     triggerId: trigger._id,
     triggerName: trigger.name,
@@ -123,9 +127,18 @@ export async function fireTrigger(
     concurrencyPolicy: trigger.concurrencyPolicy,
     outputActions: trigger.outputActions,
     createdBy: input.createdBy ? toObjectId(input.createdBy) : null,
-  });
+  };
+}
+
+export async function fireTrigger(
+  repos: FiringRepositories,
+  ctx: WorkspaceContext,
+  input: FireInput,
+  options: { session?: ClientSession } = {},
+): Promise<{ run: RunDoc; duplicate: boolean }> {
+  const result = await repos.runs.createQueued(ctx, await prepareRun(repos, ctx, input), options.session);
   if (!result.duplicate) {
-    await repos.triggers.recordFiring(ctx, trigger._id, input.firedAt, result.run.status);
+    await repos.triggers.recordFiring(ctx, input.trigger._id, input.firedAt, result.run.status);
   }
   return result;
 }

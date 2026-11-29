@@ -280,6 +280,9 @@ export function createFixtures(nowDate: Date = new Date()): MockFixtures {
                 startAt: null,
                 endAt: null,
                 maxRuns: null,
+                misfirePolicy: 'skip' as const,
+                catchUpLimit: 10,
+                jitterSeconds: 0,
               }
             : {
                 kind: 'cron' as const,
@@ -301,7 +304,20 @@ export function createFixtures(nowDate: Date = new Date()): MockFixtures {
                 startAt: null,
                 endAt: null,
                 maxRuns: null,
+                misfirePolicy: index === 6 ? ('catch_up' as const) : ('fire_once' as const),
+                catchUpLimit: 10,
+                jitterSeconds: index === 6 ? 30 : 0,
               },
+      scheduleState:
+        type === 'schedule'
+          ? {
+              misfireCount: index === 7 ? 2 : 0,
+              lastMisfireAt: index === 7 ? iso(now - 3 * DAY) : null,
+              completedAt: null,
+              firedCount: 12 + index,
+              lastError: null,
+            }
+          : null,
       event:
         type === 'event'
           ? { sourceTriggerId: 'trg_2', on: 'success' as const, sourceTriggerName: 'Ticket webhook' }

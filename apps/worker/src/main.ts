@@ -1,8 +1,9 @@
 import { EnvValidationError } from '@triggerx/core';
 import { createLogger } from '@triggerx/core/logger';
-import { DatabaseConnectionError, createDatabase } from '@triggerx/db';
+import { DatabaseConnectionError, createDatabase, createRepositories } from '@triggerx/db';
 import { loadWorkerEnv } from './env';
 import { WORKER_VERSION } from './version';
+import { createScheduler } from './scheduler/scheduler';
 import { type Worker, createWorker } from './worker';
 
 function loadEnvOrExit() {
@@ -37,6 +38,22 @@ const db = createDatabase(
   logger,
 );
 
+const scheduler = env.SCHEDULER_ENABLED
+  ? createScheduler({
+      config: {
+        workerId: env.WORKER_ID,
+        tickMs: env.SCHEDULER_TICK_MS,
+        leaseTtlMs: env.SCHEDULER_LEASE_MS,
+        batchSize: env.SCHEDULER_BATCH_SIZE,
+        misfireGraceSeconds: env.SCHEDULER_MISFIRE_GRACE_SECONDS,
+        transactions: env.SCHEDULER_TRANSACTIONS,
+      },
+      db,
+      repos: createRepositories(db),
+      logger,
+    })
+  : undefined;
+
 const worker: Worker = createWorker({
   config: {
     workerId: env.WORKER_ID,
@@ -48,6 +65,7 @@ const worker: Worker = createWorker({
   db,
   logger,
   version: WORKER_VERSION,
+  scheduler,
 });
 
 let shuttingDown = false;

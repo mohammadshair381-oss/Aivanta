@@ -1,7 +1,16 @@
 // A trigger's page (P6-11): what it does at a glance, its runs, and (for webhooks) its URL and
 // secret. Editors can switch it on or off, run, edit, duplicate or delete it.
 import type { RunSummary, TriggerDetail } from '@triggerx/shared';
-import { CopyIcon, HistoryIcon, PencilIcon, PlayIcon, Trash2Icon } from 'lucide-react';
+import {
+  CirclePlayIcon,
+  CopyIcon,
+  HistoryIcon,
+  PauseIcon,
+  PencilIcon,
+  PlayIcon,
+  Trash2Icon,
+  TriangleAlertIcon,
+} from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
@@ -24,7 +33,7 @@ import { usePermissions } from '@/lib/permissions';
 import { RunNowDialog } from './run-now-dialog';
 import { WebhookPanel } from './webhook-panel';
 import { CONCURRENCY_LABELS } from './wizard/step-policies';
-import { TYPE_CHOICES } from './wizard/step-when';
+import { MISFIRE_CHOICES, TYPE_CHOICES } from './wizard/step-when';
 
 const runColumns: DataTableColumn<RunSummary>[] = [
   {
@@ -132,6 +141,38 @@ function Overview({ trigger }: { trigger: TriggerDetail }) {
   );
 }
 
+/** Problems and missed runs the scheduler recorded (P7-05, P7-12). */
+function ScheduleNotes({ trigger }: { trigger: TriggerDetail }) {
+  const state = trigger.scheduleState;
+  if (!state || (!state.lastError && state.misfireCount === 0)) return null;
+  const policy = MISFIRE_CHOICES.find((c) => c.value === trigger.schedule?.misfirePolicy)?.label;
+  return (
+    <div className="space-y-2">
+      {state.lastError ? (
+        <div
+          role="alert"
+          className="flex gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm"
+        >
+          <TriangleAlertIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-destructive" />
+          <p>
+            <span className="font-medium">
+              The run for {formatDateTime(state.lastError.slot)} could not start.
+            </span>{' '}
+            <span className="text-muted-foreground">{state.lastError.message}</span>
+          </p>
+        </div>
+      ) : null}
+      {state.misfireCount > 0 ? (
+        <p className="text-sm text-muted-foreground">
+          {state.misfireCount} scheduled run{state.misfireCount === 1 ? ' was' : 's were'} missed
+          {state.lastMisfireAt ? `, the last on ${formatDateTime(state.lastMisfireAt)}` : ''}.
+          {policy ? ` Missed runs: ${policy.toLowerCase()}.` : ''}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 function Actions({ trigger }: { trigger: TriggerDetail }) {
   const navigate = useNavigate();
   const setEnabled = useSetTriggerEnabled();
@@ -139,20 +180,36 @@ function Actions({ trigger }: { trigger: TriggerDetail }) {
   const remove = useDeleteTrigger();
   return (
     <>
-      <div className="flex items-center gap-2 pr-1">
-        <Switch
-          id="trigger-enabled"
-          checked={trigger.enabled}
+      {trigger.type === 'schedule' ? (
+        <Button
+          variant="outline"
           disabled={setEnabled.isPending}
-          onCheckedChange={(enabled) =>
-            setEnabled.mutateAsync({ id: trigger.id, enabled }).then(
-              () => void toast.success(enabled ? 'Trigger turned on' : 'Trigger turned off'),
+          onClick={() =>
+            setEnabled.mutateAsync({ id: trigger.id, enabled: !trigger.enabled }).then(
+              () => void toast.success(trigger.enabled ? 'Schedule paused' : 'Schedule resumed'),
               (error: unknown) => void toast.error(describeError(error)),
             )
           }
-        />
-        <Label htmlFor="trigger-enabled">{trigger.enabled ? 'On' : 'Off'}</Label>
-      </div>
+        >
+          {trigger.enabled ? <PauseIcon aria-hidden="true" /> : <CirclePlayIcon aria-hidden="true" />}
+          {trigger.enabled ? 'Pause' : 'Resume'}
+        </Button>
+      ) : (
+        <div className="flex items-center gap-2 pr-1">
+          <Switch
+            id="trigger-enabled"
+            checked={trigger.enabled}
+            disabled={setEnabled.isPending}
+            onCheckedChange={(enabled) =>
+              setEnabled.mutateAsync({ id: trigger.id, enabled }).then(
+                () => void toast.success(enabled ? 'Trigger turned on' : 'Trigger turned off'),
+                (error: unknown) => void toast.error(describeError(error)),
+              )
+            }
+          />
+          <Label htmlFor="trigger-enabled">{trigger.enabled ? 'On' : 'Off'}</Label>
+        </div>
+      )}
       <RunNowDialog trigger={trigger}>
         <Button>
           <PlayIcon aria-hidden="true" />
@@ -274,7 +331,11 @@ export function TriggerDetailPage() {
           </span>
         </Fact>
         <Fact label="Next run">
-          {trigger.nextFireAt ? (
+          {trigger.scheduleState?.completedAt ? (
+            'Completed, nothing left to run'
+          ) : trigger.type === 'schedule' && !trigger.enabled ? (
+            'Paused'
+          ) : trigger.nextFireAt ? (
             <time dateTime={trigger.nextFireAt} title={formatDateTime(trigger.nextFireAt)}>
               {formatRelative(trigger.nextFireAt)}
             </time>
@@ -293,6 +354,7 @@ export function TriggerDetailPage() {
           )}
         </Fact>
       </dl>
+      {trigger.scheduleState ? <ScheduleNotes trigger={trigger} /> : null}
       <Tabs defaultValue="overview">
         <TabsList>
           <TabsTrigger value="overview">Overview</TabsTrigger>

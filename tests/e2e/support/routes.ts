@@ -11,6 +11,7 @@ export const ROUTES: RouteCase[] = [
   { name: 'run-detail', path: '/runs/run_1000', heading: 'Daily news digest' },
   { name: 'triggers', path: '/triggers', heading: 'Triggers' },
   { name: 'trigger-new', path: '/triggers/new', heading: 'New trigger' },
+  { name: 'trigger-upcoming', path: '/triggers/upcoming', heading: 'Upcoming runs' },
   { name: 'trigger-detail', path: '/triggers/trg_1', heading: 'Morning news briefing' },
   { name: 'trigger-edit', path: '/triggers/trg_1/edit', heading: 'Edit Morning news briefing' },
   { name: 'prompts', path: '/prompts', heading: 'Prompts' },

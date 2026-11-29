@@ -1,5 +1,6 @@
 // `pnpm coverage`: line coverage per package against the CLAUDE.md §3.4 targets
-// (≥ 80 % for packages/*, ≥ 70 % for apps/api). Fails when any target is missed.
+// (≥ 80 % for packages/* and the worker's engine and scheduler, ≥ 70 % for apps/api). Fails
+// when any target is missed.
 // Runs on the same project-local Node runtime as the other scripts (scripts/turbo.mjs).
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -15,6 +16,9 @@ const TARGETS = [
   ['packages/db', 80],
   ['packages/queue', 80],
   ['apps/api', 70],
+  // The worker's process entry is exercised by a process test (separate Node process); the
+  // target covers its scheduling and execution engine.
+  ['apps/worker', 80, 'src/{scheduler,engine}/**'],
 ];
 
 let env = { ...process.env, MONGOMS_DOWNLOAD_DIR: path.join(root, '.cache', 'mongodb-binaries') };
@@ -31,7 +35,7 @@ const vitestCli = (dir) =>
     'vitest.mjs',
   );
 const failures = [];
-for (const [dir, target] of TARGETS) {
+for (const [dir, target, include = 'src/**'] of TARGETS) {
   const result = spawnSync(
     nodeExe,
     [
@@ -39,9 +43,10 @@ for (const [dir, target] of TARGETS) {
       'run',
       '--coverage',
       '--coverage.provider=v8',
-      '--coverage.include=src/**',
+      `--coverage.include=${include}`,
       '--coverage.exclude=src/**/*.test.ts',
       '--coverage.exclude=src/**/testing/**',
+      '--coverage.exclude=src/**/test-fixtures.ts',
       '--coverage.exclude=src/cli/**',
       '--coverage.reporter=text-summary',
       `--coverage.reportsDirectory=${path.join(root, '.cache', 'coverage', dir.replace('/', '-'))}`,

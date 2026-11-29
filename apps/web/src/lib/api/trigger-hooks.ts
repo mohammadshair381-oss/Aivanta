@@ -7,16 +7,20 @@ import {
   apiRoutes,
   firingResultSchema,
   schedulePreviewSchema,
+  schedulerStatusSchema,
   triggerDetailSchema,
+  upcomingFiresSchema,
   webhookCredentialsSchema,
 } from '@triggerx/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { apiRequest, apiRequestVoid } from './client';
+import { apiRequest, apiRequestVoid, withQuery } from './client';
 import { queryKeys } from './hooks';
 
 const triggerKeys = {
   webhook: (id: string) => ['trigger', id, 'webhook'] as const,
   preview: (schedule: ScheduleConfig | null) => ['schedulePreview', schedule] as const,
+  upcoming: (days: number) => ['triggers', 'upcoming', days] as const,
+  scheduler: ['schedulerStatus'] as const,
 };
 
 /** After any write: store the returned detail and refresh lists (runs too, since firing adds one). */
@@ -116,4 +120,22 @@ export const useSchedulePreview = (schedule: ScheduleConfig | null) =>
     ...schedulePreviewOptions(schedule as ScheduleConfig),
     enabled: schedule !== null,
     placeholderData: (previous) => previous,
+  });
+
+/** Schedule slots in the next `days` days across all triggers (P7-12). */
+export const useUpcomingFires = (days: number) =>
+  useQuery({
+    queryKey: triggerKeys.upcoming(days),
+    queryFn: ({ signal }) =>
+      apiRequest(withQuery(apiRoutes.triggerUpcoming, { days }), upcomingFiresSchema, { signal }),
+    refetchInterval: 60_000,
+  });
+
+/** The scheduler's last reported state (leader, last tick, lag), refreshed every 15 s. */
+export const useSchedulerStatus = () =>
+  useQuery({
+    queryKey: triggerKeys.scheduler,
+    queryFn: ({ signal }) => apiRequest(apiRoutes.schedulerStatus, schedulerStatusSchema, { signal }),
+    refetchInterval: 15_000,
+    staleTime: 0,
   });

@@ -71,6 +71,7 @@ function triggerWrite(promptId: Types.ObjectId, overrides: Partial<TriggerWrite>
     concurrencyPolicy: 'allow',
     outputActions: [{ type: 'store' }],
     nextFireAt: null,
+    nextDueAt: null,
     updatedBy: null,
     ...overrides,
   };

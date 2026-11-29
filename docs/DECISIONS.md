@@ -224,3 +224,24 @@ Vendored skill files are kept identical to upstream (excluded from Prettier). Us
 - **Wizard UI** (type → target → inputs → policies → review) checks each step before moving on; schedules are also checked on the server, through the preview endpoint. A trigger's type is fixed after creation; duplicating starts a disabled copy with a new webhook URL and without chain actions.
 
 **Consequences.** The Phase 7 scheduler reuses `nextFireTimes` and only has to add the firing loop, the slot key and misfire policies. Webhook senders that need exactly one run per event must send `Idempotency-Key`; this is documented on the webhook tab and will be in RELIABILITY.md (Phase 8).
+
+## ADR-023 — Scheduler: leader lease, slot deduplication, misfires and DST
+
+**Status:** Accepted (2026-11-29)
+
+**Context.** Phase 7 turns schedule slots into runs. Several workers may run at once; any of them can crash between two writes, and the database may or may not support transactions. The result must be: no slot gets two runs, no slot is silently skipped, and every timezone behaves sensibly around daylight-saving changes.
+
+**Decision.**
+- **One leader through a lease** (`locks` document `scheduler`). Every tick (default 1 s) the leader renews it (`expiresAt` = now + 10 s). Anyone may take an expired lease with an atomic `findOneAndUpdate` that increments a **fencing token**. A standby takes over at most lease + one tick after the leader dies (≈ 11 s), and immediately after a graceful stop (the lease is released).
+- **Due scan:** each trigger stores `nextFireAt` (the slot) and `nextDueAt` (slot + jitter). The leader reads `nextDueAt <= now` through a single-field index across workspaces (the one deliberate cross-workspace query besides webhook tokens), oldest first, 100 per tick.
+- **Planning is pure** (`planSlots` in `packages/core`). Each due slot is either on time (within `SCHEDULER_MISFIRE_GRACE_SECONDS`, default 60) or missed. Missed slots follow the trigger's **misfire policy**: `skip` records them; `fire_once` (default) runs the latest one unless an on-time slot exists; `catch_up` runs the most recent N (default 10, max 100). The others are counted in `misfireCount`/`lastMisfireAt`. `maxRuns`, the end date and one-time schedules mark the trigger **completed** and switch it off.
+- **Writes.** Each slot run has `scheduledFor`, the idempotency key `schedule:<trigger>:<slot>` and a unique `{workspaceId, triggerId, scheduledFor}` index. The trigger advances with a **compare-and-set** on its previous `nextDueAt` and `schedulerFence <= token`.
+  - With transactions (`SCHEDULER_TRANSACTIONS=auto` detects replica sets and Atlas), the lease check (a write to the lease document), the advance and the run inserts commit together. A deposed leader's transaction either fails the lease check or conflicts with the new leader's takeover.
+  - Without transactions, the lease is checked, runs are inserted (duplicates resolve to the existing run), then the trigger advances. A crash in between leaves runs whose slots the next leader finds already created. The advance is idempotent because it is a compare-and-set.
+- **Pause and edits** (API): pausing clears `nextFireAt`/`nextDueAt`; saving a schedule recalculates both in the same update. Either change makes an in-flight scheduler's compare-and-set fail. Resuming continues from now; only `catch_up` replays slots missed while paused (from the last fire, capped).
+- **Jitter** delays the due time by 0–N s (random source injectable; the slot and the run's `scheduledFor` are unchanged).
+- **Cron** accepts 5 fields or 6 with leading seconds. Fire times closer than `SCHEDULE_MIN_INTERVAL_SECONDS` are rejected.
+- **DST rules** (tested for New York and Berlin): a wall-clock time that does not exist on spring-forward day (e.g. 02:30) fires **once**, at the equivalent time after the clocks move (03:30), the same rule as JavaScript Temporal's "compatible" mode. A time that occurs twice on fall-back day fires **once**, at its first occurrence. Schedules that repeat within the hour (e.g. every 15 minutes, or hourly) keep firing in real elapsed time through the repeated hour.
+- **Health:** the leader publishes `schedulerState` (leader, token, last tick, lag, totals) every tick. The worker's `/health` reports its role. The API's `/api/scheduler/status` calls the scheduler healthy when it ticked within 15 s; the Upcoming runs page shows a warning otherwise.
+
+**Consequences.** Delivery stays at-least-once at the firing level (a crashed tick is retried) and deduplicated at the run level, as §2.6 requires. The Phase 8 reconciler and executor start from the queued runs this creates. Interval slots stay on a grid anchored at the trigger's creation or start date, so restarts never shift them.

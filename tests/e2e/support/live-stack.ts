@@ -15,6 +15,7 @@ export const LIVE_API_URL = `http://localhost:${LIVE_API_PORT}`;
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const apiDir = path.join(root, 'apps', 'api');
+const workerDir = path.join(root, 'apps', 'worker');
 const webDir = path.join(root, 'apps', 'web');
 
 async function waitForUrl(url: string, timeoutMs: number): Promise<void> {
@@ -30,9 +31,9 @@ async function waitForUrl(url: string, timeoutMs: number): Promise<void> {
   throw new Error(`Timed out waiting for ${url}`);
 }
 
-function waitForApiReady(child: ChildProcess, output: () => string): Promise<void> {
+function waitForReady(child: ChildProcess, output: () => string, name = 'API'): Promise<void> {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`API did not start:\n${output()}`)), 90_000);
+    const timer = setTimeout(() => reject(new Error(`${name} did not start:\n${output()}`)), 90_000);
     child.on('message', (message: { type?: string }) => {
       if (message.type === 'ready') {
         clearTimeout(timer);
@@ -41,13 +42,14 @@ function waitForApiReady(child: ChildProcess, output: () => string): Promise<voi
     });
     child.on('exit', (code) => {
       clearTimeout(timer);
-      reject(new Error(`API exited with code ${code}:\n${output()}`));
+      reject(new Error(`${name} exited with code ${code}:\n${output()}`));
     });
   });
 }
 
 export async function startLiveStack(): Promise<() => Promise<void>> {
   const replSet = await startTestReplSet();
+  const dbName = `e2e_live_${randomBytes(4).toString('hex')}`;
 
   let apiOutput = '';
   const api = fork(path.join(apiDir, 'src', 'main.ts'), [], {
@@ -58,20 +60,42 @@ export async function startLiveStack(): Promise<() => Promise<void>> {
       NODE_ENV: 'test',
       DB_AUTO_MIGRATE: 'true',
       MONGODB_URI: replSet.uri,
-      MONGODB_DB_NAME: `e2e_live_${randomBytes(4).toString('hex')}`,
+      MONGODB_DB_NAME: dbName,
       API_PORT: String(LIVE_API_PORT),
       WEB_ORIGINS: LIVE_WEB_URL,
       // Webhook URLs shown in the UI point at this API, so the journey can call them.
       PUBLIC_API_URL: LIVE_API_URL,
       LOG_LEVEL: 'warn',
       AUTH_RATE_LIMIT_PER_15_MIN: '1000',
+      // Lets the journey use a schedule that fires every few seconds.
+      SCHEDULE_MIN_INTERVAL_SECONDS: '5',
       // A throwaway key for this run, so provider keys can be stored encrypted.
       TRIGGERX_MASTER_KEY: generateMasterKey('e2e'),
     }),
   });
   api.stdout?.on('data', (chunk) => (apiOutput += chunk));
   api.stderr?.on('data', (chunk) => (apiOutput += chunk));
-  await waitForApiReady(api, () => apiOutput);
+  await waitForReady(api, () => apiOutput);
+
+  // The worker runs the scheduler (Phase 7) against the same database.
+  let workerOutput = '';
+  const worker = fork(path.join(workerDir, 'src', 'main.ts'), [], {
+    cwd: workerDir,
+    execArgv: ['--import', 'tsx'],
+    stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+    env: childProcessEnv({
+      NODE_ENV: 'test',
+      MONGODB_URI: replSet.uri,
+      MONGODB_DB_NAME: dbName,
+      WORKER_ID: 'e2e-worker',
+      WORKER_HEALTH_PORT: '0',
+      LOG_LEVEL: 'warn',
+      SCHEDULER_TICK_MS: '500',
+    }),
+  });
+  worker.stdout?.on('data', (chunk) => (workerOutput += chunk));
+  worker.stderr?.on('data', (chunk) => (workerOutput += chunk));
+  await waitForReady(worker, () => workerOutput, 'Worker');
 
   const require = createRequire(path.join(webDir, 'package.json'));
   // vite's exports map hides bin/, so locate it next to its package.json.
@@ -116,6 +140,10 @@ export async function startLiveStack(): Promise<() => Promise<void>> {
 
   return async () => {
     preview.kill();
+    const workerExited = new Promise((resolve) => worker.once('exit', resolve));
+    worker.send({ type: 'shutdown' });
+    await Promise.race([workerExited, new Promise((resolve) => setTimeout(resolve, 10_000))]);
+    if (worker.exitCode === null) worker.kill();
     const exited = new Promise((resolve) => api.once('exit', resolve));
     api.send({ type: 'shutdown' });
     await Promise.race([exited, new Promise((resolve) => setTimeout(resolve, 10_000))]);

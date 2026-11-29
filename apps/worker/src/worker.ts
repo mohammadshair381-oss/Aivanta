@@ -1,6 +1,7 @@
 import { type WorkerHealth, workerHealthSchema } from '@triggerx/shared';
 import type { Logger } from 'pino';
 import { type HealthServer, startHealthServer } from './health-server';
+import type { Scheduler } from './scheduler/scheduler';
 
 export interface WorkerConfig {
   workerId: string;
@@ -15,12 +16,17 @@ export interface WorkerDependencies {
   db: { isConnected(): boolean; ping(): Promise<unknown> };
   logger: Logger;
   version: string;
+  /** The schedule firing loop (Phase 7); absent when SCHEDULER_ENABLED=false. */
+  scheduler?: Scheduler;
   now?: () => Date;
 }
 
 export interface Worker {
   start(): Promise<{ healthPort: number }>;
-  /** Stop heartbeats and the health endpoint. In-flight job draining arrives with the job engine (Phase 8). */
+  /**
+   * Stop the scheduler (finishing its current tick and releasing its lease), heartbeats and the
+   * health endpoint. In-flight job draining arrives with the job engine (Phase 8).
+   */
   stop(reason: string): Promise<void>;
   heartbeat(): Promise<void>;
   health(): Promise<WorkerHealth>;
@@ -62,6 +68,7 @@ export function createWorker(deps: WorkerDependencies): Worker {
 
     async health() {
       const dbUp = await dbIsUp();
+      const scheduler = deps.scheduler?.status();
       return workerHealthSchema.parse({
         service: 'worker',
         status: dbUp && !stopped ? 'ok' : 'degraded',
@@ -70,6 +77,13 @@ export function createWorker(deps: WorkerDependencies): Worker {
         db: dbUp ? 'up' : 'down',
         uptimeSeconds: uptimeSeconds(),
         lastHeartbeatAt: lastHeartbeatAt?.toISOString() ?? null,
+        scheduler: {
+          enabled: Boolean(deps.scheduler),
+          role: scheduler?.role ?? 'stopped',
+          leaderToken: scheduler?.leaderToken ?? null,
+          lastTickAt: scheduler?.lastTickAt?.toISOString() ?? null,
+          lagMs: scheduler?.lagMs ?? null,
+        },
         timestamp: now().toISOString(),
       });
     },
@@ -84,6 +98,7 @@ export function createWorker(deps: WorkerDependencies): Worker {
       timer = setInterval(() => {
         worker.heartbeat().catch((err: unknown) => log.error({ err }, 'heartbeat failed'));
       }, deps.config.heartbeatIntervalMs);
+      deps.scheduler?.start();
       log.info({ heartbeatIntervalMs: deps.config.heartbeatIntervalMs }, 'worker started');
       return { healthPort: healthServer.port };
     },
@@ -93,6 +108,7 @@ export function createWorker(deps: WorkerDependencies): Worker {
       stopped = true;
       log.info({ reason }, 'worker stopping');
       clearInterval(timer);
+      await deps.scheduler?.stop();
       await healthServer?.close();
       log.info('worker stopped');
     },
