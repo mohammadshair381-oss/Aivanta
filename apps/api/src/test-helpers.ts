@@ -7,7 +7,7 @@ import type { Express } from 'express';
 import type { Logger } from 'pino';
 import request from 'supertest';
 import { type AppDependencies, createApp } from './app';
-import { type ApiConfig, DEFAULT_PROVIDER_SETTINGS } from './config';
+import { type ApiConfig, DEFAULT_PROVIDER_SETTINGS, DEFAULT_TRIGGER_SETTINGS } from './config';
 import { createPasswordHasher } from './modules/auth/passwords';
 
 export const silentLogger = createLogger({ service: 'api-test', level: 'silent' });
@@ -35,6 +35,7 @@ export function testConfig(overrides: Partial<ApiConfig> = {}): ApiConfig {
     loginThrottle: { maxFailures: 5, windowMs: 15 * 60_000, lockoutMs: 15 * 60_000 },
     keyring: TEST_KEYRING,
     providers: DEFAULT_PROVIDER_SETTINGS,
+    triggers: DEFAULT_TRIGGER_SETTINGS,
     ...overrides,
   };
 }

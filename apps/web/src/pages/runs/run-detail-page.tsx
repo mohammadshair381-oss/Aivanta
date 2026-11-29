@@ -1,15 +1,11 @@
-import { TERMINAL_RUN_STATUSES } from '@triggerx/shared';
-import { AlertTriangleIcon, RotateCwIcon, SquareIcon } from 'lucide-react';
+import { AlertTriangleIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
-import { toast } from 'sonner';
-import { ConfirmDialog } from '@/components/common/confirm-dialog';
 import { JsonViewer } from '@/components/common/json-viewer';
 import { LogViewer } from '@/components/common/log-viewer';
 import { PageHeader } from '@/components/common/page-header';
 import { ErrorState, PageSkeleton } from '@/components/common/states';
 import { StatusBadge } from '@/components/common/status-badge';
-import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Table,
@@ -23,6 +19,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useRun } from '@/lib/api/hooks';
 import {
+  RUN_SOURCE_LABELS,
   TARGET_TYPE_LABELS,
   TRIGGER_TYPE_LABELS,
   formatCost,
@@ -54,41 +51,13 @@ export function RunDetailPage() {
   }
   if (isPending) return <PageSkeleton />;
 
-  const active = !TERMINAL_RUN_STATUSES.includes(run.status);
-
   return (
     <>
       <PageHeader
         title={run.target.name}
         description={<span className="font-mono">{run.id}</span>}
-        actions={
-          <>
-            <StatusBadge status={run.status} className="text-sm" />
-            {active ? (
-              <ConfirmDialog
-                trigger={
-                  <Button variant="outline">
-                    <SquareIcon aria-hidden="true" />
-                    Cancel run
-                  </Button>
-                }
-                title="Cancel this run?"
-                description="The run stops as soon as possible. Work already sent to external services cannot be undone."
-                confirmLabel="Cancel run"
-                cancelLabel="Keep running"
-                destructive
-                onConfirm={() => {
-                  toast.success('Cancellation requested');
-                }}
-              />
-            ) : (
-              <Button variant="outline" onClick={() => toast.success('Re-run queued')}>
-                <RotateCwIcon aria-hidden="true" />
-                Re-run
-              </Button>
-            )}
-          </>
-        }
+        // Cancel and re-run arrive with the execution engine (Phase 8).
+        actions={<StatusBadge status={run.status} className="text-sm" />}
       />
 
       {run.error ? (
@@ -119,9 +88,18 @@ export function RunDetailPage() {
                 <span className="text-muted-foreground"> · {TRIGGER_TYPE_LABELS[run.trigger.type]}</span>
               ) : null}
             </Detail>
+            <Detail label="Started by">
+              {RUN_SOURCE_LABELS[run.source]}
+              {run.chainDepth > 0 ? (
+                <span className="text-muted-foreground"> · step {run.chainDepth + 1} of a chain</span>
+              ) : null}
+            </Detail>
             <Detail label="Target">
               {run.target.name}{' '}
-              <span className="text-muted-foreground">· {TARGET_TYPE_LABELS[run.target.type]}</span>
+              <span className="text-muted-foreground">
+                · {TARGET_TYPE_LABELS[run.target.type]}
+                {run.target.version ? ` v${run.target.version}` : ''}
+              </span>
             </Detail>
             <Detail label="Attempt">
               {run.attempt} of {run.maxAttempts}

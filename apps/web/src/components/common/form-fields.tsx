@@ -23,12 +23,16 @@ export function TextField<T extends FieldValues>({
   autoComplete,
   multiline,
   rows = 4,
+  inputMode,
+  className,
 }: BaseFieldProps<T> & {
-  type?: 'text' | 'email' | 'password' | 'url' | 'number';
+  type?: 'text' | 'email' | 'password' | 'url' | 'number' | 'datetime-local';
   placeholder?: string;
   autoComplete?: string;
   multiline?: boolean;
   rows?: number;
+  inputMode?: 'numeric' | 'url';
+  className?: string;
 }) {
   const id = useId();
   const descriptionId = `${id}-description`;
@@ -37,7 +41,7 @@ export function TextField<T extends FieldValues>({
       control={control}
       name={name}
       render={({ field, fieldState }) => (
-        <Field data-invalid={fieldState.invalid || undefined}>
+        <Field data-invalid={fieldState.invalid || undefined} className={className}>
           <FieldLabel htmlFor={id}>{label}</FieldLabel>
           {multiline ? (
             <Textarea
@@ -58,6 +62,7 @@ export function TextField<T extends FieldValues>({
               }
               id={id}
               type={type}
+              inputMode={inputMode}
               placeholder={placeholder}
               autoComplete={autoComplete}
               aria-invalid={fieldState.invalid || undefined}

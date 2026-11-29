@@ -18,6 +18,7 @@ import { http, HttpResponse, delay } from 'msw';
 import { type MockFixtures, createFixtures } from './fixtures';
 import { promptHandlers } from './prompt-handlers';
 import { providerHandlers } from './provider-handlers';
+import { triggerHandlers } from './trigger-handlers';
 import { errorResponse, validationError } from './responses';
 
 /** Session flag that forces list endpoints to fail or return nothing (used by E2E state tests). */
@@ -162,11 +163,13 @@ export function createHandlers(options: MockOptions) {
         return errorResponse(500, 'internal_error', 'Simulated server error (mock scenario)');
       const url = new URL(request.url);
       const status = url.searchParams.get('status');
+      const triggerId = url.searchParams.get('triggerId');
       const items =
         mode === 'empty'
           ? []
           : data.runs
               .filter((r) => !status || r.status === status)
+              .filter((r) => !triggerId || r.trigger?.id === triggerId)
               .filter((r) => matchesSearch(url, r.id, r.trigger?.name, r.target.name))
               .map(
                 ({
@@ -183,21 +186,7 @@ export function createHandlers(options: MockOptions) {
       return HttpResponse.json(paginate(items, url));
     }),
     detail(apiRoutes.run, data.runs, 'Run'),
-    list(apiRoutes.triggers, () =>
-      data.triggers.map(
-        ({
-          schedule: _s,
-          webhookUrl: _w,
-          inputMapping: _i,
-          retry: _r,
-          timeoutSeconds: _t,
-          concurrencyPolicy: _c,
-          recentRuns: _rr,
-          ...s
-        }) => s,
-      ),
-    ),
-    detail(apiRoutes.trigger, data.triggers, 'Trigger'),
+    ...triggerHandlers({ data, at, wait, scenario }),
     ...promptHandlers({ data, at, wait, scenario, currentUserName: () => currentUser?.name ?? 'You' }),
     list(apiRoutes.workflows, () => data.workflows.map(({ nodes: _n, edges: _e, ...s }) => s)),
     detail(apiRoutes.workflow, data.workflows, 'Workflow'),

@@ -84,6 +84,8 @@ describe('workspace isolation (P3-15)', () => {
       'Prompt',
       'PromptVersion',
       'PlaygroundRun',
+      'Trigger',
+      'Run',
     ] as const) {
       const compound = db.models[name].schema.indexes().filter(([fields]) => Object.keys(fields).length > 1);
       expect(compound.length).toBeGreaterThan(0);

@@ -1,0 +1,121 @@
+import type { Types } from 'mongoose';
+import type { Database } from '../connection';
+import type { TriggerDoc } from '../models';
+import { type WorkspaceContext, toObjectId } from './ids';
+
+const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+export type TriggerWrite = Omit<
+  TriggerDoc,
+  | '_id'
+  | 'workspaceId'
+  | 'createdAt'
+  | 'updatedAt'
+  | 'deletedAt'
+  | 'lastFiredAt'
+  | 'lastRunStatus'
+  | 'firedCount'
+  | 'createdBy'
+>;
+
+export interface TriggerListFilter {
+  search?: string;
+  type?: TriggerDoc['type'];
+  enabled?: boolean;
+  page: number;
+  pageSize: number;
+}
+
+export function createTriggerRepository(db: Database) {
+  const { Trigger } = db.models;
+  const scope = (ctx: WorkspaceContext) => ({ workspaceId: toObjectId(ctx.workspaceId), deletedAt: null });
+  const trusted = <T>(value: T) => db.mongoose.trusted(value) as T;
+
+  return {
+    async list(
+      ctx: WorkspaceContext,
+      filter: TriggerListFilter,
+    ): Promise<{ items: TriggerDoc[]; total: number }> {
+      const query: Record<string, unknown> = { ...scope(ctx) };
+      if (filter.type) query.type = filter.type;
+      if (filter.enabled !== undefined) query.enabled = filter.enabled;
+      if (filter.search) {
+        const pattern = new RegExp(escapeRegex(filter.search), 'i');
+        query.$or = trusted([{ name: pattern }, { description: pattern }, { tags: pattern }]);
+      }
+      const [items, total] = await Promise.all([
+        Trigger.find(query)
+          .sort({ updatedAt: -1, _id: -1 })
+          .skip((filter.page - 1) * filter.pageSize)
+          .limit(filter.pageSize)
+          .lean<TriggerDoc[]>(),
+        Trigger.countDocuments(query),
+      ]);
+      return { items, total };
+    },
+
+    /** All live triggers (small per workspace): used to build the chain graph and name lookups. */
+    all: (ctx: WorkspaceContext) => Trigger.find(scope(ctx)).lean<TriggerDoc[]>(),
+
+    get: (ctx: WorkspaceContext, id: string) =>
+      Trigger.findOne({ ...scope(ctx), _id: toObjectId(id) }).lean<TriggerDoc>(),
+
+    /** The trigger an inbound webhook token belongs to. A deliberate cross-workspace lookup. */
+    findByWebhookTokenHash: (tokenHash: string) =>
+      Trigger.findOne({ 'webhook.tokenHash': tokenHash, deletedAt: null })
+        .setOptions({ crossWorkspace: true })
+        .lean<TriggerDoc>(),
+
+    async create(
+      ctx: WorkspaceContext,
+      id: Types.ObjectId,
+      input: TriggerWrite,
+      by: string | null,
+    ): Promise<TriggerDoc> {
+      const [doc] = await Trigger.create([
+        {
+          _id: id,
+          workspaceId: toObjectId(ctx.workspaceId),
+          ...input,
+          createdBy: by ? toObjectId(by) : null,
+          updatedBy: by ? toObjectId(by) : null,
+        },
+      ]);
+      if (!doc) throw new Error('trigger insert failed');
+      return doc.toObject();
+    },
+
+    update: (ctx: WorkspaceContext, id: string, patch: Partial<TriggerWrite>, by: string | null) =>
+      Trigger.findOneAndUpdate(
+        { ...scope(ctx), _id: toObjectId(id) },
+        { $set: { ...patch, updatedBy: by ? toObjectId(by) : null } },
+        { returnDocument: 'after', runValidators: true },
+      ).lean<TriggerDoc>(),
+
+    /** Soft delete: runs keep pointing at it, the webhook URL stops working. */
+    softDelete: async (ctx: WorkspaceContext, id: string, by: string | null) =>
+      (
+        await Trigger.updateOne(
+          { ...scope(ctx), _id: toObjectId(id) },
+          { $set: { deletedAt: new Date(), enabled: false, updatedBy: by ? toObjectId(by) : null } },
+        )
+      ).modifiedCount === 1,
+
+    /** Triggers that listen to, or chain into, the given trigger. */
+    dependents: (ctx: WorkspaceContext, id: string) =>
+      Trigger.find({
+        ...scope(ctx),
+        $or: trusted([{ 'event.sourceTriggerId': toObjectId(id) }, { 'outputActions.triggerId': id }]),
+      })
+        .select('_id name')
+        .lean<Array<Pick<TriggerDoc, '_id' | 'name'>>>(),
+
+    recordFiring: (ctx: WorkspaceContext, id: Types.ObjectId, firedAt: Date, status: string) =>
+      Trigger.updateOne(
+        { workspaceId: toObjectId(ctx.workspaceId), _id: id },
+        { $set: { lastFiredAt: firedAt, lastRunStatus: status } },
+      ),
+  };
+}
+
+export type TriggerRepository = ReturnType<typeof createTriggerRepository>;

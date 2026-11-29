@@ -45,7 +45,7 @@ export const queryKeys = {
   me: ['me'] as const,
   dashboard: ['dashboard'] as const,
   monitoring: ['monitoring'] as const,
-  runs: (filters: { status?: RunStatus }) => ['runs', filters] as const,
+  runs: (filters: RunFilters) => ['runs', filters] as const,
   run: (id: string) => ['run', id] as const,
   triggers: ['triggers'] as const,
   trigger: (id: string) => ['trigger', id] as const,
@@ -99,11 +99,22 @@ export const useMonitoringOverview = () =>
     refetchInterval: 15_000,
   });
 
-export const useRuns = (filters: { status?: RunStatus } = {}) =>
+export interface RunFilters {
+  status?: RunStatus;
+  triggerId?: string;
+}
+
+/** `live` reloads on every mount and every 10 s (until run events stream over SSE in Phase 8). */
+export const useRuns = (filters: RunFilters = {}, { live = false }: { live?: boolean } = {}) =>
   useQuery({
     queryKey: queryKeys.runs(filters),
+    ...(live ? { staleTime: 0, refetchInterval: 10_000 } : {}),
     queryFn: ({ signal }) =>
-      apiRequest(listPath(apiRoutes.runs, { status: filters.status }), runListSchema, { signal }),
+      apiRequest(
+        listPath(apiRoutes.runs, { status: filters.status, triggerId: filters.triggerId }),
+        runListSchema,
+        { signal },
+      ),
   });
 
 export const useRun = (id: string) =>

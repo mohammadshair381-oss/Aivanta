@@ -10,9 +10,9 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 
 | | |
 |---|---|
-| **Current phase** | Phase 6: Trigger Management |
-| **State** | Phases 1–5 ✅ complete (2026-11-29; Atlas live checks pending D2). Phase 6 starting. |
-| **Next action** | Build Phase 6, then continue automatically through Phase 12. |
+| **Current phase** | Phase 7: Scheduling Engine |
+| **State** | Phases 1–6 ✅ complete (2026-11-29; Atlas live checks pending D2). Phase 7 starting. |
+| **Next action** | Build Phase 7, then continue automatically through Phase 12. |
 | **Last updated** | 2026-11-29 |
 
 ## Phase summary
@@ -24,14 +24,14 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 | 3 | Backend & Authentication | ✅ | 2026-11-28 | 2026-11-28 | 15 / 15 |
 | 4 | AI Provider Connections | ✅ | 2026-11-28 | 2026-11-28 | 12 / 12 |
 | 5 | Prompt Management | ✅ | 2026-11-28 | 2026-11-29 | 12 / 12 |
-| 6 | Trigger Management | ⬜ | — | — | 0 / 12 |
+| 6 | Trigger Management | ✅ | 2026-11-29 | 2026-11-29 | 12 / 12 |
 | 7 | Scheduling Engine | ⬜ | — | — | 0 / 13 |
 | 8 | 24/7 Execution Engine | ⬜ | — | — | 0 / 18 |
 | 9 | Browser Automation | ⬜ | — | — | 0 / 12 |
 | 10 | Workflow Automation | ⬜ | — | — | 0 / 12 |
 | 11 | Monitoring & Security | ⬜ | — | — | 0 / 13 |
 | 12 | Deployment & Final QA | ⬜ | — | — | 0 / 14 |
-| | **Total** | | | | **66 / 160** |
+| | **Total** | | | | **78 / 160** |
 
 ## Blockers & pending approvals
 
@@ -183,24 +183,29 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 - New in this phase: `pnpm coverage` (lines: core 97.6 %, shared 83.5 %, providers 99.6 %, db 93.1 %, queue 100 %, api 87.8 % — all above the §3.4 targets). It had not been measured in earlier phases.
 - The Testing Library async timeout was raised to 5 s in web test setup: two editor tests timed out at the 1 s default under full-gate parallel load (lazy CodeMirror chunk, session query). Two further full parallel runs passed.
 
-## Phase 6 — Trigger Management · ⬜
+## Phase 6 — Trigger Management · ✅ (2026-11-29)
 
 | ID | Criterion (short) | Status | Evidence |
 |---|---|---|---|
-| P6-01 | triggers + runs models with indexes | ⬜ | |
-| P6-02 | Manual / schedule / webhook / event types | ⬜ | |
-| P6-03 | Prompt targets + version pinning; others gated | ⬜ | |
-| P6-04 | Cron validation, description, next-10 preview | ⬜ | |
-| P6-05 | Input mapping validated against prompt variables | ⬜ | |
-| P6-06 | Webhook URL, secret, HMAC, size + rate limits, 202 | ⬜ | |
-| P6-07 | Event chaining + cycle detection + depth limit | ⬜ | |
-| P6-08 | Manual "Run now" with overrides | ⬜ | |
-| P6-09 | Queued run creation deduplicated by unique idempotency key | ⬜ | |
-| P6-10 | Output actions configured + validated | ⬜ | |
-| P6-11 | Trigger wizard UI, toggle, duplicate, delete, runs tab | ⬜ | |
-| P6-12 | RBAC + audit; unit/integration/E2E tests | ⬜ | |
+| P6-01 | triggers + runs models with indexes | ✅ | `packages/db/src/models/triggers.ts` (name, description, enabled, type, schedule/event/webhook, target type/id/version policy, input mapping, retry, timeout, concurrency, output actions, tags, soft delete) and `models/runs.ts` (status, attempt/maxAttempts, idempotency key, chain depth, parent run, input snapshot, scheduledFor, timing/usage fields). Indexes lead with `workspaceId`: trigger list/filter, event source, target, chain target, unique partial `webhook.tokenHash`; runs unique `{workspaceId, idempotencyKey}`, `{createdAt,_id}`, `{status, createdAt}`, `{triggerId, createdAt}`. `repositories/triggers.test.ts` (db, 7): no `COLLSCAN` for trigger and run list queries, workspace isolation |
+| P6-02 | Manual / schedule / webhook / event types | ✅ | Contract: `triggerInputSchema` + `scheduleConfigSchema` union `cron \| interval \| once` with timezone, start/end, max runs; type-specific settings required/refused (`shared/src/contracts/triggers.test.ts`, 8). API `triggers.test.ts` "creates manual, schedule, webhook and event triggers"; live E2E creates all four through the wizard |
+| P6-03 | Prompt targets + version pinning; others gated | ✅ | `latest` or `pinned` + version (contract refine); pinned version must exist, archived prompts refused, browser-task and workflow targets → 400 "become available in a later version" (API "validates targets, pinned versions and mappings…"); db "pinned versions" firing test resolves the pinned snapshot. Wizard step "What" offers both policies |
+| P6-04 | Cron validation, description, next-10 preview | ✅ | `core/src/triggers/schedule.ts` (Luxon, cron-parser 5, cronstrue): 5-field + aliases, DST-correct (New York 09:00 = 14:00 UTC before / 13:00 UTC after 14 Mar 2027), min interval (default 30 s, `SCHEDULE_MIN_INTERVAL_SECONDS`), past one-time dates rejected (`triggers.test.ts` core, 15). `POST /api/triggers/schedule-preview` → description + 10 times + issues (API test). Wizard live preview (web test: "At 09:00, Monday through Friday (Europe/Berlin)" with 10 items; server issues block "Continue"); live E2E in America/New_York |
+| P6-05 | Input mapping validated against prompt variables | ✅ | `core/src/triggers/input-mapping.ts`: static or template values over `payload`/`trigger`/`upstream`, roots allowed per type, unknown variables, wrong static types, template syntax, unfilled required variables (manual exempt) — core tests; API 400 with `body.inputMapping.<var>` paths; wizard checks rows before leaving the Inputs step (web test "converts input rows…") |
+| P6-06 | Webhook URL, secret, HMAC, size + rate limits, 202 | ✅ | 256-bit token (looked up by SHA-256 hash) and secret, both encrypted with record-bound AAD; `webhooks.test.ts` (API, 7): 202 + run, HMAC required/wrong/stale (401), 413 over `WEBHOOK_MAX_BODY_KB`, bad JSON 400, 415 form data, text bodies, per-URL rate limit (429), unknown/disabled/rotated URLs (404/409), secret rotation, no session or CSRF needed. Live E2E signs a request with the secret shown in the UI → 202 |
+| P6-07 | Event chaining + cycle detection + depth limit | ✅ | `findChainCycle` (core) over event sources + chain actions; API "rejects configurations that would loop" → 400 "…in a loop: B → C → A → B"; runs carry `chainDepth`, `DEFAULT_MAX_CHAIN_DEPTH` = 5 stored for Phase 8 enforcement; deleting a trigger others depend on → 409 (API + live E2E) |
+| P6-08 | Manual "Run now" with overrides | ✅ | `POST /api/triggers/:id/run {input, idempotencyKey?}` (API "runs a trigger by hand with overrides…", "reports missing input…" 422). UI dialog with per-variable overrides (web test + live E2E "a manual trigger runs now with input overrides") |
+| P6-09 | Queued run creation deduplicated by unique idempotency key | ✅ | `fireTrigger` + `runs.createQueued`: unique `{workspaceId, idempotencyKey}`, duplicate insert returns the existing run (`duplicate: true`); db test fires the same key concurrently ×10 → 1 run; webhook `Idempotency-Key` → same `runId` (API + live E2E); run stores the full input snapshot and stays `queued` |
+| P6-10 | Output actions configured + validated | ✅ | store / outbound webhook (URL through the SSRF guard, private addresses refused, reserved headers blocked, body template roots `output/run/trigger`) / chain (must exist, cycle-checked) — API "validates outbound webhooks"; wizard "After a run" with an at-least-once warning and Idempotency-Key note |
+| P6-11 | Trigger wizard UI, toggle, duplicate, delete, runs tab | ✅ | `pages/triggers/wizard/*` (When → What → Inputs → Policies → Review, numbered stepper, per-step validation, live schedule preview), detail page (on/off switch, Run now, Edit, Duplicate, Delete with confirmation — history kept), Runs tab (refreshes while open), Webhook tab (URL, copyable curl incl. signed variant, secret on request, replace URL/secret), list with on/off switch + Run now. Web tests 58 (+11 `trigger-wizard.test.tsx`). Screenshots `docs/screenshots/phase-6/` (144: every route + the five wizard steps, webhook and runs tabs; 1280/375 px, light/dark; reviewed) |
+| P6-12 | RBAC + audit; unit/integration/E2E tests | ✅ | Reads for all members, writes/run/rotate for admin + editor (authz matrix covers every route; API "lets viewers read and nothing else"); audit `trigger.create/update/enable/disable/duplicate/delete/run/webhook_rotate`. Tests: core 57, shared 22, db 55, API 91, web 58 (all suites: 411 unit/integration). E2E: live `specs/live/journey.spec.ts` "trigger management (P6-12)" creates schedule, webhook (signed + idempotent), manual (Run now) and event triggers, toggles and blocked delete. `pnpm verify` ✔ (297 E2E passed); `pnpm coverage` ✔ (core 96.5 %, shared 85.1 %, providers 99.6 %, db 92.6 %, queue 100 %, api 89.9 %) |
 
-**Notes / known issues:** —
+**Notes / known issues:**
+- Runs stay `queued`: schedule firing starts in Phase 7, event firing, execution, output delivery and chain-depth enforcement in Phase 8 (roadmap scope). The run page's placeholder "Cancel run"/"Re-run" buttons (Phase 2 mock UI, toast only) were removed; they return with the execution engine in Phase 8.
+- Outbound-webhook destinations on private or loopback addresses are refused; an admin setting like the provider one can be added with delivery in Phase 8.
+- The trigger Runs tab refreshes every 10 s while open; live updates over SSE arrive in Phase 8.
+- Fixed during the phase: radio cards hid their input, so pointer clicks hit the label (input now covers the card and draws its own focus ring); the `datetime-local` calendar button had no visible focus ring (`focus-within` styles on `Input`, caught by the keyboard E2E).
+- New helpers in core: `wallTimeToUtc` / `utcToWallTime` (date pickers in the schedule's timezone).
 
 ## Phase 7 — Scheduling Engine · ⬜
 
@@ -340,3 +345,4 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 | 2026-11-28 | 3 | **Phase 3 complete.** Express 5 API with declarative route registry (auth, users, settings), workspace-scoped data layer, argon2id, server-side sessions, synchronizer-token CSRF, Mongo-backed rate limits and account lockout, RBAC with generated authz matrix, audit events, OpenAPI; web wired to live auth with session-expiry handling. Gate: 147 unit/integration tests, 271 E2E incl. a 6-step live journey on the real stack. Found and fixed: duplicate Vitest instances breaking type augmentation, TTL-vs-fake-clock test flaw, template-literal  regex bug, Vite 8 preview lock, memory exhaustion at 6 E2E workers (ADR-015/016). Local commit `phase 3: Backend & Authentication complete`. |
 | 2026-11-28 | 4 | **Phase 4 complete.** `packages/providers` (OpenAI, Anthropic, Gemini, OpenRouter, OpenAI-compatible, Mock) with a normalized interface and error taxonomy; AES-256-GCM keyring with record-bound AAD and `secrets:rotate`; outbound URL guard; `providerConnections` API with test connection, cached model listing and pricing; live Providers and Settings → Pricing UI; opt-in live smoke script (not run). Gate: 300 unit/integration tests (114 provider tests behind a network guard), 283 E2E incl. a 10-step live journey; 104 screenshots reviewed. Found and fixed: SDKs silently reading host env vars (keys, base URLs), Gemini SDK on `/v1`, Anthropic SDK 1.x bearer auth, Mongoose `new` deprecation, truncated CLI stderr on `process.exit`, mobile price inputs without labels (ADR-017/018/019). Local commit `phase 4: AI Provider Connections complete`. |
 | 2026-11-29 | 5 | **Phase 5 complete.** Safe template engine (paths, five filters, no code or prototype access) with typed, auto-detected variables; immutable versions with compare-and-set saves, diff and restore; render preview; playground on the selected connection (60 s, last 20 runs, cost estimate, Ajv JSON validation); list filters, duplicate, archive, JSON import/export; full editor UI with unsaved-changes guard. Gate: 352 unit/integration tests, 284 E2E incl. the P5-12 live journey; new `pnpm coverage` (all targets met). Found and fixed: spurious "Unsaved changes" when stored variable order differed from the template, prompt-list actions off-screen on phones, CodeMirror needing Range layout stubs in jsdom, load-dependent 1 s test waits (ADR-020). Local commit `phase 5: Prompt Management complete`. |
+| 2026-11-29 | 6 | **Phase 6 complete.** Manual, schedule (cron/interval/once, timezone, bounds), webhook and event triggers; prompt targets with version pinning; input mapping validated against prompt variables; signed, size- and rate-limited webhooks with replaceable URL and secret; chain cycle detection; Run now with overrides; deduplicated queued runs; validated output actions; five-step wizard with live schedule preview, detail page with runs and webhook tabs (ADR-022). Gate: 411 unit/integration tests, 297 E2E incl. the P6-12 live journey, coverage targets met. Found and fixed: radio cards not clickable by pointer, missing focus ring on the date picker button, stale runs tab, misleading placeholder run actions. Local commit `phase 6: Trigger Management complete`. |

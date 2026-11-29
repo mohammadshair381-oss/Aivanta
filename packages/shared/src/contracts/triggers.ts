@@ -1,21 +1,207 @@
 import { z } from 'zod';
-import { idSchema, isoDateTimeSchema, paginatedSchema, tagsSchema } from './common';
+import { idSchema, isoDateTimeSchema, listQuerySchema, paginatedSchema, tagsSchema } from './common';
 import { runStatusSchema, targetTypeSchema, triggerTypeSchema } from './enums';
 import { runSummarySchema } from './runs';
+
+// ── Policies ─────────────────────────────────────────────────────────────────────────────────
 
 export const concurrencyPolicySchema = z.enum(['allow', 'skip_if_running', 'queue']);
 export type ConcurrencyPolicy = z.infer<typeof concurrencyPolicySchema>;
 
-export const scheduleKindSchema = z.enum(['cron', 'interval', 'once']);
+export const retryPolicySchema = z
+  .object({
+    maxAttempts: z.number().int().min(1).max(10),
+    backoff: z.enum(['fixed', 'exponential']),
+    initialDelaySeconds: z.number().int().min(1).max(3_600),
+    maxDelaySeconds: z.number().int().min(1).max(86_400),
+  })
+  .refine((r) => r.maxDelaySeconds >= r.initialDelaySeconds, {
+    path: ['maxDelaySeconds'],
+    message: 'The maximum delay must be at least the initial delay',
+  });
+export type RetryPolicy = z.infer<typeof retryPolicySchema>;
 
-export const scheduleConfigSchema = z.object({
-  kind: scheduleKindSchema,
-  cron: z.string().nullable(),
-  intervalSeconds: z.number().int().positive().nullable(),
-  runAt: isoDateTimeSchema.nullable(),
-  timezone: z.string().min(1),
-});
+export const DEFAULT_RETRY_POLICY: RetryPolicy = {
+  maxAttempts: 3,
+  backoff: 'exponential',
+  initialDelaySeconds: 30,
+  maxDelaySeconds: 600,
+};
+export const DEFAULT_TIMEOUT_SECONDS = 300;
+
+// ── Schedules ────────────────────────────────────────────────────────────────────────────────
+
+export const scheduleKindSchema = z.enum(['cron', 'interval', 'once']);
+export type ScheduleKind = z.infer<typeof scheduleKindSchema>;
+
+const timezoneSchema = z.string().trim().min(1, 'Choose a timezone').max(64);
+const boundsSchema = {
+  startAt: isoDateTimeSchema.nullable(),
+  endAt: isoDateTimeSchema.nullable(),
+  maxRuns: z.number().int().min(1).max(1_000_000).nullable(),
+};
+
+export const scheduleConfigSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('cron'),
+    cron: z.string().trim().min(1).max(120),
+    timezone: timezoneSchema,
+    ...boundsSchema,
+  }),
+  z.object({
+    kind: z.literal('interval'),
+    intervalSeconds: z.number().int().min(1).max(31_536_000),
+    timezone: timezoneSchema,
+    ...boundsSchema,
+  }),
+  z.object({ kind: z.literal('once'), runAt: isoDateTimeSchema, timezone: timezoneSchema }),
+]);
 export type ScheduleConfig = z.infer<typeof scheduleConfigSchema>;
+
+export const schedulePreviewRequestSchema = z.object({ schedule: scheduleConfigSchema });
+export const schedulePreviewSchema = z.object({
+  description: z.string(),
+  nextFireTimes: z.array(isoDateTimeSchema),
+  issues: z.array(z.object({ field: z.string(), message: z.string() })),
+});
+export type SchedulePreview = z.infer<typeof schedulePreviewSchema>;
+
+// ── Type-specific configuration ──────────────────────────────────────────────────────────────
+
+export const eventConditionSchema = z.enum(['success', 'failure', 'completion']);
+export type EventCondition = z.infer<typeof eventConditionSchema>;
+export const eventConfigSchema = z.object({ sourceTriggerId: idSchema, on: eventConditionSchema });
+export type EventConfig = z.infer<typeof eventConfigSchema>;
+
+export const webhookSettingsSchema = z.object({ requireSignature: z.boolean() });
+
+/** What a target is, and which version of it runs. Browser tasks and workflows arrive in Phases 9–10. */
+export const triggerTargetSchema = z
+  .object({
+    type: targetTypeSchema,
+    id: idSchema,
+    versionPolicy: z.enum(['latest', 'pinned']),
+    version: z.number().int().min(1).nullable(),
+  })
+  .refine((t) => (t.versionPolicy === 'pinned') === (t.version !== null), {
+    path: ['version'],
+    message: 'Choose a version to pin, or use the latest version',
+  });
+export type TriggerTarget = z.infer<typeof triggerTargetSchema>;
+
+export const mappingEntrySchema = z.discriminatedUnion('source', [
+  z.object({ source: z.literal('static'), value: z.unknown() }),
+  z.object({ source: z.literal('template'), template: z.string().max(5_000) }),
+]);
+export type MappingEntry = z.infer<typeof mappingEntrySchema>;
+export const inputMappingSchema = z
+  .record(
+    z
+      .string()
+      .regex(/^[A-Za-z_][A-Za-z0-9_]*$/)
+      .max(64),
+    mappingEntrySchema,
+  )
+  .refine((m) => Object.keys(m).length <= 100, 'At most 100 mapped variables');
+export type InputMapping = z.infer<typeof inputMappingSchema>;
+
+const headerNameSchema = z.string().regex(/^[A-Za-z0-9-]{1,64}$/, 'Header names use letters, digits and -');
+export const outputActionSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('store') }),
+  z.object({
+    type: z.literal('webhook'),
+    url: z.string().trim().url('Enter a valid URL').max(2_000),
+    headers: z
+      .record(headerNameSchema, z.string().max(2_000))
+      .refine((h) => Object.keys(h).length <= 20, 'At most 20 headers'),
+    /** Rendered with {{ output }}, {{ run.* }} and {{ trigger.* }}; null sends the default JSON body. */
+    bodyTemplate: z.string().max(20_000).nullable(),
+  }),
+  z.object({ type: z.literal('chain'), triggerId: idSchema }),
+]);
+export type OutputAction = z.infer<typeof outputActionSchema>;
+
+// ── Writes ───────────────────────────────────────────────────────────────────────────────────
+
+export const triggerInputSchema = z
+  .object({
+    name: z.string().trim().min(1, 'Name is required').max(100),
+    description: z.string().trim().max(500).default(''),
+    tags: tagsSchema.default([]),
+    enabled: z.boolean().default(true),
+    type: triggerTypeSchema,
+    schedule: scheduleConfigSchema.nullable().default(null),
+    event: eventConfigSchema.nullable().default(null),
+    webhook: webhookSettingsSchema.nullable().default(null),
+    target: triggerTargetSchema,
+    inputMapping: inputMappingSchema.default({}),
+    retry: retryPolicySchema.default(DEFAULT_RETRY_POLICY),
+    timeoutSeconds: z.number().int().min(10).max(3_600).default(DEFAULT_TIMEOUT_SECONDS),
+    concurrencyPolicy: concurrencyPolicySchema.default('allow'),
+    outputActions: z
+      .array(outputActionSchema)
+      .max(5)
+      .default([{ type: 'store' }]),
+  })
+  .superRefine((t, ctx) => {
+    const need = (field: 'schedule' | 'event' | 'webhook', when: boolean) => {
+      if (when && !t[field])
+        ctx.addIssue({
+          code: 'custom',
+          path: [field],
+          message: `${field} settings are required for this trigger type`,
+        });
+      if (!when && t[field])
+        ctx.addIssue({
+          code: 'custom',
+          path: [field],
+          message: `${field} settings only apply to ${field} triggers`,
+        });
+    };
+    need('schedule', t.type === 'schedule');
+    need('event', t.type === 'event');
+    need('webhook', t.type === 'webhook');
+  });
+export type TriggerInput = z.input<typeof triggerInputSchema>;
+
+export const setTriggerEnabledSchema = z.object({ enabled: z.boolean() });
+
+export const runNowRequestSchema = z.object({
+  /** Values that override the mapped inputs for this run only. */
+  input: z.record(z.string(), z.unknown()).default({}),
+  /** Repeat a request with the same key to get the same run back instead of a second one. */
+  idempotencyKey: z.string().trim().min(1).max(200).optional(),
+});
+export type RunNowRequest = z.input<typeof runNowRequestSchema>;
+
+export const firingResultSchema = z.object({ run: runSummarySchema, duplicate: z.boolean() });
+export type FiringResult = z.infer<typeof firingResultSchema>;
+
+/** Body of the `202 Accepted` answer to an inbound webhook. */
+export const webhookAcceptedSchema = z.object({
+  runId: idSchema,
+  status: runStatusSchema,
+  duplicate: z.boolean(),
+});
+export type WebhookAccepted = z.infer<typeof webhookAcceptedSchema>;
+
+export const webhookCredentialsSchema = z.object({
+  url: z.string(),
+  secret: z.string(),
+  requireSignature: z.boolean(),
+});
+export type WebhookCredentials = z.infer<typeof webhookCredentialsSchema>;
+export const rotateWebhookSchema = z.object({ part: z.enum(['url', 'secret']) });
+
+// ── Read models ──────────────────────────────────────────────────────────────────────────────
+
+export const triggerTargetRefSchema = z.object({
+  type: targetTypeSchema,
+  id: idSchema,
+  name: z.string(),
+  versionPolicy: z.enum(['latest', 'pinned']),
+  version: z.number().int().nullable(),
+});
 
 export const triggerSummarySchema = z.object({
   id: idSchema,
@@ -23,8 +209,8 @@ export const triggerSummarySchema = z.object({
   description: z.string(),
   enabled: z.boolean(),
   type: triggerTypeSchema,
-  target: z.object({ type: targetTypeSchema, id: idSchema, name: z.string() }),
-  /** Human-readable schedule, e.g. "Every weekday at 09:00 (Europe/Berlin)". */
+  target: triggerTargetRefSchema,
+  /** Human-readable schedule, e.g. "At 09:00, Monday through Friday (Europe/Berlin)". */
   scheduleDescription: z.string().nullable(),
   nextFireAt: isoDateTimeSchema.nullable(),
   lastFiredAt: isoDateTimeSchema.nullable(),
@@ -36,13 +222,21 @@ export type TriggerSummary = z.infer<typeof triggerSummarySchema>;
 
 export const triggerDetailSchema = triggerSummarySchema.extend({
   schedule: scheduleConfigSchema.nullable(),
-  webhookUrl: z.string().nullable(),
-  inputMapping: z.record(z.string(), z.string()),
-  retry: z.object({ maxAttempts: z.number().int().min(1).max(10), backoffSeconds: z.number().int().min(1) }),
+  event: eventConfigSchema.extend({ sourceTriggerName: z.string().nullable() }).nullable(),
+  webhook: z.object({ url: z.string(), requireSignature: z.boolean() }).nullable(),
+  inputMapping: inputMappingSchema,
+  retry: retryPolicySchema,
   timeoutSeconds: z.number().int().positive(),
   concurrencyPolicy: concurrencyPolicySchema,
+  outputActions: z.array(outputActionSchema),
   recentRuns: z.array(runSummarySchema),
+  createdAt: isoDateTimeSchema,
 });
 export type TriggerDetail = z.infer<typeof triggerDetailSchema>;
 
 export const triggerListSchema = paginatedSchema(triggerSummarySchema);
+export const triggerListQuerySchema = listQuerySchema.extend({
+  type: triggerTypeSchema.optional(),
+  enabled: z.enum(['true', 'false']).optional(),
+});
+export type TriggerListQuery = z.infer<typeof triggerListQuerySchema>;

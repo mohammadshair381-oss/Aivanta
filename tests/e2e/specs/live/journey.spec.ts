@@ -3,6 +3,8 @@
 //  - P3-14: registration, sign-in, roles, session expiry
 //  - P4-10: provider connections (Mock provider only: no real provider is ever called)
 //  - P5-12: prompt create → playground (Mock) → save version → diff → restore
+//  - P6-12: every trigger type, signed webhooks with idempotency, Run now, dependents
+import { createHmac } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { expect, failedRequest, test } from '../../support/fixtures';
 import { LIVE_API_URL } from '../../support/live-stack';
@@ -263,5 +265,142 @@ test.describe('prompt management (P5-12)', () => {
     await expect(page.getByRole('list', { name: 'Version history' })).toContainText('Restored from v1');
     await page.getByRole('tab', { name: 'Editor' }).click();
     await expect(details.getByLabel('Description')).toHaveValue('');
+  });
+});
+
+test.describe('trigger management (P6-12)', () => {
+  /** Walk the wizard from the "What" step to creation; `fill` sets the inputs step. */
+  async function finishWizard(page: Page, name: string, fill: (page: Page) => Promise<void>) {
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('combobox', { name: 'Prompt' }).click();
+    await page.getByRole('option', { name: 'Live digest' }).click();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect(page.getByRole('heading', { level: 2, name: 'Inputs' })).toBeVisible();
+    await fill(page);
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect(page.getByRole('heading', { level: 2, name: 'Policies' })).toBeVisible();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('textbox', { name: 'Name' }).fill(name);
+    await page.getByRole('button', { name: 'Create trigger' }).click();
+    await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+    await expect(page).toHaveURL(/\/triggers\/[a-f0-9]{24}$/);
+  }
+
+  async function mapInput(page: Page, variable: string, how: 'Fixed value' | 'Template', text: string) {
+    await page.getByRole('combobox', { name: `How ${variable} is filled` }).click();
+    await page.getByRole('option', { name: how }).click();
+    await page
+      .getByRole('textbox', {
+        name: how === 'Template' ? `Template for ${variable}` : `Value of ${variable}`,
+      })
+      .fill(text);
+  }
+
+  test('a schedule trigger shows its next runs in the chosen timezone', async ({ page }) => {
+    await signIn(page, EDITOR.email, EDITOR.password);
+    await page.goto('/triggers/new');
+    await page.getByRole('radio', { name: /On a schedule/ }).check();
+    await page.getByRole('combobox', { name: 'Timezone' }).fill('America/New_York');
+    await expect(page.getByTestId('schedule-description')).toHaveText(
+      'At 09:00, Monday through Friday (America/New_York)',
+    );
+    await expect(page.getByRole('list', { name: 'Next fire times' }).getByRole('listitem')).toHaveCount(10);
+    await finishWizard(page, 'Weekday digest', async (p) => {
+      await mapInput(p, 'audience', 'Fixed value', 'the morning team');
+      await mapInput(p, 'input', 'Template', 'News as of {{ trigger.firedAt }}');
+    });
+    await expect(page.getByText('At 09:00, Monday through Friday (America/New_York)')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Live digest' })).toBeVisible();
+  });
+
+  test('a signed webhook trigger accepts signed requests once per Idempotency-Key', async ({ page }) => {
+    await signIn(page, EDITOR.email, EDITOR.password);
+    await page.goto('/triggers/new');
+    await page.getByRole('radio', { name: /When a URL is called/ }).check();
+    await page.getByRole('switch', { name: /Require a signature/ }).click();
+    await finishWizard(page, 'Inbound tickets', async (p) => {
+      await mapInput(p, 'audience', 'Fixed value', 'support');
+      await mapInput(p, 'input', 'Template', '{{ payload.subject }}');
+    });
+    await page.getByRole('tab', { name: 'Webhook' }).click();
+    const url = (await page.getByLabel('Webhook URL', { exact: true }).textContent()) ?? '';
+    expect(url.startsWith(`${LIVE_API_URL}/hooks/`)).toBe(true);
+    await expect(page.getByLabel('Example request')).toContainText('X-TriggerX-Signature');
+    await page.getByRole('button', { name: 'Show secret' }).click();
+    const secretBox = page.getByLabel('Signing secret', { exact: true });
+    await expect(secretBox).toContainText('whsec_');
+    const secret = (await secretBox.textContent()) ?? '';
+
+    const body = JSON.stringify({ subject: 'Printer on fire' });
+    const unsigned = await page.request.post(url, {
+      data: body,
+      headers: { 'Content-Type': 'application/json' },
+    });
+    expect(unsigned.status()).toBe(401);
+    const ts = Math.floor(Date.now() / 1000);
+    const signed = {
+      'Content-Type': 'application/json',
+      'Idempotency-Key': 'ticket-42',
+      'X-TriggerX-Timestamp': String(ts),
+      'X-TriggerX-Signature': `sha256=${createHmac('sha256', secret).update(`${ts}.${body}`).digest('hex')}`,
+    };
+    const first = await page.request.post(url, { data: body, headers: signed });
+    expect(first.status()).toBe(202);
+    const again = await page.request.post(url, { data: body, headers: signed });
+    const [a, b] = [(await first.json()) as { runId: string }, (await again.json()) as unknown];
+    expect(b).toEqual({ runId: a.runId, status: 'queued', duplicate: true });
+
+    await page.getByRole('tab', { name: 'Runs' }).click();
+    await expect(page.getByRole('row', { name: new RegExp(a.runId) })).toContainText('Webhook');
+    await page.getByRole('link', { name: a.runId }).click();
+    await page.getByRole('tab', { name: 'Input' }).click();
+    await expect(page.getByLabel('Run input', { exact: true })).toContainText('Printer on fire');
+  });
+
+  test('a manual trigger runs now with input overrides', async ({ page }) => {
+    await signIn(page, EDITOR.email, EDITOR.password);
+    await page.goto('/triggers/new');
+    await page.getByRole('radio', { name: /Run by hand/ }).check();
+    await finishWizard(page, 'Release notes', async () => undefined);
+    await page.getByRole('button', { name: 'Run now' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Run Release notes now' });
+    await dialog.getByRole('textbox', { name: /^input/ }).fill('v2.4: faster exports');
+    await dialog.getByRole('textbox', { name: /^audience/ }).fill('customers');
+    await dialog.getByRole('button', { name: 'Run now' }).click();
+    await expect(page.getByText('Run queued')).toBeVisible();
+    await page.getByRole('tab', { name: 'Runs' }).click();
+    await expect(page.getByRole('row').filter({ hasText: 'Run now' })).toContainText('Queued');
+  });
+
+  test('an event trigger follows another trigger', async ({ page }) => {
+    await signIn(page, EDITOR.email, EDITOR.password);
+    await page.goto('/triggers/new');
+    await page.getByRole('radio', { name: /After another trigger/ }).check();
+    await page.getByRole('combobox', { name: 'After this trigger' }).click();
+    await page.getByRole('option', { name: 'Weekday digest' }).click();
+    await finishWizard(page, 'Digest follow-up', async (p) => {
+      await mapInput(p, 'audience', 'Fixed value', 'leads');
+      await mapInput(p, 'input', 'Template', '{{ upstream.output }}');
+    });
+    await expect(page.getByText('After "Weekday digest" succeeds')).toBeVisible();
+  });
+
+  test.describe(() => {
+    // Deleting a trigger that others depend on answers 409, which the browser logs.
+    test.use({ allowedConsoleError: failedRequest(401, 403, 404, 409) });
+
+    test('triggers turn off from the list, and dependents block deletion', async ({ page }) => {
+      await signIn(page, EDITOR.email, EDITOR.password);
+      await page.goto('/triggers');
+      const row = page.getByRole('row', { name: /Weekday digest/ });
+      await row.getByRole('switch', { name: 'Weekday digest is on' }).click();
+      await expect(page.getByText('Weekday digest turned off')).toBeVisible();
+      await expect(row.getByRole('switch', { name: 'Weekday digest is off' })).not.toBeChecked();
+
+      await row.getByRole('link', { name: 'Weekday digest' }).click();
+      await page.getByRole('button', { name: 'Delete Weekday digest' }).click();
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Delete trigger' }).click();
+      await expect(page.getByText(/Other triggers depend on this one: Digest follow-up/)).toBeVisible();
+    });
   });
 });

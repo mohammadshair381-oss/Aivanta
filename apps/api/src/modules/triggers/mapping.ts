@@ -1,0 +1,161 @@
+// Database documents → API contracts for triggers and runs.
+import { describeSchedule, type Schedule } from '@triggerx/core';
+import type { RunDoc, TriggerDoc, TriggerScheduleDoc } from '@triggerx/db';
+import type {
+  InputMapping,
+  OutputAction,
+  RunDetail,
+  RunStatus,
+  RunSummary,
+  ScheduleConfig,
+  TriggerDetail,
+  TriggerSummary,
+  TriggerType,
+} from '@triggerx/shared';
+
+const iso = (date: Date | null | undefined) => (date ? date.toISOString() : null);
+
+export function scheduleFromDoc(doc: TriggerScheduleDoc): Schedule {
+  if (doc.kind === 'once') return { kind: 'once', runAt: doc.runAt as Date, timezone: doc.timezone };
+  const bounds = { timezone: doc.timezone, startAt: doc.startAt, endAt: doc.endAt, maxRuns: doc.maxRuns };
+  return doc.kind === 'cron'
+    ? { kind: 'cron', cron: doc.cron ?? '', ...bounds }
+    : { kind: 'interval', intervalSeconds: doc.intervalSeconds ?? 0, ...bounds };
+}
+
+export function scheduleToContract(doc: TriggerScheduleDoc): ScheduleConfig {
+  if (doc.kind === 'once')
+    return { kind: 'once', runAt: (doc.runAt as Date).toISOString(), timezone: doc.timezone };
+  const bounds = {
+    timezone: doc.timezone,
+    startAt: iso(doc.startAt),
+    endAt: iso(doc.endAt),
+    maxRuns: doc.maxRuns,
+  };
+  return doc.kind === 'cron'
+    ? { kind: 'cron', cron: doc.cron ?? '', ...bounds }
+    : { kind: 'interval', intervalSeconds: doc.intervalSeconds ?? 0, ...bounds };
+}
+
+export function scheduleToDoc(config: ScheduleConfig): TriggerScheduleDoc {
+  const empty = { cron: null, intervalSeconds: null, runAt: null, startAt: null, endAt: null, maxRuns: null };
+  if (config.kind === 'once')
+    return { ...empty, kind: 'once', runAt: new Date(config.runAt), timezone: config.timezone };
+  const bounds = {
+    timezone: config.timezone,
+    startAt: config.startAt ? new Date(config.startAt) : null,
+    endAt: config.endAt ? new Date(config.endAt) : null,
+    maxRuns: config.maxRuns,
+  };
+  return config.kind === 'cron'
+    ? { ...empty, kind: 'cron', cron: config.cron.trim(), ...bounds }
+    : { ...empty, kind: 'interval', intervalSeconds: config.intervalSeconds, ...bounds };
+}
+
+export interface Lookups {
+  /** Target names by ID (prompts now; browser tasks and workflows later). */
+  targetNames: ReadonlyMap<string, string>;
+  /** Live trigger names and types by ID. */
+  triggers: ReadonlyMap<string, { name: string; type: TriggerType }>;
+}
+
+export function toTriggerSummary(doc: TriggerDoc, lookups: Lookups): TriggerSummary {
+  const targetId = doc.target.id.toString();
+  return {
+    id: doc._id.toString(),
+    name: doc.name,
+    description: doc.description,
+    enabled: doc.enabled,
+    type: doc.type,
+    target: {
+      type: doc.target.type,
+      id: targetId,
+      name: lookups.targetNames.get(targetId) ?? '(deleted)',
+      versionPolicy: doc.target.versionPolicy,
+      version: doc.target.version,
+    },
+    scheduleDescription: doc.schedule ? describeSchedule(scheduleFromDoc(doc.schedule)) : null,
+    nextFireAt: iso(doc.nextFireAt),
+    lastFiredAt: iso(doc.lastFiredAt),
+    lastRunStatus: (doc.lastRunStatus as RunStatus | null) ?? null,
+    tags: doc.tags,
+    updatedAt: doc.updatedAt.toISOString(),
+  };
+}
+
+export function toRunSummary(doc: RunDoc, lookups: Pick<Lookups, 'triggers'>): RunSummary {
+  const triggerId = doc.triggerId?.toString() ?? null;
+  return {
+    id: doc._id.toString(),
+    status: doc.status,
+    trigger: triggerId
+      ? {
+          id: triggerId,
+          name: lookups.triggers.get(triggerId)?.name ?? doc.triggerName ?? '(deleted)',
+          type: lookups.triggers.get(triggerId)?.type ?? doc.source,
+        }
+      : null,
+    source: doc.source,
+    target: {
+      type: doc.target.type,
+      id: doc.target.id.toString(),
+      name: doc.target.name,
+      version: doc.target.version,
+    },
+    chainDepth: doc.chainDepth,
+    attempt: doc.attempt,
+    maxAttempts: doc.maxAttempts,
+    createdAt: doc.createdAt.toISOString(),
+    startedAt: iso(doc.startedAt),
+    finishedAt: iso(doc.finishedAt),
+    durationMs: doc.durationMs,
+    inputTokens: doc.inputTokens,
+    outputTokens: doc.outputTokens,
+    costMicroUsd: doc.costMicroUsd,
+    error: (doc.error as RunSummary['error']) ?? null,
+  };
+}
+
+/** Execution details (rendered prompt, output, attempts, logs) arrive with the engine in Phase 8. */
+export function toRunDetail(doc: RunDoc, lookups: Pick<Lookups, 'triggers'>): RunDetail {
+  return {
+    ...toRunSummary(doc, lookups),
+    input: doc.input ?? {},
+    renderedPrompt: null,
+    output: null,
+    provider: null,
+    model: null,
+    attempts: [],
+    logs: [],
+  };
+}
+
+export function toTriggerDetail(
+  doc: TriggerDoc,
+  lookups: Lookups,
+  extras: { recentRuns: RunDoc[]; webhookUrl: string | null },
+): TriggerDetail {
+  const sourceId = doc.event?.sourceTriggerId.toString();
+  return {
+    ...toTriggerSummary(doc, lookups),
+    schedule: doc.schedule ? scheduleToContract(doc.schedule) : null,
+    event: doc.event
+      ? {
+          sourceTriggerId: sourceId as string,
+          on: doc.event.on,
+          sourceTriggerName: lookups.triggers.get(sourceId as string)?.name ?? null,
+        }
+      : null,
+    webhook:
+      doc.webhook && extras.webhookUrl
+        ? { url: extras.webhookUrl, requireSignature: doc.webhook.requireSignature }
+        : null,
+    inputMapping: doc.inputMapping as InputMapping,
+    retry: doc.retry,
+    timeoutSeconds: doc.timeoutSeconds,
+    concurrencyPolicy: doc.concurrencyPolicy,
+    outputActions: doc.outputActions as OutputAction[],
+    recentRuns: extras.recentRuns.map((run) => toRunSummary(run, lookups)),
+    createdAt: doc.createdAt.toISOString(),
+  };
+}

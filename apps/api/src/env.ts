@@ -59,6 +59,14 @@ export const apiEnvSchema = z
       .default([]),
     /** Interactive provider calls (test connection, model listing) per IP per minute. */
     PROVIDER_CALL_RATE_LIMIT_PER_MINUTE: envHelpers.positiveInt(30),
+    /** Public base URL of this API, used to build the webhook URLs shown to users. */
+    PUBLIC_API_URL: z.url().default('http://localhost:4000'),
+    /** Smallest allowed interval for interval schedules. */
+    SCHEDULE_MIN_INTERVAL_SECONDS: envHelpers.positiveInt(30),
+    /** Largest accepted inbound webhook body. */
+    WEBHOOK_MAX_BODY_KB: envHelpers.positiveInt(256),
+    /** Inbound webhook requests per trigger per minute. */
+    WEBHOOK_RATE_LIMIT_PER_MINUTE: envHelpers.positiveInt(60),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === 'production' && !env.TRIGGERX_MASTER_KEY) {

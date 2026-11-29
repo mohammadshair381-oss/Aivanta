@@ -1,7 +1,8 @@
 import { type TriggerSummary, type TriggerType, triggerTypeSchema } from '@triggerx/shared';
-import { PlusIcon, ZapIcon } from 'lucide-react';
+import { PlayIcon, PlusIcon, ZapIcon } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
+import { toast } from 'sonner';
 import { DataTable, type DataTableColumn } from '@/components/common/data-table';
 import { PageHeader } from '@/components/common/page-header';
 import { EmptyState } from '@/components/common/states';
@@ -9,10 +10,32 @@ import { EnabledBadge, StatusBadge } from '@/components/common/status-badge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
+import { describeError } from '@/lib/api/client';
 import { useTriggers } from '@/lib/api/hooks';
+import { useSetTriggerEnabled } from '@/lib/api/trigger-hooks';
 import { TARGET_TYPE_LABELS, TRIGGER_TYPE_LABELS, formatRelative } from '@/lib/format';
+import { usePermissions } from '@/lib/permissions';
+import { RunNowDialog } from './run-now-dialog';
 
-const columns: DataTableColumn<TriggerSummary>[] = [
+function EnabledSwitch({ trigger }: { trigger: TriggerSummary }) {
+  const setEnabled = useSetTriggerEnabled();
+  return (
+    <Switch
+      checked={trigger.enabled}
+      disabled={setEnabled.isPending}
+      aria-label={`${trigger.name} is ${trigger.enabled ? 'on' : 'off'}`}
+      onCheckedChange={(enabled) =>
+        setEnabled.mutateAsync({ id: trigger.id, enabled }).then(
+          () => void toast.success(`${trigger.name} turned ${enabled ? 'on' : 'off'}`),
+          (error: unknown) => void toast.error(describeError(error)),
+        )
+      }
+    />
+  );
+}
+
+const baseColumns: DataTableColumn<TriggerSummary>[] = [
   {
     id: 'name',
     header: 'Trigger',
@@ -64,16 +87,38 @@ const columns: DataTableColumn<TriggerSummary>[] = [
         <span className="text-muted-foreground">Never</span>
       ),
   },
-  {
-    id: 'enabled',
-    header: 'State',
-    sortValue: (t) => (t.enabled ? 1 : 0),
-    cell: (t) => <EnabledBadge enabled={t.enabled} />,
-  },
+];
+
+const columnsFor = (canEdit: boolean): DataTableColumn<TriggerSummary>[] => [
+  ...baseColumns,
+  canEdit
+    ? {
+        id: 'enabled',
+        header: 'On',
+        className: 'w-0',
+        sortValue: (t) => (t.enabled ? 1 : 0),
+        cell: (t) => (
+          <div className="flex items-center justify-end gap-2">
+            <EnabledSwitch trigger={t} />
+            <RunNowDialog trigger={t}>
+              <Button variant="ghost" size="icon" aria-label={`Run ${t.name} now`}>
+                <PlayIcon aria-hidden="true" />
+              </Button>
+            </RunNowDialog>
+          </div>
+        ),
+      }
+    : {
+        id: 'enabled',
+        header: 'State',
+        sortValue: (t) => (t.enabled ? 1 : 0),
+        cell: (t) => <EnabledBadge enabled={t.enabled} />,
+      },
 ];
 
 export function TriggersPage() {
   const { data, isPending, error, refetch } = useTriggers();
+  const { canEdit } = usePermissions();
   const [type, setType] = useState<TriggerType | 'all'>('all');
   const items = useMemo(() => data?.items.filter((t) => type === 'all' || t.type === type), [data, type]);
 
@@ -83,17 +128,19 @@ export function TriggersPage() {
         title="Triggers"
         description="When something runs: schedules, webhooks, events or a manual button."
         actions={
-          <Button asChild>
-            <Link to="/triggers/new">
-              <PlusIcon aria-hidden="true" />
-              New trigger
-            </Link>
-          </Button>
+          canEdit ? (
+            <Button asChild>
+              <Link to="/triggers/new">
+                <PlusIcon aria-hidden="true" />
+                New trigger
+              </Link>
+            </Button>
+          ) : null
         }
       />
       <DataTable
         caption="Triggers"
-        columns={columns}
+        columns={columnsFor(canEdit)}
         data={items}
         getRowId={(t) => t.id}
         isLoading={isPending}
@@ -123,14 +170,16 @@ export function TriggersPage() {
             title={
               type === 'all' ? 'No triggers yet' : `No ${TRIGGER_TYPE_LABELS[type].toLowerCase()} triggers`
             }
-            description="Create a trigger to run a prompt, browser task or workflow automatically."
+            description="Create a trigger to run a prompt on a schedule, from a webhook, after another trigger, or by hand."
             action={
-              <Button asChild>
-                <Link to="/triggers/new">
-                  <PlusIcon aria-hidden="true" />
-                  New trigger
-                </Link>
-              </Button>
+              canEdit ? (
+                <Button asChild>
+                  <Link to="/triggers/new">
+                    <PlusIcon aria-hidden="true" />
+                    New trigger
+                  </Link>
+                </Button>
+              ) : undefined
             }
           />
         }

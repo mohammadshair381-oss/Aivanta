@@ -25,6 +25,10 @@ import { promptsRoutes } from './modules/prompts/prompts.routes';
 import { createPromptsService } from './modules/prompts/prompts.service';
 import { createPromptTransferService } from './modules/prompts/transfer.service';
 import { createPricingService } from './modules/providers/pricing.service';
+import { createRunsService } from './modules/triggers/runs.service';
+import { triggersRoutes } from './modules/triggers/triggers.routes';
+import { createTriggersService } from './modules/triggers/triggers.service';
+import { webhookRouter } from './modules/triggers/webhook-receiver';
 import { providersRoutes } from './modules/providers/providers.routes';
 import { createProvidersService } from './modules/providers/providers.service';
 import { usersRoutes } from './modules/users/users.routes';
@@ -118,11 +122,20 @@ export function createApp(deps: AppDependencies): App {
     prompts: promptsService,
     now: deps.now,
   });
+  const triggersService = createTriggersService({
+    repos,
+    config,
+    audit,
+    now: deps.now,
+    resolveHost: deps.resolveHost,
+  });
+  const runsService = createRunsService({ repos });
   const routes: AnyRoute[] = [
     ...authRoutes(authService),
     ...usersRoutes(usersService),
     ...providersRoutes(providersService, pricingService),
     ...promptsRoutes(promptsService, playgroundService, transferService),
+    ...triggersRoutes(triggersService, runsService),
   ];
 
   // Interactive API docs (development only) are mounted before helmet's strict CSP.
@@ -148,6 +161,8 @@ export function createApp(deps: AppDependencies): App {
       exposedHeaders: [REQUEST_ID_HEADER],
     }),
   );
+  // Inbound webhooks read their raw body (for signatures), so they are mounted before the JSON parser.
+  app.use(webhookRouter({ repos, config, logger: deps.logger, now: deps.now }));
   app.use(cookieParser());
   app.use(express.json({ limit: deps.jsonBodyLimit ?? '1mb' }));
 

@@ -1,4 +1,4 @@
-import type { RunStatus, TargetType, TriggerType } from '@triggerx/shared';
+import type { RunStatus, RunSummary, TargetType, TriggerType } from '@triggerx/shared';
 import { formatDistanceToNowStrict } from 'date-fns';
 
 export function formatDuration(ms: number | null | undefined): string {
@@ -59,6 +59,14 @@ export const TRIGGER_TYPE_LABELS: Record<TriggerType, string> = {
   schedule: 'Schedule',
   webhook: 'Webhook',
   event: 'Event',
+};
+
+/** What started a run. */
+export const RUN_SOURCE_LABELS: Record<RunSummary['source'], string> = {
+  manual: 'Run now',
+  schedule: 'Schedule',
+  webhook: 'Webhook',
+  event: 'Previous run',
 };
 
 export const TARGET_TYPE_LABELS: Record<TargetType, string> = {

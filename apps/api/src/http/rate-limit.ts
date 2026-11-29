@@ -1,6 +1,6 @@
 // Per-IP rate limits backed by MongoDB, so limits hold across every API instance (P3-08).
 import type { CounterRepository } from '@triggerx/db';
-import type { RequestHandler } from 'express';
+import type { Request, RequestHandler } from 'express';
 import { type Options, type Store, rateLimit } from 'express-rate-limit';
 import { RateLimitedError } from '../errors';
 import { sha256 } from './tokens';
@@ -42,8 +42,11 @@ export function createRateLimiter(options: {
   windowMs: number;
   limit: number;
   message: string;
+  /** Limit by something other than the client IP (e.g. a webhook token). */
+  keyGenerator?: (req: Request) => string;
 }): RequestHandler {
   return rateLimit({
+    ...(options.keyGenerator ? { keyGenerator: options.keyGenerator } : {}),
     windowMs: options.windowMs,
     limit: options.limit,
     standardHeaders: 'draft-8',

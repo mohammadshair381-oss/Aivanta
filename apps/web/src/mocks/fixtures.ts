@@ -233,17 +233,27 @@ export function createFixtures(nowDate: Date = new Date()): MockFixtures {
   const triggers: TriggerDetail[] = triggerSeeds.map(([name, type, scheduleDescription], index) => {
     const target =
       index === 7
-        ? { type: 'browser_task' as const, id: 'bt_1', name: 'Competitor price check' }
+        ? {
+            type: 'browser_task' as const,
+            id: 'bt_1',
+            name: 'Competitor price check',
+            versionPolicy: 'latest' as const,
+            version: null,
+          }
         : index >= 10
           ? {
               type: 'workflow' as const,
               id: `wf_${index - 9}`,
               name: index === 10 ? 'Daily digest' : 'Ticket escalation',
+              versionPolicy: 'latest' as const,
+              version: null,
             }
           : {
               type: 'prompt' as const,
               id: (prompts[index % 9] as PromptDetail).id,
               name: (prompts[index % 9] as PromptDetail).name,
+              versionPolicy: index === 2 ? ('pinned' as const) : ('latest' as const),
+              version: index === 2 ? 1 : null,
             };
     const enabled = index !== 9;
     return {
@@ -260,36 +270,76 @@ export function createFixtures(nowDate: Date = new Date()): MockFixtures {
       tags: index % 3 === 0 ? ['production'] : index % 3 === 1 ? ['beta'] : [],
       updatedAt: iso(now - (index + 3) * 5 * HOUR),
       schedule:
-        type === 'schedule'
+        type !== 'schedule'
+          ? null
+          : index === 9
+            ? {
+                kind: 'interval' as const,
+                intervalSeconds: 1800,
+                timezone: 'Europe/Berlin',
+                startAt: null,
+                endAt: null,
+                maxRuns: null,
+              }
+            : {
+                kind: 'cron' as const,
+                cron:
+                  [
+                    '30 7 * * 1-5',
+                    '',
+                    '0 9 * * 1',
+                    '',
+                    '',
+                    '',
+                    '5 * * * *',
+                    '0 6 * * *',
+                    '',
+                    '',
+                    '0 18 * * *',
+                  ][index] || '0 * * * *',
+                timezone: index === 7 ? 'America/New_York' : index === 6 ? 'UTC' : 'Europe/Berlin',
+                startAt: null,
+                endAt: null,
+                maxRuns: null,
+              },
+      event:
+        type === 'event'
+          ? { sourceTriggerId: 'trg_2', on: 'success' as const, sourceTriggerName: 'Ticket webhook' }
+          : null,
+      webhook:
+        type === 'webhook'
           ? {
-              kind: index === 9 ? 'interval' : 'cron',
-              cron:
-                index === 9
-                  ? null
-                  : [
-                      '30 7 * * 1-5',
-                      '',
-                      '0 9 * * 1',
-                      '',
-                      '',
-                      '',
-                      '5 * * * *',
-                      '0 6 * * *',
-                      '',
-                      '',
-                      '0 18 * * *',
-                    ][index] || '0 * * * *',
-              intervalSeconds: index === 9 ? 1800 : null,
-              runAt: null,
-              timezone: index === 7 ? 'America/New_York' : index === 6 ? 'UTC' : 'Europe/Berlin',
+              url: `http://localhost:4000/hooks/demo-token-trg-${index + 1}-0000000000000000`,
+              requireSignature: index === 3,
             }
           : null,
-      webhookUrl: type === 'webhook' ? `https://triggerx.example.com/hooks/trg_${index + 1}` : null,
       inputMapping:
-        type === 'webhook' ? { input: '{{payload.body}}' } : { input: 'Latest items from the feed' },
-      retry: { maxAttempts: 3, backoffSeconds: 30 },
+        type === 'webhook'
+          ? { input: { source: 'template' as const, template: '{{ payload.body }}' } }
+          : type === 'event'
+            ? { input: { source: 'template' as const, template: '{{ upstream.output }}' } }
+            : { input: { source: 'static' as const, value: 'Latest items from the feed' } },
+      retry: {
+        maxAttempts: 3,
+        backoff: 'exponential' as const,
+        initialDelaySeconds: 30,
+        maxDelaySeconds: 600,
+      },
       timeoutSeconds: 120,
       concurrencyPolicy: index % 2 === 0 ? 'skip_if_running' : 'allow',
+      outputActions:
+        index === 1
+          ? [
+              { type: 'store' as const },
+              {
+                type: 'webhook' as const,
+                url: 'https://hooks.example.com/tickets',
+                headers: {},
+                bodyTemplate: null,
+              },
+            ]
+          : [{ type: 'store' as const }],
+      createdAt: iso(now - (index + 20) * DAY),
       recentRuns: [],
     };
   });
@@ -397,7 +447,14 @@ export function createFixtures(nowDate: Date = new Date()): MockFixtures {
       id: runId,
       status,
       trigger: { id: trigger.id, name: trigger.name, type: trigger.type },
-      target: trigger.target,
+      source: index % 5 === 4 ? 'manual' : trigger.type,
+      target: {
+        type: trigger.target.type,
+        id: trigger.target.id,
+        name: trigger.target.name,
+        version: trigger.target.type === 'prompt' ? (trigger.target.version ?? 1) : null,
+      },
+      chainDepth: trigger.type === 'event' ? 1 : 0,
       attempt,
       maxAttempts: 3,
       createdAt: iso(createdAt),

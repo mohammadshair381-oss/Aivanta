@@ -61,6 +61,8 @@ export async function startLiveStack(): Promise<() => Promise<void>> {
       MONGODB_DB_NAME: `e2e_live_${randomBytes(4).toString('hex')}`,
       API_PORT: String(LIVE_API_PORT),
       WEB_ORIGINS: LIVE_WEB_URL,
+      // Webhook URLs shown in the UI point at this API, so the journey can call them.
+      PUBLIC_API_URL: LIVE_API_URL,
       LOG_LEVEL: 'warn',
       AUTH_RATE_LIMIT_PER_15_MIN: '1000',
       // A throwaway key for this run, so provider keys can be stored encrypted.

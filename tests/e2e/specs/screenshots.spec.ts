@@ -12,7 +12,7 @@ const outputDir = path.resolve(
   'docs',
   'screenshots',
   // Folder per phase, e.g. SCREENSHOTS_DIR=phase-3 pnpm screenshots (default: latest UI review).
-  process.env.SCREENSHOTS_DIR ?? 'phase-5',
+  process.env.SCREENSHOTS_DIR ?? 'phase-6',
 );
 
 const VIEWPORTS = [
@@ -100,6 +100,59 @@ for (const viewport of VIEWPORTS) {
       await page.getByRole('tab', { name: /Versions/ }).click();
       await expect(page.getByLabel(/Changes from version/)).toBeVisible();
       await shot('prompt-versions');
+    });
+  }
+}
+
+// Trigger wizard steps and the webhook tab (Phase 6).
+for (const viewport of VIEWPORTS) {
+  for (const theme of ['light', 'dark'] as const) {
+    test(`@screenshots trigger wizard ${viewport.name} ${theme}`, async ({ page }) => {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      await prepare(page, { theme });
+      const shot = (name: string) =>
+        page.screenshot({
+          path: path.join(outputDir, `${name}--${viewport.name}--${theme}.jpg`),
+          fullPage: true,
+          type: 'jpeg',
+          quality: 70,
+          animations: 'disabled',
+        });
+      const next = async (step: string) => {
+        await page.getByRole('button', { name: 'Continue' }).click();
+        await expect(page.getByRole('heading', { level: 2, name: step })).toBeVisible();
+      };
+
+      await open(page, '/triggers/new', 'New trigger');
+      await page.getByRole('combobox', { name: 'Timezone' }).fill('Europe/Berlin');
+      await expect(page.getByTestId('schedule-description')).toHaveText(/Europe\/Berlin/);
+      await shot('trigger-wizard-1-when');
+      await next('What');
+      await page.getByRole('combobox', { name: 'Prompt' }).click();
+      await page.getByRole('option', { name: 'Daily news digest' }).click();
+      await shot('trigger-wizard-2-target');
+      await next('Inputs');
+      await page.getByRole('combobox', { name: 'How input is filled' }).click();
+      await page.getByRole('option', { name: 'Template' }).click();
+      await page
+        .getByRole('textbox', { name: 'Template for input' })
+        .fill('Headlines for {{ trigger.firedAt }}');
+      await shot('trigger-wizard-3-inputs');
+      await next('Policies');
+      await page.getByRole('switch', { name: /Send the result to a URL/ }).click();
+      await shot('trigger-wizard-4-policies');
+      await page.getByRole('textbox', { name: 'URL' }).fill('https://hooks.example.com/digest');
+      await next('Review');
+      await page.getByRole('textbox', { name: 'Name' }).fill('Weekday digest');
+      await shot('trigger-wizard-5-review');
+
+      await open(page, '/triggers/trg_2', 'Ticket webhook');
+      await page.getByRole('tab', { name: 'Webhook' }).click();
+      await page.getByRole('button', { name: 'Show secret' }).click();
+      await expect(page.getByLabel('Signing secret', { exact: true })).toContainText('whsec_');
+      await shot('trigger-webhook');
+      await page.getByRole('tab', { name: 'Runs' }).click();
+      await shot('trigger-runs');
     });
   }
 }

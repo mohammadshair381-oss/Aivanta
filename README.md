@@ -70,6 +70,8 @@ pnpm dev          # web + api + worker
 
 In development the API applies database migrations and indexes at startup (`DB_AUTO_MIGRATE`); production deployments run `pnpm db:migrate` and `pnpm db:indexes` explicitly.
 
+Webhook triggers receive requests at `<PUBLIC_API_URL>/hooks/<token>`. Set `PUBLIC_API_URL` in `apps/api/.env` to the address other systems use to reach the API (default `http://localhost:4000`). Related limits: `WEBHOOK_MAX_BODY_KB` (default 256), `WEBHOOK_RATE_LIMIT_PER_MINUTE` per webhook URL (default 60) and `SCHEDULE_MIN_INTERVAL_SECONDS` (default 30). Until the execution engine arrives (Phase 8), firing a trigger records a queued run but does not execute it yet.
+
 Run one app alone with `pnpm dev:web`, `pnpm dev:api` or `pnpm dev:worker`.
 
 To explore the dashboard without a database or API, run the web app in mock mode — it serves realistic sample data from an in-browser mock of the REST API:

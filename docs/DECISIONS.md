@@ -185,3 +185,42 @@ Format: context → decision → consequences. Newest last. Changing an accepted
 - **Diff** is a small line-based LCS in `packages/shared` (no dependency); the web compares two version snapshots field by field.
 
 **Consequences.** The template language can grow (e.g. more filters) without breaking existing templates; anything that would execute code stays out. The editor imports the template engine through `@triggerx/core/template` (pure, no Node built-ins), so mock mode and the API render identically.
+
+## ADR-021 — Claude Code skills and plugins used to build TriggerX
+
+**Status:** Accepted (2026-11-29, at the user's request)
+
+**Context.** The user asked to install five repositories of Claude Code skills/plugins for use while building the project. Skills are instructions (and sometimes scripts) the assistant follows, so each was downloaded into `.cache/skill-sources/` (git-ignored) and read before anything was activated.
+
+**Decision.**
+
+| Source (commit reviewed) | What it is | How it is installed |
+|---|---|---|
+| `AbdullahHameedKhan/karpathy-ponytail-skills` (`8869387`) | `karpathy-ponytail` skill: think before coding, simplest-solution ladder, surgical changes, goal-driven verification. Instructions only | Project skill: `.claude/skills/karpathy-ponytail/` |
+| `heydamir/unslop` (`620163e`, CC BY 4.0) | `unslop` skill: UI polish passes against "AI-looking" design. Optional scripts (`snapshot.mjs`, `story.mjs`) use Playwright/ffmpeg and only run when asked | Project skill: `.claude/skills/unslop/` (with its LICENSE and credits) |
+| `google/elephant-goldfish-model` (`4693375`, Apache-2.0) | `egm` plugin: design-doc brainstorm/draft and fresh-context ("goldfish") review agents. No hooks or MCP servers; skills are user-invoked only | Plugin `egm@egm` via project `.claude/settings.json`, marketplace **pinned to the reviewed commit** |
+| `anthropics/claude-plugins-official` | Anthropic's official marketplace (317 plugins) | Marketplace registered in project settings; enabled by the user's choice: `frontend-design` (UI guidance) and `claude-security` (threat model, vulnerability scans; its hooks only guard its own agents and suggest a scan after `git push`) |
+| `Panniantong/Agent-Reach` (`8d9ecc1`, v1.6.1, MIT) | Read-only CLI for GitHub, YouTube, Reddit, X, Bilibili and other platforms, with a private headless browser; can reuse a site login from Chrome when the OpenCLI extension is connected | **User-level install, approved by the user 2026-11-29:** `uv` via `pip install --user uv` (not the piped install script), then `uv tool install` from the reviewed clone (not an unpinned release). Executable `~/.local/bin/agent-reach.exe` (PATH not modified); data and private tools in `~/.agent-reach`; skill linked to `~/.claude/skills/agent-reach` only — Cursor, Gemini, Copilot and Codex skill folders explicitly excluded. Default channels: web, GitHub, YouTube, Bilibili, V2EX |
+
+Vendored skill files are kept identical to upstream (excluded from Prettier). Using Agent-Reach against real websites remains user-initiated: TriggerX's own tests never call it, and CLAUDE.md's rule against automating third-party sites without approval still applies to project work. Updating a skill means re-downloading, reading the diff, and bumping the commit here.
+
+**Consequences.** Project skills load in every Claude Code session for this repository. The EGM plugin is installed by Claude Code into its own plugin cache when the project is trusted (`/plugin` shows it). Skills never override CLAUDE.md: approval boundaries, phase rules and the locked stack still apply.
+
+## ADR-022 — Triggers: schedules, input mapping, webhooks and deduplicated runs
+
+**Status:** Accepted (2026-11-29)
+
+**Context.** Phase 6 defines *when* something runs and *what* runs. The definitions must stay valid for the Phase 7 scheduler and the Phase 8 executor, and inbound webhooks are the first public, unauthenticated endpoint.
+
+**Decision.**
+- **Schedule math in `packages/core/src/triggers/schedule.ts`**, shared by the API preview, the web wizard (mock mode) and, from Phase 7, the scheduler, so the preview shows exactly what will fire. Dependencies: **Luxon 3** (IANA timezones, DST-correct wall-clock conversion), **cron-parser 5** (`CronExpressionParser.parse(expr, { tz, currentDate })`), **cronstrue 3** (human-readable descriptions with a 24-hour clock). All three are pure JavaScript and browser-safe. Cron is the standard 5-field form plus `@daily`-style aliases; seconds fields are rejected. Intervals below `SCHEDULE_MIN_INTERVAL_SECONDS` (default 30) and one-time dates in the past are rejected.
+- **Schedules are a discriminated union** (`cron | interval | once`) with timezone, optional start/end and max runs. Interval slots sit on a grid anchored at the start date (or creation time), so they stay stable after restarts.
+- **Input mapping** gives each target variable a static value or a template over the firing context (`payload`, `trigger`, `upstream`), rendered with the Phase 5 template engine. The roots allowed depend on the trigger type, for example `payload` only for manual and webhook triggers. A template that is a single expression passes the raw value through (an object stays an object). Mappings are validated against the target prompt's variables at save time. Manual triggers may leave required variables to the "Run now" input.
+- **Targets:** prompts only, with `latest` or a pinned version. Browser tasks and workflows are in the schema but rejected until Phases 9 and 10.
+- **Chains:** event triggers and `chain` output actions form a graph; a save that would close a cycle is rejected with its path (e.g. "B → C → A → B"). Runs carry `chainDepth`, enforced at runtime (Phase 8) against `DEFAULT_MAX_CHAIN_DEPTH` = 5.
+- **Webhooks:** each trigger gets a 256-bit random URL token and signing secret. The token is looked up by its SHA-256 hash, and both values are stored encrypted with the keyring (AAD bound to workspace, trigger and part). Optional HMAC-SHA256 signatures follow the common `sha256=<hex>` scheme over `"<unix timestamp>.<raw body>"`, sent in `X-TriggerX-Signature` and `X-TriggerX-Timestamp` and checked in constant time with a 5-minute tolerance. The receiver is mounted before the JSON parser and needs no session or CSRF. It reads the raw body (limit `WEBHOOK_MAX_BODY_KB`, default 256) and accepts JSON or text. Each URL token has its own rate limit (`WEBHOOK_RATE_LIMIT_PER_MINUTE`). It answers `202 {runId, status, duplicate}`, or 401, 404, 409 (trigger off), 413, 415, 422 or 429. URL and secret can each be replaced on their own.
+- **Deduplicated run creation:** each firing inserts a `queued` run with a full input snapshot and an idempotency key (`manual:<trigger>:<key>`, `webhook:<trigger>:<Idempotency-Key>`, and from Phase 7 `schedule:<trigger>:<slot>`). A unique `{workspaceId, idempotencyKey}` index enforces the key; a duplicate insert returns the existing run with `duplicate: true`. Without a client key a random one is used, so a plain retry creates a new run. Runs stay `queued` until the Phase 8 executor and reconciler pick them up.
+- **Output actions** (store, outbound webhook with headers and body template, chain) are validated at save time. Outbound URLs go through the SSRF guard with private addresses refused, reserved headers cannot be set, and body templates may use only `output`, `run` and `trigger`. Delivery is Phase 8, at-least-once, with an `Idempotency-Key` header (§2.6).
+- **Wizard UI** (type → target → inputs → policies → review) checks each step before moving on; schedules are also checked on the server, through the preview endpoint. A trigger's type is fixed after creation; duplicating starts a disabled copy with a new webhook URL and without chain actions.
+
+**Consequences.** The Phase 7 scheduler reuses `nextFireTimes` and only has to add the firing loop, the slot key and misfire policies. Webhook senders that need exactly one run per event must send `Idempotency-Key`; this is documented on the webhook tab and will be in RELIABILITY.md (Phase 8).

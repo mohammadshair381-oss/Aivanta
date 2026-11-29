@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { idSchema, isoDateTimeSchema, paginatedSchema } from './common';
+import { idSchema, isoDateTimeSchema, listQuerySchema, paginatedSchema } from './common';
 import { errorCategorySchema, runStatusSchema, targetTypeSchema, triggerTypeSchema } from './enums';
 
 export const runErrorSchema = z.object({ category: errorCategorySchema, message: z.string() });
@@ -9,7 +9,17 @@ export const runSummarySchema = z.object({
   id: idSchema,
   status: runStatusSchema,
   trigger: z.object({ id: idSchema, name: z.string(), type: triggerTypeSchema }).nullable(),
-  target: z.object({ type: targetTypeSchema, id: idSchema, name: z.string() }),
+  /** How the run was started: a trigger firing (by type) or "Run now". */
+  source: triggerTypeSchema,
+  /** `version` is the target version the run uses (null until it is resolved). */
+  target: z.object({
+    type: targetTypeSchema,
+    id: idSchema,
+    name: z.string(),
+    version: z.number().int().nullable(),
+  }),
+  /** 0 for a direct firing; +1 for each event/chain hop (the engine enforces a maximum). */
+  chainDepth: z.number().int().min(0),
   attempt: z.number().int().min(0),
   maxAttempts: z.number().int().min(1),
   createdAt: isoDateTimeSchema,
@@ -62,3 +72,9 @@ export const runDetailSchema = runSummarySchema.extend({
 export type RunDetail = z.infer<typeof runDetailSchema>;
 
 export const runListSchema = paginatedSchema(runSummarySchema);
+
+export const runListQuerySchema = listQuerySchema.extend({
+  status: runStatusSchema.optional(),
+  triggerId: idSchema.optional(),
+});
+export type RunListQuery = z.infer<typeof runListQuerySchema>;

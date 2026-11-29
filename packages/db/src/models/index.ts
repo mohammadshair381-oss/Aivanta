@@ -26,13 +26,17 @@ import {
   promptVersionSchema,
 } from './prompts';
 import { type ProviderConnectionDoc, providerConnectionSchema } from './providers';
+import { type RunDoc, runSchema } from './runs';
 import { type SystemInfo, systemInfoSchema } from './system-info';
+import { type TriggerDoc, triggerSchema } from './triggers';
 
 export * from './identity';
 export * from './operations';
 export * from './prompts';
 export * from './providers';
+export * from './runs';
 export * from './system-info';
+export * from './triggers';
 export * from './workspace-scope';
 
 export interface Models {
@@ -48,6 +52,8 @@ export interface Models {
   Prompt: Model<PromptDoc>;
   PromptVersion: Model<PromptVersionDoc>;
   PlaygroundRun: Model<PlaygroundRunDoc>;
+  Trigger: Model<TriggerDoc>;
+  Run: Model<RunDoc>;
 }
 
 /** Register every model on a connection. Each phase adds its models here. */
@@ -68,5 +74,7 @@ export function registerModels(connection: Connection): Models {
     Prompt: connection.model<PromptDoc>('Prompt', promptSchema),
     PromptVersion: connection.model<PromptVersionDoc>('PromptVersion', promptVersionSchema),
     PlaygroundRun: connection.model<PlaygroundRunDoc>('PlaygroundRun', playgroundRunSchema),
+    Trigger: connection.model<TriggerDoc>('Trigger', triggerSchema),
+    Run: connection.model<RunDoc>('Run', runSchema),
   };
 }

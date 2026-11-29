@@ -57,14 +57,25 @@ export const routes: RouteObject[] = [
           {
             path: 'new',
             handle: handle('New trigger'),
-            lazy: () => import('@/pages/triggers/trigger-editor-page'),
+            lazy: () => import('@/pages/triggers/trigger-wizard-page'),
             HydrateFallback: PageSkeleton,
           },
           {
             path: ':triggerId',
-            handle: handle('Edit trigger'),
-            lazy: () => import('@/pages/triggers/trigger-editor-page'),
-            HydrateFallback: PageSkeleton,
+            handle: handle('Trigger'),
+            children: [
+              {
+                index: true,
+                lazy: () => import('@/pages/triggers/trigger-detail-page'),
+                HydrateFallback: PageSkeleton,
+              },
+              {
+                path: 'edit',
+                handle: handle('Edit'),
+                lazy: () => import('@/pages/triggers/trigger-wizard-page'),
+                HydrateFallback: PageSkeleton,
+              },
+            ],
           },
         ],
       },

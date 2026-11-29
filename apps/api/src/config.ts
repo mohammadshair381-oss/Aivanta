@@ -1,4 +1,4 @@
-import { Keyring } from '@triggerx/core';
+import { DEFAULT_MAX_CHAIN_DEPTH, Keyring } from '@triggerx/core';
 import type { ApiEnv } from './env';
 
 const MINUTE = 60_000;
@@ -30,7 +30,24 @@ export interface ApiConfig {
     /** Hard timeout for a prompt playground run (P5-07: 60 s). */
     playgroundTimeoutMs: number;
   };
+  triggers: {
+    /** Base URL for webhook links, e.g. https://api.example.com (no trailing slash). */
+    publicApiUrl: string;
+    minIntervalSeconds: number;
+    webhookMaxBytes: number;
+    /** Inbound webhook requests per trigger per minute. */
+    webhooksPerMinute: number;
+    maxChainDepth: number;
+  };
 }
+
+export const DEFAULT_TRIGGER_SETTINGS = {
+  publicApiUrl: 'http://localhost:4000',
+  minIntervalSeconds: 30,
+  webhookMaxBytes: 256 * 1024,
+  webhooksPerMinute: 60,
+  maxChainDepth: DEFAULT_MAX_CHAIN_DEPTH,
+};
 
 export const DEFAULT_PROVIDER_SETTINGS = {
   testTimeoutMs: 30_000,
@@ -71,5 +88,12 @@ export function configFromEnv(env: ApiEnv): ApiConfig {
       ? Keyring.fromStrings(env.TRIGGERX_MASTER_KEY, env.TRIGGERX_MASTER_KEY_PREVIOUS)
       : null,
     providers: DEFAULT_PROVIDER_SETTINGS,
+    triggers: {
+      publicApiUrl: env.PUBLIC_API_URL.replace(/\/+$/, ''),
+      minIntervalSeconds: env.SCHEDULE_MIN_INTERVAL_SECONDS,
+      webhookMaxBytes: env.WEBHOOK_MAX_BODY_KB * 1024,
+      webhooksPerMinute: env.WEBHOOK_RATE_LIMIT_PER_MINUTE,
+      maxChainDepth: DEFAULT_MAX_CHAIN_DEPTH,
+    },
   };
 }

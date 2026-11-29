@@ -12,3 +12,6 @@ playwright-report
 pnpm-lock.yaml
 # Planning/progress docs are hand-formatted (wide tables) — not auto-formatted
 *.md
+
+# Third-party Claude Code skills, kept identical to their reviewed upstream copies
+.claude/skills/

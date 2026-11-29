@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { useRuns } from '@/lib/api/hooks';
 import {
+  RUN_SOURCE_LABELS,
   RUN_STATUS_LABELS,
   TARGET_TYPE_LABELS,
   formatCost,
@@ -100,7 +101,12 @@ export function RunsPage() {
       header: 'Trigger',
       hideBelow: 'md',
       sortValue: (r) => r.trigger?.name,
-      cell: (r) => r.trigger?.name ?? 'Manual',
+      cell: (r) => (
+        <div className="min-w-0">
+          <p>{r.trigger?.name ?? 'Manual'}</p>
+          <p className="text-xs text-muted-foreground">{RUN_SOURCE_LABELS[r.source]}</p>
+        </div>
+      ),
     },
     {
       id: 'duration',
