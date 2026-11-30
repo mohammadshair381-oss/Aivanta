@@ -5,6 +5,10 @@
 // At the end it checks: no lost runs, no stuck runs, no duplicate runs per idempotency key, every
 // re-execution recorded as an attempt and caused by an injected kill, and worker memory growth.
 // The report goes to docs/reports/phase-8-soak.md. Run with `pnpm soak`.
+//
+// SOAK_FINAL=1 (P12-09, `pnpm soak:final`) runs the *production builds* (dist/, NODE_ENV=production)
+// and adds browser task runs against the local fixture site and workflow runs; the report goes to
+// docs/reports/final-soak.md. Build first with `pnpm build`.
 import { type ChildProcess, fork } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -13,8 +17,10 @@ import { fileURLToPath } from 'node:url';
 import { generateMasterKey } from '@triggerx/core';
 import { createDatabase } from '@triggerx/db';
 import { childProcessEnv, startTestReplSet } from '@triggerx/db/testing';
+import { finalWorkloadChecks, setupFinalWorkload } from './final-workload';
 
-const MINUTES = Number(process.env.SOAK_MINUTES ?? 60);
+const FINAL = process.env.SOAK_FINAL === '1';
+const MINUTES = Number(process.env.SOAK_MINUTES ?? (FINAL ? 240 : 60));
 const KILL_EVERY_MS = Number(process.env.SOAK_KILL_EVERY_MS ?? 7 * 60_000);
 const API_PORT = 4020;
 const API = `http://localhost:${API_PORT}`;
@@ -28,9 +34,10 @@ const log = (message: string, data: Record<string, unknown> = {}) =>
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function spawnApp(dir: string, env: Record<string, string>, name: string) {
-  const child = fork(path.join(dir, 'src', 'main.ts'), [], {
+  // The final soak runs the bundles a deployment runs; the Phase 8 soak runs the sources.
+  const child = fork(path.join(dir, FINAL ? 'dist/main.js' : 'src/main.ts'), [], {
     cwd: dir,
-    execArgv: ['--import', 'tsx'],
+    execArgv: FINAL ? [] : ['--import', 'tsx'],
     env: childProcessEnv(env),
     stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
   });
@@ -49,7 +56,30 @@ async function main() {
   const replSet = await startTestReplSet();
   const dbName = `soak_${randomBytes(4).toString('hex')}`;
   const masterKey = generateMasterKey('soak');
-  const base = { NODE_ENV: 'test', MONGODB_URI: replSet.uri, MONGODB_DB_NAME: dbName, LOG_LEVEL: 'warn' };
+  const base = {
+    NODE_ENV: FINAL ? 'production' : 'test',
+    MONGODB_URI: replSet.uri,
+    MONGODB_DB_NAME: dbName,
+    LOG_LEVEL: 'warn',
+    // Screenshots of the final soak's browser runs stay inside the project.
+    ARTIFACTS_DIR: path.join(root, '.data', 'soak-artifacts', dbName),
+  };
+
+  // The local fixture website browser tasks open (final soak only; no third-party site is used).
+  let site: ChildProcess | null = null;
+  let siteUrl = '';
+  if (FINAL) {
+    site = fork(path.join(root, 'tests', 'e2e', 'fixtures', 'site-server.mjs'), [], {
+      stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+    });
+    siteUrl = await new Promise<string>((resolve, reject) => {
+      site?.on(
+        'message',
+        (m: { type?: string; url?: string }) => m.type === 'ready' && m.url && resolve(m.url),
+      );
+      site?.once('exit', (code) => reject(new Error(`fixture site exited (${code})`)));
+    });
+  }
 
   const api = spawnApp(
     apiDir,
@@ -87,6 +117,7 @@ async function main() {
         RECOVERY_INTERVAL_MS: '2000',
         HEARTBEAT_INTERVAL_MS: '5000',
         TRIGGERX_MASTER_KEY: masterKey,
+        PLAYWRIGHT_BROWSERS_PATH: path.join(root, '.cache', 'ms-playwright'),
       },
       id,
     );
@@ -231,7 +262,8 @@ async function main() {
     timeoutSeconds: 10,
     retry: { maxAttempts: 1, backoff: 'fixed', initialDelaySeconds: 1, maxDelaySeconds: 1 },
   });
-  log('setup done', { minutes: MINUTES });
+  if (FINAL) scheduleIds.push(...(await setupFinalWorkload(call, siteUrl, echo)).scheduleIds);
+  log('setup done', { minutes: MINUTES, final: FINAL });
 
   // ── Load ──
   const accepted = new Set<string>();
@@ -399,16 +431,17 @@ async function main() {
       growth < 0.2,
       `${warm?.rssMb ?? '?'} MB → ${last?.rssMb ?? '?'} MB (${(growth * 100).toFixed(1)} %)`,
     ],
+    ...(FINAL ? finalWorkloadChecks(runs) : []),
   ] as const;
   const passed = checks.every(([, ok]) => ok);
 
-  const report = `# Phase 8 soak test
+  const report = `# ${FINAL ? 'Final soak test (P12-09)' : 'Phase 8 soak test'}
 
 - **Date:** ${startedAt.toISOString().slice(0, 10)}
 - **Result:** ${passed ? '✅ passed' : '❌ failed'}
 - **Duration:** ${MINUTES} minutes of load, then draining (schedules turned off, in-flight runs finished)
-- **Setup:** real API process + 3 worker processes (each WORKER_CONCURRENCY 8, lease 10 s), in-memory MongoDB replica set, Mock provider (no real AI calls)
-- **Workload:** 4 schedules every 10 s and 1 slow schedule every 15 s; an inbound webhook every 3 s (every 10th sent twice with the same Idempotency-Key) chained to an event trigger; a retryable failing prompt every 15 s (2 attempts); a 15 s prompt with a 10 s timeout every 30 s
+- **Setup:** real API process + 3 worker processes (each WORKER_CONCURRENCY 8, lease 10 s), in-memory MongoDB replica set, Mock provider (no real AI calls)${FINAL ? '; **production builds** (`dist/main.js`, `NODE_ENV=production`)' : ''}
+- **Workload:** 4 schedules every 10 s and 1 slow schedule every 15 s; an inbound webhook every 3 s (every 10th sent twice with the same Idempotency-Key) chained to an event trigger; a retryable failing prompt every 15 s (2 attempts); a 15 s prompt with a 10 s timeout every 30 s${FINAL ? '; a browser task (headless Chromium reading the local fixture shop) every 30 s; a workflow (transform → prompt → end) every 20 s' : ''}
 - **Faults:** a worker hard-killed (SIGKILL) every ${Math.round(KILL_EVERY_MS / 60_000)} minutes and restarted 3 s later (${kills.length} kills); worker 0 was never killed and is the memory reference
 
 ## Checks
@@ -440,12 +473,18 @@ ${kills.map((k) => `- ${k.at}: ${k.workerId}`).join('\n') || '- none'}
 ${rss.map((s) => `${s.minute}:${s.rssMb}`).join(' · ')}
 `;
   mkdirSync(path.join(root, 'docs', 'reports'), { recursive: true });
-  const reportPath = path.join(root, 'docs', 'reports', process.env.SOAK_REPORT ?? 'phase-8-soak.md');
+  const reportPath = path.join(
+    root,
+    'docs',
+    'reports',
+    process.env.SOAK_REPORT ?? (FINAL ? 'final-soak.md' : 'phase-8-soak.md'),
+  );
   writeFileSync(reportPath, report);
   log('report written', { reportPath, passed });
 
   for (const child of workers.values()) child.send({ type: 'shutdown' });
   api.child.send({ type: 'shutdown' });
+  site?.send({ type: 'shutdown' });
   await sleep(5_000);
   for (const child of [...workers.values(), api.child]) if (child.exitCode === null) child.kill('SIGKILL');
   await db.disconnect();

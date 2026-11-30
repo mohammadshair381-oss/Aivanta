@@ -7,6 +7,7 @@ import {
   type RunDoc,
   type RunLogDoc,
   type RunStepDoc,
+  type RunSummaryDoc,
   type TriggerDoc,
   type TriggerScheduleDoc,
   scheduleFromDoc,
@@ -97,7 +98,7 @@ export function toTriggerSummary(doc: TriggerDoc, lookups: Lookups): TriggerSumm
   };
 }
 
-export function toRunSummary(doc: RunDoc, lookups: Pick<Lookups, 'triggers'>): RunSummary {
+export function toRunSummary(doc: RunSummaryDoc, lookups: Pick<Lookups, 'triggers'>): RunSummary {
   const triggerId = doc.triggerId?.toString() ?? null;
   return {
     id: doc._id.toString(),

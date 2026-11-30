@@ -1,0 +1,18 @@
+# Keep images small and free of secrets: no dependencies, caches, build output or env files.
+**/node_modules
+.pnpm-store
+.cache
+.data
+.turbo
+**/dist
+**/dist-*
+**/coverage
+**/test-results
+**/playwright-report
+**/.env
+**/.env.*
+!**/.env.example
+deploy/env/*.env
+docs/screenshots
+.git
+.claude

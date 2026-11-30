@@ -1,6 +1,6 @@
 {
   "name": "@triggerx/web",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "TriggerX dashboard (React 19 + Vite SPA)",
   "type": "module",
@@ -8,6 +8,7 @@
     "dev": "vite",
     "build": "vite build && node scripts/check-bundle.mjs",
     "preview": "vite preview",
+    "start": "node serve.mjs",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run"

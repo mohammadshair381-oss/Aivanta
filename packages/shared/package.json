@@ -1,6 +1,6 @@
 {
   "name": "@triggerx/shared",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "API contracts (zod schemas), enums and pure utilities shared by web and api",
   "type": "module",

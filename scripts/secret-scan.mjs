@@ -40,7 +40,7 @@ const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclud
 const findings = [];
 for (const file of files) {
   const base = path.basename(file);
-  if (/^\.env(\..*)?$/.test(base) && !base.endsWith('.example')) {
+  if ((/^\.env(\..*)?$/.test(base) || base.endsWith('.env')) && !base.endsWith('.example')) {
     findings.push(`${file}: an environment file must never be committed`);
     continue;
   }

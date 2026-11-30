@@ -259,6 +259,10 @@ When stopping, add the blocker to PROGRESS.md → "Blockers & pending approvals"
 | `pnpm browsers:install` | Download Playwright Chromium into `.cache/ms-playwright` (project-local) |
 | `pnpm browser:capture-session` | Local headed "capture login" that saves an encrypted browser session profile (Phase 9) |
 | `pnpm soak` | Soak test (API + 3 workers, Mock provider, injected kills; `SOAK_MINUTES`, default 60) → `docs/reports/` |
+| `pnpm soak:final` / `pnpm perf` | Release soak on the production builds (4 h default) / performance budgets → `docs/reports/` (Phase 12) |
+| `pnpm start:api` / `start:worker` / `start:web` | Run the production builds (Phase 12) |
+| `pnpm admin:bootstrap` / `openapi:export` | First admin from the command line / regenerate `docs/api/openapi.json` (Phase 12) |
+| `pnpm test:e2e:cross-browser` | UI E2E suite on Chromium, Firefox and WebKit (Phase 12) |
 | `pnpm setup:node` | Windows: fetch the pinned project-local Node 24.22.3 (auto-used when system Node < 24.22 — ADR-013) |
 | `pnpm secrets:generate-key` / `secrets:rotate` | Create a master key / re-encrypt stored secrets under the current key (ADR-018) |
 | `pnpm secrets:scan` | Repository secret scan (credential shapes, committed `.env` files); part of `pnpm verify` (ADR-027) |

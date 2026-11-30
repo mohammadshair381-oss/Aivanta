@@ -2,7 +2,7 @@
 
 Self-hosted automation platform that runs AI work on autopilot: connect AI providers, write versioned prompts, attach them to schedules, webhooks or events, and let a 24/7 worker run them reliably — with browser automation, visual workflows and monitoring.
 
-> Status: under active development. See [docs/PROGRESS.md](docs/PROGRESS.md) for the current phase and [docs/PROJECT_ROADMAP.md](docs/PROJECT_ROADMAP.md) for the plan.
+> Status: v1.0.0, release-ready for self-hosting. Using it: [docs/USER_GUIDE.md](docs/USER_GUIDE.md). Deploying it: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Running it: [docs/OPERATIONS.md](docs/OPERATIONS.md). Build history: [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Architecture at a glance
 
@@ -88,20 +88,40 @@ To explore the dashboard without a database or API, run the web app in mock mode
 # PowerShell: $env:VITE_API_MODE="mock"; pnpm dev:web     Git Bash: VITE_API_MODE=mock pnpm dev:web
 ```
 
+## Production
+
+Deployments run the production builds, not `pnpm dev`. In short (details, Atlas setup, TLS and Windows services in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)):
+
+```bash
+pnpm install --frozen-lockfile && pnpm build      # web (set VITE_API_URL) + api + worker; the build checks each server bundle starts
+pnpm db:migrate && pnpm db:indexes                # idempotent: run on every deploy
+pnpm admin:bootstrap < admin-password.txt         # first admin (BOOTSTRAP_ADMIN_EMAIL / _NAME); no-op once users exist
+pnpm start:api; pnpm worker:supervise; pnpm start:web
+```
+
+With Docker: `docker-compose.yml` and `deploy/docker/` (API, worker with Chromium, nginx web), connecting to MongoDB Atlas through `deploy/env/*.env`. A PM2 process file is in `deploy/pm2/`.
+
 ## Commands
 
 | Command | Purpose |
 |---|---|
 | `pnpm dev` / `dev:web` / `dev:api` / `dev:worker` | Run the apps in watch mode |
+| `pnpm build` | Production builds; the API and worker bundles are smoke-checked after building |
+| `pnpm start:api` / `start:worker` / `start:web` | Run the production builds (the web app through the dependency-free `apps/web/serve.mjs`) |
+| `pnpm admin:bootstrap` | Create the workspace and first admin from the command line (password on stdin); does nothing once users exist |
 | `pnpm verify` | Full quality gate: boundary check, secret scan, formatting, lint, typecheck, tests, build (incl. bundle budget), E2E |
 | `pnpm test` | Unit + integration tests (uses an in-memory MongoDB replica set, never Atlas) |
 | `pnpm coverage` | Line coverage per package, checked against the targets (≥ 80 % packages and the worker's engine and scheduler, ≥ 70 % API) |
 | `pnpm test:e2e` | Playwright end-to-end tests of the dashboard (production build in mock mode; Chromium is downloaded into `.cache/ms-playwright`) |
+| `pnpm test:e2e:cross-browser` | The UI suite on Chromium, Firefox and WebKit (browsers downloaded into `.cache/ms-playwright`) |
 | `pnpm screenshots` | Regenerate the UI review screenshots in `docs/screenshots/` |
 | `pnpm worker:supervise` | Run the worker under a supervisor: restart after crashes (with backoff), recycle above `SUPERVISOR_MAX_RSS_MB` (default 512). Installs no OS service |
 | `pnpm browsers:install` | Download Chromium for browser tasks into `.cache/ms-playwright` (project-local) |
 | `pnpm browser:capture-session -- --name <name> --url <login page>` | Sign in by hand in a local browser window and save the session (encrypted) for browser tasks |
 | `pnpm soak` | Soak test: API + 3 workers on an in-memory database with the Mock provider and injected worker kills for `SOAK_MINUTES` (default 60); writes `docs/reports/phase-8-soak.md` |
+| `pnpm soak:final` | The release soak: production builds, every trigger type plus browser and workflow runs, worker kills, 4 hours by default; writes `docs/reports/final-soak.md` (run `pnpm build` first) |
+| `pnpm perf` | Performance check on the production builds (50 virtual users, dashboard LCP, bundle size); writes `docs/reports/performance.md` |
+| `pnpm openapi:export` | Regenerate the API reference `docs/api/openapi.json` from the route registry (a test fails when it is stale) |
 | `pnpm setup:node` | Windows only: download the pinned project-local Node runtime (used automatically when needed) |
 | `pnpm lint` / `typecheck` / `build` / `format` | Individual checks |
 | `pnpm check:boundaries` | Verify apps never import each other |
@@ -122,3 +142,6 @@ The first `pnpm test` run downloads the MongoDB 8.0 test binary (~770 MB) into `
 - [docs/PROGRESS.md](docs/PROGRESS.md) — live status and verification evidence
 - [docs/DECISIONS.md](docs/DECISIONS.md) — architecture decision records
 - [docs/SECURITY.md](docs/SECURITY.md) — threat model, controls, API tokens, secure configuration, backup and restore
+- [docs/USER_GUIDE.md](docs/USER_GUIDE.md), [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), [docs/OPERATIONS.md](docs/OPERATIONS.md) — using, deploying and running TriggerX
+- [docs/api/openapi.json](docs/api/openapi.json) — the REST API reference
+- [docs/reports/](docs/reports/) — soak, performance and QA reports

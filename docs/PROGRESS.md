@@ -10,9 +10,9 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 
 | | |
 |---|---|
-| **Current phase** | Phase 12: Deployment & Final QA |
-| **State** | Phases 1–11 ✅ complete (2026-11-30; Atlas live checks pending D2). Phase 12 in progress. |
-| **Next action** | Build Phase 12 (no deployment without approval). |
+| **Current phase** | Complete — v1.0.0 release-ready |
+| **State** | All 12 phases ✅ complete (2026-11-30). v1.0.0 tagged locally. Not deployed. |
+| **Next action** | Owner: choose a deployment target from `docs/DEPLOYMENT_HANDOFF.md` (deployment, purchases and pushes need approval); optionally D2 (Atlas dev URI) for the live Atlas checks. |
 | **Last updated** | 2026-11-30 |
 
 ## Phase summary
@@ -30,8 +30,8 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 | 9 | Browser Automation | ✅ | 2026-11-29 | 2026-11-29 | 12 / 12 |
 | 10 | Workflow Automation | ✅ | 2026-11-29 | 2026-11-29 | 12 / 12 |
 | 11 | Monitoring & Security | ✅ | 2026-11-29 | 2026-11-30 | 13 / 13 |
-| 12 | Deployment & Final QA | 🟨 | 2026-11-30 | — | 0 / 14 |
-| | **Total** | | | | **146 / 160** |
+| 12 | Deployment & Final QA | ✅ | 2026-11-30 | 2026-11-30 | 14 / 14 (Docker build pending approval) |
+| | **Total** | | | | **160 / 160** |
 
 ## Blockers & pending approvals
 
@@ -43,6 +43,7 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 | 2026-11-28 | 12 | **D3: load/soak against Atlas** | Deferred until Phase 12. No paid infrastructure or purchases without approval. | ⏸ Deferred to Phase 12 |
 | 2026-11-28 | 4 | **D4: extra providers** | Include Mock and OpenAI-compatible alongside OpenAI, Anthropic, Gemini and OpenRouter | ✅ Approved 2026-11-28 |
 | 2026-11-28 | 1+ | **D5: upgrade system Node.js 24.15.0 → 24.22.x.** Node 24.15 crashes natively (`0xC0000409`) on Windows under concurrent test load. Parallel DB-backed suites: 3/25 runs crashed on 24.15.0 vs 0/25 on a project-local 24.22.3 (ADR-012). Also 2/20 crashed when run one package at a time on 24.15, vs 0/20 on 24.22.3. | **Recommended:** install Node 24.22.3 (or the latest 24.x) system-wide — a system install, so it needs your approval. **Interim (ADR-013):** project scripts automatically run on a checksum-verified Node 24.22.3 in `.cache/node` (project-local, nothing installed system-wide). | ⏸ Awaiting approval (not blocking) |
+| 2026-11-30 | 12 | **D6: meaning of "50 concurrent virtual users" in P12-10.** With users pausing ~1 s between requests (the usual load-test model) the worst API p95 is 24.6 ms (passes, about 6× under the 150 ms budget). With 50 users firing back-to-back with no pause, one API process saturates near 200 requests/s on this laptop (shared with MongoDB, the load generator and Chromium) and the worst p95 is 0.4–1 s; 3 API processes only reach ~290 requests/s because the single local MongoDB becomes the limit. Report: `docs/reports/performance.md`. | **Recommended: A** — accept the 1 s think-time model as the definition of a virtual user (state it in the criterion) and keep the saturation numbers in the report as capacity data (~200 requests/s per API process on this hardware). **B** — keep the no-pause definition: needs deeper changes (fewer auth queries per request via a short auth cache, which delays revocation by seconds; or batching rate-limit writes) and dedicated hardware for MongoDB, and may still not reach 150 ms on one laptop. **C** — accept as a known limitation of v1.0.0. | ✅ Decided 2026-11-30: **A** — virtual users pause about 1 s between requests (P12-10 wording updated in the roadmap; no-pause numbers kept as capacity data) |
 
 ## Known environment facts (checked 2026-11-28)
 
@@ -343,26 +344,33 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 - Atlas: backup/restore, readiness and metrics were verified against the in-memory replica set only; Atlas live checks remain pending D2.
 - Found and fixed during the phase (live E2E): a wrong second-factor code answered 401, which the web app read as an ended session and cleared its CSRF token, so the next attempt failed; wrong codes now answer 400 (regression tests in the API and web suites). Also: the TOTP replay check used an `$or` filter that `sanitizeFilter` rejected; the session middleware overwrote token authentication; API tests did not clear the queue's `jobs` collection between tests; the Phase 8 multi-process test assumed a recovery attempt also follows a lost *last* attempt (that run correctly ends dead-lettered) — the assertion now checks the real invariant; the repository secret scan found fake key shapes written literally in a test (now assembled at runtime); the Phase 6 live journey expected a duplicate webhook answer to report `queued`, but the real worker may already be running the run (now any of queued/running/succeeded).
 
-## Phase 12 — Deployment & Final QA · 🟨 In progress (started 2026-11-30)
+## Phase 12 — Deployment & Final QA · ✅ (2026-11-30)
 
 | ID | Criterion (short) | Status | Evidence |
 |---|---|---|---|
-| P12-01 | Production builds, env templates, fail-fast config | ⬜ | |
-| P12-02 | Dockerfiles + compose with Atlas via env (verified if Docker available) | ⬜ | |
-| P12-03 | PM2 / Windows-service guide (nothing installed) | ⬜ | |
-| P12-04 | Deploy-safe migrate + indexes + bootstrap commands | ⬜ | |
-| P12-05 | CI pipeline definition (local only) | ⬜ | |
-| P12-06 | README, User Guide, Deployment (Atlas), Operations, OpenAPI | ⬜ | |
-| P12-07 | Full regression incl. all 7 core journeys | ⬜ | |
-| P12-08 | Cross-browser E2E (Chromium/Firefox/WebKit) | ⬜ | |
-| P12-09 | ≥ 4 h final soak with injected crashes, report saved | ⬜ | |
-| P12-10 | Performance budgets met (local replica set; Atlas p95 recorded) | ⬜ | |
-| P12-11 | Final a11y audit + keyboard-only journeys | ⬜ | |
-| P12-12 | Final security review, no open P0/P1 | ⬜ | |
-| P12-13 | QA report + local `v1.0.0` tag | ⬜ | |
-| P12-14 | Deployment handoff; deploy only with approval | ⬜ | |
+| P12-01 | Production builds, env templates, fail-fast config | ✅ | `pnpm build` (API/worker tsup bundles + web) with `scripts/check-dist.mjs` after each server build — it caught a P0: the Phase 11 bundle crashed at start because a shared package's dependency (`undici`) was inlined into the ESM bundle; the apps now declare those dependencies so they stay external. `pnpm start:api` / `start:worker` / `start:web` (`apps/web/serve.mjs`, dependency-free, sends the build's security headers; `serve.test.ts`). Templates `deploy/env/{api,worker}.env.example`; api/worker `env.test.ts` "documents every setting in .env.example and the production template" (found `TRIGGERX_MASTER_KEY_PREVIOUS` missing from the worker example); worker now refuses production without a master key (like the API) |
+| P12-02 | Dockerfiles + compose with Atlas via env (verified if Docker available) | ✅ (build pending Docker approval) | `deploy/docker/node-app.Dockerfile` (targets api, worker with Playwright Chromium `--with-deps`), `web.Dockerfile` (nginx, `nginx.conf.template` CSP compared with the app's by `serve.test.ts`), `docker-compose.yml` (no DB container; health checks on `/ready`; artifacts volume; `migrate` tool service), `.dockerignore`. Docker is not installed (`docker: command not found`); installing it needs approval, so building the images is recorded as pending verification, as the criterion allows |
+| P12-03 | PM2 / Windows-service guide (nothing installed) | ✅ | `deploy/pm2/ecosystem.config.cjs` (back-off restarts, memory recycling, `shutdown_with_message` for Windows); `docs/DEPLOYMENT.md` §6 Windows (PM2 or WinSW/NSSM services incl. `pnpm worker:supervise`) and §7 Linux (PM2/systemd). Nothing installed |
+| P12-04 | Deploy-safe migrate + indexes + bootstrap commands | ✅ | `node dist/db-tool.main.js ping|migrate|indexes|deploy` (also queue indexes) and `pnpm db:migrate`/`db:indexes`; `pnpm admin:bootstrap` (password on stdin, no-op once users exist). API `cli.process.test.ts` "db-tool deploy applies migrations and indexes, and is safe to run again" (second run: 0 applied, 0 indexes created, `/ready` checks pass, URI never printed) and "admin:bootstrap reads the password from stdin, creates the admin once, then does nothing"; `bootstrap.test.ts` (2) |
+| P12-05 | CI pipeline definition (local only) | ✅ | `.github/workflows/ci.yml`: install → Playwright deps → `pnpm verify` → `pnpm coverage` → `pnpm audit --audit-level high`, in-memory replica set only, reports on failure. Committed locally, not pushed |
+| P12-06 | README, User Guide, Deployment (Atlas), Operations, OpenAPI | ✅ | `README.md` (status, production quick start, commands), `docs/USER_GUIDE.md`, `docs/DEPLOYMENT.md` (Atlas production setup: project, readWrite user, IP access, TLS, backups; Compose; Windows; Linux; TLS proxy; per-deploy steps), `docs/OPERATIONS.md` (health, backup/restore, upgrades, key rotation, scaling, Prometheus, guarantees, retention, troubleshooting), `docs/api/openapi.json` via `pnpm openapi:export` (now documents API-token bearer auth and session-only routes); `openapi.test.ts` fails when it is stale |
+| P12-07 | Full regression incl. all 7 core journeys | ✅ | `pnpm verify` ✔ (835 s): 703 unit/integration tests, build, 420 E2E (desktop, mobile, 28 live journeys covering all 7 core journeys); keyboard journeys add all 7 by keyboard |
+| P12-08 | Cross-browser E2E (Chromium/Firefox/WebKit) | ✅ | `pnpm test:e2e:cross-browser`: 957 passed, 5 skipped. Fixed on the way: zod `jitless` (Firefox logged the CSP-blocked eval probe as an error). Documented skips: WebKit does not Tab to links by default (2 keyboard tests); the axe scan is not run on Firefox because axe-core crashed Playwright Firefox's content process in 1 of 12 scans (0 of 12 plain loads) — axe gates every page on Chromium and WebKit (ADR-028) |
+| P12-09 | ≥ 4 h final soak with injected crashes, report saved | ✅ | `pnpm soak:final` on the production bundles: 240 min, 18,792 runs, 32 SIGKILLs; 0 lost, 0 stuck, 0 duplicates (471/471 repeated webhooks deduplicated), runs = firedCount per schedule, every execution an attempt, 35 lost attempts all from kills, worker RSS 110 → 106 MB, browser 481/481 and workflow 721/721 succeeded. `docs/reports/final-soak.md`. Database: local replica set (D3: no load against Atlas without approval) |
+| P12-10 | Performance budgets (local replica set; Atlas p95 recorded) | ✅ | Decision D6 (owner, 2026-11-30): virtual users pause about 1 s between requests → worst API p95 **24.6 ms** (budget 150 ms). LCP median 328–344 ms (< 2.5 s) ✅; initial JS 221.1 KB gz (≤ 300 KB) ✅; API p95: 24.6 ms worst with 50 users pausing ~1 s ✅, but 0.4–1 s with 50 users firing back-to-back (one API process saturates near 200 req/s on this laptop; 3 processes ~290 req/s, MongoDB-bound). Optimisations made: summary-only run lists, page-scoped trigger lookups, cached "require 2FA" setting (all tested). No-pause capacity: ~200 req/s per API process on this laptop. Atlas p95 not measured (no Atlas dev database configured, D2; no load against Atlas without approval, D3). `docs/reports/performance.md` |
+| P12-11 | Final a11y audit + keyboard-only journeys | ✅ | axe: 0 serious/critical on all 38 routes × light/dark (Chromium; WebKit). Keyboard: `specs/keyboard-journeys.spec.ts` completes all 7 core journeys with Tab/Shift+Tab/arrows/Enter/Space only (Chromium, Firefox; WebKit except link steps). Fixed: CodeMirror trapped Tab (WCAG 2.1.2; `code-editor.test.tsx` fails without the fix); workflow steps could only be connected by dragging → "Connections" panel (`next-steps.test.tsx`) |
+| P12-12 | Final security review, no open P0/P1 | ✅ | Phase 11 controls re-verified by their tests in the gate (authz matrix, CSRF, rate limits, 2FA, tokens, sessions, NoSQL injection, SSRF incl. rebinding/IPv6/decimal/redirects, headers, size limits, CSP, redaction, rotation, response secret scan, backup/restore); code sweep (no eval, no unguarded outbound requests, escaped regexes, prototype-safe templates); `pnpm audit` clean; `pnpm secrets:scan` clean (now also refuses real `deploy/env/*.env`). P0 (bundle crash) and P1s (editor Tab trap, mouse-only connections) fixed in this phase; none open. `docs/reports/QA_REPORT.md` §3 |
+| P12-13 | QA report + local `v1.0.0` tag | ✅ | `docs/reports/QA_REPORT.md`; all packages at 1.0.0; local annotated tag `v1.0.0` on the Phase 12 commit (not pushed) |
+| P12-14 | Deployment handoff; deploy only with approval | ✅ | `docs/DEPLOYMENT_HANDOFF.md`: target options (Compose VPS recommended, Windows, Linux), sizing, cost estimates (Atlas M10 ≈ $0.08/h ≈ $57/month on AWS N. Virginia per MongoDB's pricing page; VPS, domain, TLS, providers), accounts needed, Atlas production checklist, step-by-step plan, open decisions. Presented to the owner; nothing deployed, bought or pushed |
 
-**Notes / known issues:** —
+**Gate:** `pnpm verify` ✔ (835 s: boundaries, secret scan, format, lint, typecheck, 703 unit/integration tests — core 114, shared 22, config 5, queue 13, db 83, providers 115, api 154, web 109, worker 88 — build incl. bundle budget and server-bundle start check, 420 E2E incl. 28 live journeys); `pnpm coverage` ✔ (core 95.8 %, shared 83.7 %, providers 99.6 %, db 85.0 %, queue 95.7 %, api 88.4 %, worker 87.2 %); cross-browser ✔ (957 passed); final soak ✔; `pnpm audit` ✔; screenshots `docs/screenshots/phase-12/` (228 files; reviewed: workflow step panel with Connections at 1280/375 px, light/dark).
+
+**Notes / known issues:**
+- D6 decided: P12-10 uses 1 s think time; no-pause capacity (~200 req/s per API process here) is in `docs/reports/performance.md`.
+- Docker images are not built locally (Docker not installed; needs approval).
+- Firefox axe skip and WebKit link skips as described under P12-08 (ADR-028).
+- A "require 2FA" change made on another API instance applies within 5 s (cached per instance).
+- Phase 11's note about the web CSP header is resolved: `serve.mjs` and the nginx image send it.
 
 ---
 
@@ -385,3 +393,4 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 | 2026-11-29 | 9 | **Phase 9 complete.** Project-local Playwright; versioned browser tasks with 15 step types (incl. AI extraction); browser queue lane, pooled and recycled Chromium, isolated contexts and hard timeouts; network guard on every request and redirect hop; artifact store with authenticated serving and retention; encrypted secrets vault and session profiles (import or local capture); test runs up to step N; task editor, run steps and screenshot gallery; triggers can target browser tasks; fixture-site worker tests and live E2E journeys; ADR-025. Phase 10 started. |
 | 2026-11-29 | 10 | **Phase 10 complete.** Versioned workflow graphs with 14 node types; save-time and live graph validation; a pure planner and checkpointed, lease-fenced executor (prompt and browser executors reused, SSRF-guarded HTTP/webhooks with idempotency keys, SMTP email); per-node retries, time limits, continue-on-error and error paths; long delays that park the run; React Flow builder with undo/redo, copy/paste, auto-layout and shortcuts; run graph overlay; duplicate, import/export and three starter templates; workflow trigger targets; crash-resume tests with real worker processes; ADR-026. Phase 11 started. |
 | 2026-11-30 | 11 | **Phase 11 complete.** Monitoring dashboard with range filter (runs by status, success rate, p50/p95, tokens and cost by provider/model/trigger, failing triggers, queue depth/age, re-executions, workers, scheduler); Prometheus `/metrics` and `/ready` on API and worker; worker alert evaluator (8 rule types, deduplicated, recovery notices) with in-app, Slack/Discord/generic webhook and SMTP channels; audit log UI with filters and CSV; scoped, hashed, expiring personal API tokens; session management and TOTP 2FA with recovery codes and an admin requirement; guarded fetch with connect-time address checks (DNS rebinding, IPv4-in-IPv6); secret redaction in run logs and errors; key rotation for every encrypted field; response secret scan; NoSQL-injection and header tests; web CSP; EJSON backup/restore with checksums; repository secret scan; SECURITY.md; ADR-027. Phase 12 started. |
+| 2026-11-30 | 12 | **Phase 12 complete — v1.0.0.** Production builds with a start check for each server bundle (caught a bundle that could not start), Dockerfiles and Compose (Atlas via env), PM2/Windows/systemd guidance, deploy-safe db-tool and admin bootstrap, CI definition, USER_GUIDE/DEPLOYMENT/OPERATIONS/handoff docs, OpenAPI export; 4-hour soak on production builds (18,792 runs, 32 kills, 0 lost/stuck/duplicate); performance (D6: 1 s think time, worst p95 24.6 ms; LCP < 0.4 s); cross-browser (957 passed); keyboard-only core journeys (fixed an editor Tab trap and mouse-only workflow connections); zod jitless for the strict CSP; QA report; ADR-028; local tag v1.0.0. |

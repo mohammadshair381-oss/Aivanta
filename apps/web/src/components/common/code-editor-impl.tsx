@@ -69,6 +69,8 @@ export default function CodeEditorImpl({
         theme={resolvedTheme === 'dark' ? 'dark' : 'light'}
         extensions={extensions}
         minHeight={minHeight}
+        // Tab moves focus like everywhere else (no keyboard trap, WCAG 2.1.2); indent with spaces.
+        indentWithTab={false}
         basicSetup={{ foldGutter: false, highlightActiveLine: !readOnly }}
       />
     </div>

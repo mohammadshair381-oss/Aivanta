@@ -1,11 +1,12 @@
 {
   "name": "@triggerx/e2e",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Playwright end-to-end tests for the TriggerX dashboard",
   "type": "module",
   "scripts": {
     "test:e2e": "node run-playwright.mjs install chromium && node run-playwright.mjs test",
+    "test:e2e:cross-browser": "node run-playwright.mjs install chromium firefox webkit && node run-playwright.mjs test --cross-browser --project=desktop --project=firefox --project=webkit --workers=2",
     "screenshots": "node run-playwright.mjs install chromium && node run-playwright.mjs test --grep @screenshots --project=desktop --workers=2",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc -p tsconfig.json"

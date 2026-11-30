@@ -25,3 +25,16 @@ export function contentSecurityPolicy(apiUrl: string): string {
  */
 export const contentSecurityPolicyHeader = (apiUrl: string) =>
   `${contentSecurityPolicy(apiUrl)}; frame-ancestors 'none'`;
+
+/**
+ * Response headers for whatever serves the built app (`serve.mjs`, nginx, a CDN). Written to
+ * `dist/security-headers.json` by the build; deploy/docker/nginx.conf.template must match.
+ */
+export const securityHeaders = (apiUrl: string): Record<string, string> => ({
+  'Content-Security-Policy': contentSecurityPolicyHeader(apiUrl),
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'no-referrer',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  'Cross-Origin-Opener-Policy': 'same-origin',
+});

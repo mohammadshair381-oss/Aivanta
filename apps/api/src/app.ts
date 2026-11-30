@@ -33,6 +33,7 @@ import { createWorkflowsService } from './modules/workflows/workflows.service';
 import { authRoutes } from './modules/auth/auth.routes';
 import { createAuthService } from './modules/auth/auth.service';
 import type { PasswordHasher } from './modules/auth/passwords';
+import { createSecuritySettingsCache } from './modules/auth/security-settings-cache';
 import { createSessionService } from './modules/auth/sessions';
 import { createPlaygroundService } from './modules/prompts/playground.service';
 import { promptsRoutes } from './modules/prompts/prompts.routes';
@@ -116,7 +117,8 @@ export function createApp(deps: AppDependencies): App {
 
   // Every route of this app, built from the module registries.
   const audit = createAuditLog(repos);
-  const sessions = createSessionService({ repos, config, now: deps.now });
+  const securitySettings = createSecuritySettingsCache(repos);
+  const sessions = createSessionService({ repos, config, now: deps.now, securitySettings });
   const authService = createAuthService({
     repos,
     config,
@@ -169,7 +171,14 @@ export function createApp(deps: AppDependencies): App {
   const routes: AnyRoute[] = [
     ...authRoutes(authService),
     ...accountRoutes(
-      createAccountService({ repos, config, audit, passwords: deps.passwords, now: deps.now }),
+      createAccountService({
+        repos,
+        config,
+        audit,
+        passwords: deps.passwords,
+        now: deps.now,
+        securitySettings,
+      }),
     ),
     ...usersRoutes(usersService),
     ...providersRoutes(providersService, pricingService),

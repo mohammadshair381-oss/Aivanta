@@ -1,3 +1,5 @@
+// Must run before any schema is used (see the file for why).
+import './zod-config';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './app/app';

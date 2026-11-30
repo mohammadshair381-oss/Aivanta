@@ -205,6 +205,19 @@ describe('logs, deliveries and post-processing (P8-10, P8-12)', () => {
   });
 });
 
+describe('run lists read summaries only (P12-10)', () => {
+  it('returns the summary fields without inputs, context or history', async () => {
+    await queued();
+    const { items, total } = await repos.runs.list(ctx, { page: 1, pageSize: 10 });
+    expect(total).toBe(1);
+    const run = items[0] as unknown as Record<string, unknown>;
+    expect(run).toMatchObject({ status: 'queued', target: { name: 'Prompt' }, attempt: 0, maxAttempts: 3 });
+    for (const heavy of ['input', 'context', 'history', 'outputActions', 'renderedPrompt', 'output']) {
+      expect(run[heavy], heavy).toBeUndefined();
+    }
+  });
+});
+
 describe('secret redaction in run logs and errors (P11-09)', () => {
   it('masks secrets in log messages, log data and stored run errors', async () => {
     const run = await queued();

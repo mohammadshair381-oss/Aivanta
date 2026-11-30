@@ -22,6 +22,8 @@ blob-report/
 .env
 .env.*
 !.env.example
+# Production env files for Docker Compose / PM2 (templates end in .example)
+deploy/env/*.env
 
 # Logs
 *.log
@@ -37,6 +39,7 @@ Thumbs.db
 # Web E2E build output
 dist-e2e/
 dist-e2e-live/
+dist-perf/
 
 # Claude Code personal settings (never committed)
 .claude/settings.local.json

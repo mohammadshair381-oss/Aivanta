@@ -39,7 +39,11 @@ test.describe('keyboard access', () => {
     });
   }
 
-  test('skip link moves focus to the main content', async ({ page }) => {
+  test('skip link moves focus to the main content', async ({ page, browserName }) => {
+    test.skip(
+      browserName === 'webkit',
+      'WebKit, like Safari by default, does not move Tab focus to links ("Press Tab to highlight each item" is off)',
+    );
     await open(page, '/runs', 'Runs');
     await page.keyboard.press('Tab');
     await expect(page.getByRole('link', { name: 'Skip to content' })).toBeFocused();

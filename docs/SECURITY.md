@@ -95,8 +95,11 @@ data.
   'none'`, `X-Content-Type-Options`, `Strict-Transport-Security`, `Referrer-Policy: no-referrer`,
   frame protection; `X-Powered-By` is removed.
 - **Web app CSP:** production builds include a policy that allows only the app's own scripts and
-  connections to the API origin. Serve the same policy as a header, with `frame-ancestors 'none'`
-  (`contentSecurityPolicyHeader()` in `apps/web/src/csp.ts`), from your web server.
+  connections to the API origin (no `eval`: zod runs in its `jitless` mode). Both supplied web
+  servers — `apps/web/serve.mjs` and the nginx image — also send it as a header with
+  `frame-ancestors 'none'`, plus `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`
+  and `Permissions-Policy`; the build writes these to `dist/security-headers.json` for any other
+  server.
 - **CORS** allows only `WEB_ORIGINS`, with credentials.
 
 ### Input handling

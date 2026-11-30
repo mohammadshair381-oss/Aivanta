@@ -51,6 +51,22 @@ export default defineConfig({
         deviceScaleFactor: 2,
       },
     },
+    // Cross-browser runs of the UI suite (P12-08): `pnpm test:e2e:cross-browser` (2 workers: three
+    // browser engines at 4 workers ran an 8 GB machine out of memory and crashed Firefox once).
+    ...(process.env.E2E_CROSS_BROWSER === '1'
+      ? [
+          {
+            name: 'firefox',
+            testIgnore: LIVE_SPECS,
+            use: { ...devices['Desktop Firefox'], viewport: { width: 1280, height: 800 } },
+          },
+          {
+            name: 'webkit',
+            testIgnore: LIVE_SPECS,
+            use: { ...devices['Desktop Safari'], viewport: { width: 1280, height: 800 } },
+          },
+        ]
+      : []),
     {
       name: 'live',
       testMatch: LIVE_SPECS,

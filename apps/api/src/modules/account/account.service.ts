@@ -26,6 +26,7 @@ import { randomToken, sha256 } from '../../http/tokens';
 import type { AuditLog } from '../audit';
 import { totpAad } from '../auth/auth.service';
 import type { PasswordHasher } from '../auth/passwords';
+import type { SecuritySettingsCache } from '../auth/security-settings-cache';
 
 interface Deps {
   repos: Repositories;
@@ -33,6 +34,8 @@ interface Deps {
   audit: AuditLog;
   passwords: PasswordHasher;
   now?: () => Date;
+  /** Cleared when the setting changes, so this instance applies it at once. */
+  securitySettings?: SecuritySettingsCache;
 }
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
@@ -48,7 +51,14 @@ export const toApiToken = (doc: Omit<ApiTokenDoc, 'tokenHash'>): ApiTokenInfo =>
   createdAt: doc.createdAt.toISOString(),
 });
 
-export function createAccountService({ repos, config, audit, passwords, now = () => new Date() }: Deps) {
+export function createAccountService({
+  repos,
+  config,
+  audit,
+  passwords,
+  now = () => new Date(),
+  securitySettings,
+}: Deps) {
   const record = (auth: AuthContext, req: Request, action: string, metadata = {}) =>
     audit.record(auth.workspaceId, req, {
       actorUserId: auth.userId,
@@ -212,6 +222,7 @@ export function createAccountService({ repos, config, audit, passwords, now = ()
 
     async setSecurity(auth: AuthContext, value: SecuritySettings, req: Request) {
       await repos.settings.set(auth, SECURITY_SETTINGS_KEY, value, auth.userId);
+      securitySettings?.invalidate(auth.workspaceId);
       await audit.record(auth.workspaceId, req, {
         actorUserId: auth.userId,
         action: 'settings.security_update',

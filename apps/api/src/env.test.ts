@@ -1,6 +1,29 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { EnvValidationError } from '@triggerx/core';
 import { describe, expect, it } from 'vitest';
-import { loadApiEnv } from './env';
+import { apiEnvSchema, loadApiEnv } from './env';
+
+const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const documented = (file: string) =>
+  new Set([...readFileSync(file, 'utf8').matchAll(/^#?\s*([A-Z][A-Z0-9_]+)=/gm)].map((m) => m[1]));
+
+describe('API configuration templates (P12-01)', () => {
+  it('documents every setting in .env.example and the production template', () => {
+    const keys = Object.keys(apiEnvSchema.shape);
+    for (const file of [
+      path.join(appDir, '.env.example'),
+      path.join(appDir, '../../deploy/env/api.env.example'),
+    ]) {
+      const listed = documented(file);
+      expect(
+        keys.filter((k) => !listed.has(k)),
+        path.basename(file),
+      ).toEqual([]);
+    }
+  });
+});
 
 describe('loadApiEnv', () => {
   it('applies defaults', () => {

@@ -1,0 +1,72 @@
+# TriggerX CI (P12-05): install → verify (boundaries, secret scan, format, lint, typecheck, tests,
+# build, E2E) → coverage → dependency audit. Every test uses the in-memory MongoDB replica set;
+# no Atlas credentials or AI provider keys are needed or used. Committed locally; not pushed.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TURBO_TELEMETRY_DISABLED: '1'
+  CI: 'true'
+  PLAYWRIGHT_WORKERS: '2'
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.3
+          cache: pnpm
+
+      - name: Cache MongoDB test binaries and Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: |
+            .cache/mongodb-binaries
+            .cache/ms-playwright
+          key: test-binaries-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Playwright system libraries and Chromium (project-local)
+        run: |
+          pnpm --filter @triggerx/e2e exec playwright install-deps chromium
+          pnpm browsers:install
+
+      - name: Verify (phase gate)
+        run: pnpm verify
+
+      - name: Coverage targets
+        run: pnpm coverage
+
+      - name: Dependency audit (high and critical)
+        run: pnpm audit --audit-level high
+
+      - name: Keep test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: |
+            tests/e2e/playwright-report
+            tests/e2e/test-results
+          retention-days: 7

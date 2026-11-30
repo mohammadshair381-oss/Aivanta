@@ -1,14 +1,17 @@
 import { type Repositories, type UserDoc, toObjectId } from '@triggerx/db';
-import { type Role, SECURITY_SETTINGS_KEY } from '@triggerx/shared';
+import type { Role } from '@triggerx/shared';
 import type { Request, RequestHandler, Response } from 'express';
 import type { ApiConfig } from '../../config';
 import type { AuthContext } from '../../http/auth-context';
 import { randomToken, sha256 } from '../../http/tokens';
+import { type SecuritySettingsCache, createSecuritySettingsCache } from './security-settings-cache';
 
 export interface SessionServiceDeps {
   repos: Repositories;
   config: ApiConfig;
   now?: () => Date;
+  /** Shared with the account service so a settings change applies at once on this instance. */
+  securitySettings?: SecuritySettingsCache;
 }
 
 export interface CreatedSession {
@@ -17,7 +20,12 @@ export interface CreatedSession {
   absoluteExpiresAt: Date;
 }
 
-export function createSessionService({ repos, config, now = () => new Date() }: SessionServiceDeps) {
+export function createSessionService({
+  repos,
+  config,
+  now = () => new Date(),
+  securitySettings = createSecuritySettingsCache(repos),
+}: SessionServiceDeps) {
   const { session: settings } = config;
 
   const cookieOptions = (expires?: Date) => ({
@@ -107,11 +115,7 @@ export function createSessionService({ repos, config, now = () => new Date() }: 
           });
         }
 
-        const security = await repos.settings.get<{ require2fa?: boolean }>(
-          { workspaceId },
-          SECURITY_SETTINGS_KEY,
-          {},
-        );
+        const require2fa = await securitySettings.requires2fa(workspaceId);
         const auth: AuthContext = {
           userId: user._id.toString(),
           workspaceId,
@@ -121,7 +125,7 @@ export function createSessionService({ repos, config, now = () => new Date() }: 
           sessionId: session._id,
           csrfToken: session.csrfToken,
           mfaPending: session.mfaPending === true,
-          twoFactorSetupRequired: Boolean(security.require2fa) && !user.totpEnabledAt,
+          twoFactorSetupRequired: require2fa && !user.totpEnabledAt,
           scopes: null,
         };
         req.auth = auth;

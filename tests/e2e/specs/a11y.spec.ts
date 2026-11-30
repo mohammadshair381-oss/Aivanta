@@ -7,6 +7,11 @@ test.describe('accessibility (axe, WCAG 2.1 A/AA)', () => {
     ({ isMobile }) => isMobile,
     'axe runs once per page on desktop; layout is covered by responsive tests',
   );
+  // axe-core's in-page scan intermittently crashes the content process of Playwright's Firefox
+  // build (1 in 12 scans of dark pages; 0 in 12 plain loads of the same pages). The scan checks
+  // the DOM, so its findings do not depend on the engine: it gates every page on Chromium and also
+  // runs on WebKit (ADR-028).
+  test.skip(({ browserName }) => browserName === 'firefox', 'axe-core crashes Playwright Firefox pages');
 
   for (const theme of ['light', 'dark'] as const) {
     for (const route of ROUTES) {

@@ -14,6 +14,12 @@ export function buildOpenApiDocument(routes: readonly AnyRoute[], version: strin
     description:
       'Session cookie set by POST /api/auth/login. State-changing requests also need the X-CSRF-Token header.',
   });
+  registry.registerComponent('securitySchemes', 'apiToken', {
+    type: 'http',
+    scheme: 'bearer',
+    description:
+      'Personal API token (tx_pat_…) from Settings → API tokens. Acts with the role of the member who created it; GET needs the read scope, every other method the write scope. No CSRF header is needed.',
+  });
   const errorResponse = (description: string) => ({
     description,
     content: { 'application/json': { schema: apiErrorSchema } },
@@ -30,9 +36,14 @@ export function buildOpenApiDocument(routes: readonly AnyRoute[], version: strin
       method: route.method,
       path: toOpenApiPath(route.path),
       summary: route.summary,
-      description: `Access: ${access}.`,
+      description: `Access: ${access}.${route.sessionOnly ? ' Signed-in sessions only (not API tokens).' : ''}`,
       tags: [route.tag],
-      security: route.access === 'public' ? [] : [{ sessionCookie: [] }],
+      security:
+        route.access === 'public'
+          ? []
+          : route.sessionOnly
+            ? [{ sessionCookie: [] }]
+            : [{ sessionCookie: [] }, { apiToken: [] }],
       request: {
         ...(route.params ? { params: route.params } : {}),
         ...(route.query ? { query: route.query } : {}),

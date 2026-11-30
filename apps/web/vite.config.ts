@@ -2,7 +2,7 @@ import path from 'node:path';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { type Plugin, defineConfig, loadEnv } from 'vite';
-import { contentSecurityPolicy } from './src/csp.ts';
+import { contentSecurityPolicy, securityHeaders } from './src/csp.ts';
 import { parseWebEnv } from './src/env.ts';
 
 /** Production builds carry a Content-Security-Policy (P11-08); the dev server needs inline HMR code. */
@@ -20,6 +20,14 @@ function cspPlugin(apiUrl: string): Plugin {
           '    <meta name="referrer" content="no-referrer" />',
         ].join('\n'),
       ),
+    // The same policy as response headers, for `pnpm start:web` (serve.mjs) and other servers.
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'security-headers.json',
+        source: `${JSON.stringify(securityHeaders(apiUrl), null, 2)}\n`,
+      });
+    },
   };
 }
 

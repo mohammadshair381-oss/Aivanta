@@ -1,0 +1,29 @@
+# TriggerX web app (static SPA). Rendered by the nginx image at start: ${PORT} and ${API_ORIGIN}
+# come from the container environment. The Content-Security-Policy must stay identical to
+# contentSecurityPolicyHeader() in apps/web/src/csp.ts (a web test compares them).
+server {
+  listen ${PORT};
+  server_name _;
+  root /usr/share/nginx/html;
+  server_tokens off;
+  client_max_body_size 1k;
+
+  add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: ${API_ORIGIN}; font-src 'self' data:; connect-src 'self' ${API_ORIGIN}; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'; frame-ancestors 'none'" always;
+  add_header X-Content-Type-Options "nosniff" always;
+  add_header X-Frame-Options "DENY" always;
+  add_header Referrer-Policy "no-referrer" always;
+  add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
+  add_header Cross-Origin-Opener-Policy "same-origin" always;
+
+  # Hashed build assets never change: cache them for a year.
+  location /assets/ {
+    expires 1y;
+    try_files $uri =404;
+  }
+
+  # Everything else is the single-page app; index.html is always revalidated.
+  location / {
+    expires -1;
+    try_files $uri /index.html;
+  }
+}

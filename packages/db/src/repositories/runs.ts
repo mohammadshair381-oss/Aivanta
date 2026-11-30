@@ -42,6 +42,31 @@ export interface RunListFilter {
   pageSize: number;
 }
 
+/** The run fields a run summary (lists, recent runs) shows. */
+export const RUN_SUMMARY_FIELDS = [
+  'workspaceId',
+  'status',
+  'triggerId',
+  'triggerName',
+  'source',
+  'target',
+  'chainDepth',
+  'attempt',
+  'maxAttempts',
+  'createdAt',
+  'startedAt',
+  'finishedAt',
+  'durationMs',
+  'inputTokens',
+  'outputTokens',
+  'costMicroUsd',
+  'error',
+  'deadLettered',
+  'cancelRequestedAt',
+  'nextAttemptAt',
+] as const;
+export type RunSummaryDoc = Pick<RunDoc, '_id' | (typeof RUN_SUMMARY_FIELDS)[number]>;
+
 export function createRunRepository(db: Database) {
   const { Run } = db.models;
   const scope = (ctx: WorkspaceContext) => ({ workspaceId: toObjectId(ctx.workspaceId) });
@@ -102,17 +127,22 @@ export function createRunRepository(db: Database) {
       return new Set(docs.map((d) => (d.scheduledFor as Date).getTime()));
     },
 
-    async list(ctx: WorkspaceContext, filter: RunListFilter): Promise<{ items: RunDoc[]; total: number }> {
+    async list(
+      ctx: WorkspaceContext,
+      filter: RunListFilter,
+    ): Promise<{ items: RunSummaryDoc[]; total: number }> {
       const query: Record<string, unknown> = { ...scope(ctx) };
       if (filter.status) query.status = filter.status;
       if (filter.triggerId) query.triggerId = toObjectId(filter.triggerId);
       if (filter.deadLettered !== undefined) query.deadLettered = filter.deadLettered;
       const [items, total] = await Promise.all([
+        // Lists read only the summary fields: inputs, outputs, prompts and history stay in MongoDB.
         Run.find(query)
+          .select(RUN_SUMMARY_FIELDS)
           .sort({ createdAt: -1, _id: -1 })
           .skip((filter.page - 1) * filter.pageSize)
           .limit(filter.pageSize)
-          .lean<RunDoc[]>(),
+          .lean<RunSummaryDoc[]>(),
         Run.countDocuments(query),
       ]);
       return { items, total };

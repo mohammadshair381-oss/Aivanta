@@ -371,3 +371,24 @@ Nothing outside `packages/queue` would change.
 - Alert evaluation is minute-granular and per UTC day for budgets.
 - `/ready` returns 503 until migrations and indexes are applied, which is the intended deployment order.
 - New outbound HTTP code must use `createGuardedFetch` (or the browser network guard); this is reviewed, not enforced by a lint rule.
+
+## ADR-028 — Release packaging, production checks and the final QA findings
+
+**Status:** Accepted (2026-11-30)
+
+**Context.** Phase 12 makes v1.0.0 deployable without deploying it: production builds and start commands, container and non-container packaging, deploy-safe database steps, CI, documentation, and final soak, performance, accessibility, cross-browser and security checks.
+
+**Decision.**
+- **Server bundles keep third-party code external.** The API and worker are bundled with tsup, inlining only the workspace packages. Every third-party package those packages use is now a direct dependency of the app (same pinned versions), so it stays external: Phase 11's `undici` inlined into the ESM bundle had made the production API crash at start ("Dynamic require of 'assert'"). `scripts/check-dist.mjs` now runs after each server build and fails unless the bundle loads, validates its config and reaches its database connection.
+- **Containers:** one multi-stage `node-app.Dockerfile` (targets `api` and `worker`; the worker installs Chromium with Playwright's `--with-deps`) and `web.Dockerfile` (nginx). Images run as the non-root `node` user; `pnpm deploy --prod` copies only production dependencies. `docker-compose.yml` has no database service: Atlas through `deploy/env/*.env`. The images were written and reviewed but not built: Docker is not installed on the build machine, and installing it needs the owner's approval.
+- **Deploy commands:** `dist/db-tool.main.js deploy` (migrations, then model and queue indexes; idempotent) for containers, `pnpm db:migrate`/`db:indexes` from a checkout, and `admin:bootstrap` (password on stdin; a no-op once any user exists) for the first admin.
+- **Web serving:** the build writes `dist/security-headers.json` (CSP with `frame-ancestors 'none'`, nosniff, DENY framing, no-referrer). The dependency-free `apps/web/serve.mjs` sends it, and the nginx template carries the same policy; a test compares them.
+- **Zod runs `jitless` in the browser.** Zod 4 probes `new Function` once; under `script-src 'self'` Firefox reports the blocked probe as a console error. `z.config({ jitless: true })` (first import in `main.tsx`) removes the probe instead of loosening the CSP.
+- **Keyboard access fixes:** the code editor no longer binds Tab to indent (it trapped keyboard users, WCAG 2.1.2), and the workflow builder's step panel gained "Connections" controls so steps can be connected without dragging.
+- **Request cost:** run lists read summary fields only, run summaries look up only the triggers on the page (name and type), and the "require 2FA" workspace setting is cached for 5 s per API instance (cleared at once on the instance that changes it).
+- **Cross-browser:** Firefox and WebKit run with `pnpm test:e2e:cross-browser` (2 workers). WebKit, like Safari by default, does not Tab to links, so the two link-based keyboard tests are skipped there with that reason; Chromium and Firefox cover them. The axe accessibility scan is skipped on Firefox: axe-core's in-page scan crashed the content process of Playwright's Firefox build in 1 of 12 scans (0 of 12 plain loads of the same pages); axe gates every page on Chromium and also runs on WebKit.
+
+**Consequences.**
+- One API process serves about 200 requests/s on the build laptop. A no-pause 50-user load therefore saturates it, while a realistic 50-user load (about 1 s between a user's requests) stays far under the 150 ms p95 budget (worst p95 24.6 ms). The owner decided (D6, 2026-11-30) that P12-10's virtual users pause about 1 s between requests; `pnpm perf` uses that model by default, and the no-pause numbers are reported as capacity (scale with more API instances and a dedicated database for heavier loads).
+- A change to "require 2FA" made on another API instance takes up to 5 s to apply.
+- Container images need a first real build before they are relied on (`docker compose build`).

@@ -66,6 +66,15 @@ export function createTriggerRepository(db: Database) {
       return { items, total };
     },
 
+    /** Names and types of the given triggers (all when `ids` is omitted), for run summaries. */
+    names: (ctx: WorkspaceContext, ids?: Array<Types.ObjectId | string>) =>
+      Trigger.find({
+        ...scope(ctx),
+        ...(ids ? { _id: db.mongoose.trusted({ $in: ids.map((id) => toObjectId(id)) }) } : {}),
+      })
+        .select({ name: 1, type: 1 })
+        .lean<Array<Pick<TriggerDoc, '_id' | 'name' | 'type'>>>(),
+
     /** All live triggers (small per workspace): used to build the chain graph and name lookups. */
     all: (ctx: WorkspaceContext) => Trigger.find(scope(ctx)).lean<TriggerDoc[]>(),
 

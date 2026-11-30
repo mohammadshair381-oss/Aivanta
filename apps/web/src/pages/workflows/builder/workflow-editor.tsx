@@ -34,6 +34,7 @@ import {
   redo,
   undo,
 } from './graph-model';
+import { NextSteps } from './next-steps';
 import { NodePanel } from './node-panel';
 import { type Graph, WorkflowCanvas } from './workflow-canvas';
 import { NODE_ICONS } from './workflow-node';
@@ -349,14 +350,23 @@ export function WorkflowEditor({
           </CardHeader>
           <CardContent>
             {single ? (
-              <NodePanel
-                key={single.id}
-                node={single}
-                readOnly={readOnly}
-                onChange={(node) =>
-                  change({ ...graph, nodes: graph.nodes.map((n) => (n.id === node.id ? node : n)) })
-                }
-              />
+              <div className="space-y-4">
+                <NodePanel
+                  key={single.id}
+                  node={single}
+                  readOnly={readOnly}
+                  onChange={(node) =>
+                    change({ ...graph, nodes: graph.nodes.map((n) => (n.id === node.id ? node : n)) })
+                  }
+                />
+                <NextSteps
+                  node={single}
+                  nodes={graph.nodes}
+                  edges={graph.edges}
+                  readOnly={readOnly}
+                  onChange={(edges) => change({ ...graph, edges })}
+                />
+              </div>
             ) : (
               <div className="space-y-5">
                 <WorkflowSettings settings={settings} onChange={setSettings} readOnly={readOnly} />

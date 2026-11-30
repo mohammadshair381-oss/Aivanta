@@ -13,6 +13,7 @@ export default defineConfig(
       '**/dist/**',
       '**/dist-e2e/**',
       '**/dist-e2e-live/**',
+      '**/dist-perf/**',
       '**/coverage/**',
       '**/.turbo/**',
       '**/.cache/**',

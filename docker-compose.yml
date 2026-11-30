@@ -1,0 +1,92 @@
+# TriggerX on one host with Docker Compose (P12-02). MongoDB is NOT a container: every service
+# connects to MongoDB Atlas through MONGODB_URI in deploy/env/*.env (copy the *.env.example files).
+# See docs/DEPLOYMENT.md. First deploy:
+#   docker compose build
+#   docker compose run --rm migrate          # migrations + indexes (safe on every deploy)
+#   docker compose run --rm -e BOOTSTRAP_ADMIN_EMAIL=you@example.com -e BOOTSTRAP_ADMIN_NAME="Your Name" \
+#     -T api node dist/bootstrap.main.js < admin-password.txt
+#   docker compose up -d
+# Put a TLS-terminating reverse proxy (Caddy, nginx, Traefik) in front of web (8080) and api (4000).
+
+name: triggerx
+
+x-node-app: &node-app
+  restart: unless-stopped
+  volumes:
+    - artifacts:/data/artifacts
+  logging:
+    driver: json-file
+    options: { max-size: '10m', max-file: '5' }
+
+services:
+  migrate:
+    <<: *node-app
+    build: { context: ., dockerfile: deploy/docker/node-app.Dockerfile, target: api, args: { APP: api } }
+    image: triggerx-api:1.0.0
+    env_file: deploy/env/api.env
+    restart: 'no'
+    command: ['node', 'dist/db-tool.main.js', 'deploy']
+    profiles: ['tools']
+
+  api:
+    <<: *node-app
+    build: { context: ., dockerfile: deploy/docker/node-app.Dockerfile, target: api, args: { APP: api } }
+    image: triggerx-api:1.0.0
+    env_file: deploy/env/api.env
+    ports: ['127.0.0.1:4000:4000']
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:4000/ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      start_period: 40s
+      retries: 3
+    stop_grace_period: 20s
+
+  worker:
+    <<: *node-app
+    build:
+      { context: ., dockerfile: deploy/docker/node-app.Dockerfile, target: worker, args: { APP: worker } }
+    image: triggerx-worker:1.0.0
+    env_file: deploy/env/worker.env
+    # Scale with `docker compose up -d --scale worker=3`; each container gets its own WORKER_ID
+    # from its hostname. Chromium needs more shared memory than Docker's 64 MB default.
+    shm_size: '1gb'
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:4100/ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+    stop_grace_period: 45s
+
+  web:
+    build:
+      context: .
+      dockerfile: deploy/docker/web.Dockerfile
+      args:
+        {
+          VITE_API_URL: '${TRIGGERX_PUBLIC_API_URL:?set TRIGGERX_PUBLIC_API_URL, e.g. https://api.example.com}',
+        }
+    image: triggerx-web:1.0.0
+    restart: unless-stopped
+    environment:
+      PORT: '8080'
+      API_ORIGIN: '${TRIGGERX_PUBLIC_API_URL}'
+    ports: ['127.0.0.1:8080:8080']
+
+volumes:
+  artifacts:

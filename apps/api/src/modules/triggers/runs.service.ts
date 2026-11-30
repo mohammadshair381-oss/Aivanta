@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { type Repositories, isObjectId } from '@triggerx/db';
 import { type JobQueue, runJob } from '@triggerx/queue';
+import type { Types } from 'mongoose';
 import type { RunDetail, RunListQuery, RunSummary, TriggerType } from '@triggerx/shared';
 import type { Request } from 'express';
 import { ConflictError, NotFoundError } from '../../errors';
@@ -20,8 +21,10 @@ interface Deps {
 export function createRunsService({ repos, queue, audit, now = () => new Date() }: Deps) {
   const ctx = (auth: AuthContext) => ({ workspaceId: auth.workspaceId });
 
-  async function triggerLookup(auth: AuthContext) {
-    const all = await repos.triggers.all(ctx(auth));
+  /** Live names and types of the triggers these runs came from (only those, only two fields). */
+  async function triggerLookup(auth: AuthContext, runs: Array<{ triggerId: Types.ObjectId | null }>) {
+    const ids = [...new Set(runs.flatMap((r) => (r.triggerId ? [r.triggerId.toString()] : [])))];
+    const all = ids.length ? await repos.triggers.names(ctx(auth), ids) : [];
     return {
       triggers: new Map(all.map((t) => [t._id.toString(), { name: t.name, type: t.type as TriggerType }])),
     };
@@ -42,7 +45,7 @@ export function createRunsService({ repos, queue, audit, now = () => new Date() 
       repos.artifacts.steps(ctx(auth), run._id),
       repos.artifacts.forRun(ctx(auth), run._id),
       run.target.type === 'workflow' ? repos.workflows.steps(ctx(auth), run._id) : [],
-      triggerLookup(auth),
+      triggerLookup(auth, [run]),
     ]);
     return toRunDetail(run, lookups, { attempts, logs, deliveries, steps, artifacts, workflowSteps });
   }
@@ -67,7 +70,7 @@ export function createRunsService({ repos, queue, audit, now = () => new Date() 
         page: query.page,
         pageSize: query.pageSize,
       });
-      const lookups = await triggerLookup(auth);
+      const lookups = await triggerLookup(auth, result.items);
       return { items: result.items.map((run) => toRunSummary(run, lookups)), total: result.total };
     },
 

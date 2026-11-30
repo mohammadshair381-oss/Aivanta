@@ -137,7 +137,7 @@ export function buildMonitoringOverview(
       {
         id: 'worker-1',
         status: 'online',
-        version: '0.1.0',
+        version: '1.0.0',
         hostname: 'ops-box-1',
         lastHeartbeatAt: iso(nowMs - 4_000),
         activeJobs: 2,
@@ -146,7 +146,7 @@ export function buildMonitoringOverview(
       {
         id: 'worker-2',
         status: 'online',
-        version: '0.1.0',
+        version: '1.0.0',
         hostname: 'ops-box-1',
         lastHeartbeatAt: iso(nowMs - 9_000),
         activeJobs: 1,
@@ -155,7 +155,7 @@ export function buildMonitoringOverview(
       {
         id: 'worker-3',
         status: 'stale',
-        version: '0.1.0',
+        version: '1.0.0',
         hostname: 'ops-box-2',
         lastHeartbeatAt: iso(nowMs - 75_000),
         activeJobs: 0,

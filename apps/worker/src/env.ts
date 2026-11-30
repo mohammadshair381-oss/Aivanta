@@ -16,61 +16,72 @@ const masterKey = z.string().refine(
   },
 );
 
-export const workerEnvSchema = z.object({
-  NODE_ENV: envHelpers.nodeEnv(),
-  LOG_LEVEL: envHelpers.logLevel(),
-  LOG_PRETTY: envHelpers.boolean(false),
-  MONGODB_URI: envHelpers.mongoUri(),
-  MONGODB_DB_NAME: envHelpers.mongoDbName('triggerx_dev'),
-  MONGODB_MAX_POOL_SIZE: envHelpers.positiveInt(20),
-  MONGODB_SERVER_SELECTION_TIMEOUT_MS: envHelpers.positiveInt(10_000),
-  MONGODB_CONNECT_RETRIES: envHelpers.positiveInt(5),
-  WORKER_ID: z
-    .string()
-    .regex(/^[A-Za-z0-9._-]{1,64}$/, 'must be 1-64 characters: letters, digits, ".", "_" or "-"')
-    .optional(),
-  WORKER_HEALTH_HOST: z.string().min(1).default('127.0.0.1'),
-  WORKER_HEALTH_PORT: envHelpers.port(4100),
-  HEARTBEAT_INTERVAL_MS: z.coerce.number().int().min(1_000).max(300_000).default(15_000),
-  SHUTDOWN_GRACE_MS: envHelpers.positiveInt(30_000),
-  SCHEDULER_ENABLED: envHelpers.boolean(true),
-  SCHEDULER_TICK_MS: z.coerce.number().int().min(100).max(60_000).default(1_000),
-  SCHEDULER_LEASE_MS: z.coerce.number().int().min(2_000).max(60_000).default(10_000),
-  SCHEDULER_BATCH_SIZE: z.coerce.number().int().min(1).max(1_000).default(100),
-  SCHEDULER_MISFIRE_GRACE_SECONDS: z.coerce.number().int().min(1).max(86_400).default(60),
-  SCHEDULER_TRANSACTIONS: z.enum(['auto', 'on', 'off']).default('auto'),
-  WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(256).default(4),
-  JOB_LEASE_MS: z.coerce.number().int().min(2_000).max(600_000).default(30_000),
-  JOB_POLL_MS: z.coerce.number().int().min(50).max(60_000).default(1_000),
-  RECOVERY_INTERVAL_MS: z.coerce.number().int().min(100).max(600_000).default(5_000),
-  RECONCILE_INTERVAL_MS: z.coerce.number().int().min(500).max(3_600_000).default(15_000),
-  RETENTION_DAYS: z.coerce.number().int().min(1).max(3_650).default(30),
-  RETENTION_INTERVAL_MS: z.coerce.number().int().min(10_000).max(86_400_000).default(3_600_000),
-  MAX_CHAIN_DEPTH: z.coerce.number().int().min(1).max(50).default(5),
-  /** Browser task runs at the same time on this worker (P9-05); 0 turns browser runs off here. */
-  BROWSER_CONCURRENCY: z.coerce.number().int().min(0).max(16).default(2),
-  BROWSER_RECYCLE_AFTER_RUNS: z.coerce.number().int().min(1).max(10_000).default(50),
-  BROWSER_MAX_HEAP_MB: z.coerce.number().int().min(64).max(8_192).default(512),
-  /** Screenshots and HTML snapshots (default: <project>/.data/artifacts). */
-  ARTIFACTS_DIR: z.string().min(1).optional(),
-  /** Alert rule evaluation (P11-03): one worker at a time evaluates, under a lease. */
-  ALERTS_ENABLED: envHelpers.boolean(true),
-  ALERT_EVALUATION_INTERVAL_MS: z.coerce.number().int().min(5_000).max(3_600_000).default(60_000),
-  /** Bearer token for GET /metrics on the health port; without it /metrics relies on the localhost binding. */
-  WORKER_METRICS_TOKEN: z.string().min(24, 'must be at least 24 characters').optional(),
-  /** Same keys as apps/api: needed to decrypt stored provider API keys. */
-  TRIGGERX_MASTER_KEY: masterKey.optional(),
-  TRIGGERX_MASTER_KEY_PREVIOUS: z
-    .string()
-    .transform((value) =>
-      value
-        .split(',')
-        .map((part) => part.trim())
-        .filter(Boolean),
-    )
-    .pipe(z.array(masterKey))
-    .default([]),
-});
+export const workerEnvSchema = z
+  .object({
+    NODE_ENV: envHelpers.nodeEnv(),
+    LOG_LEVEL: envHelpers.logLevel(),
+    LOG_PRETTY: envHelpers.boolean(false),
+    MONGODB_URI: envHelpers.mongoUri(),
+    MONGODB_DB_NAME: envHelpers.mongoDbName('triggerx_dev'),
+    MONGODB_MAX_POOL_SIZE: envHelpers.positiveInt(20),
+    MONGODB_SERVER_SELECTION_TIMEOUT_MS: envHelpers.positiveInt(10_000),
+    MONGODB_CONNECT_RETRIES: envHelpers.positiveInt(5),
+    WORKER_ID: z
+      .string()
+      .regex(/^[A-Za-z0-9._-]{1,64}$/, 'must be 1-64 characters: letters, digits, ".", "_" or "-"')
+      .optional(),
+    WORKER_HEALTH_HOST: z.string().min(1).default('127.0.0.1'),
+    WORKER_HEALTH_PORT: envHelpers.port(4100),
+    HEARTBEAT_INTERVAL_MS: z.coerce.number().int().min(1_000).max(300_000).default(15_000),
+    SHUTDOWN_GRACE_MS: envHelpers.positiveInt(30_000),
+    SCHEDULER_ENABLED: envHelpers.boolean(true),
+    SCHEDULER_TICK_MS: z.coerce.number().int().min(100).max(60_000).default(1_000),
+    SCHEDULER_LEASE_MS: z.coerce.number().int().min(2_000).max(60_000).default(10_000),
+    SCHEDULER_BATCH_SIZE: z.coerce.number().int().min(1).max(1_000).default(100),
+    SCHEDULER_MISFIRE_GRACE_SECONDS: z.coerce.number().int().min(1).max(86_400).default(60),
+    SCHEDULER_TRANSACTIONS: z.enum(['auto', 'on', 'off']).default('auto'),
+    WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(256).default(4),
+    JOB_LEASE_MS: z.coerce.number().int().min(2_000).max(600_000).default(30_000),
+    JOB_POLL_MS: z.coerce.number().int().min(50).max(60_000).default(1_000),
+    RECOVERY_INTERVAL_MS: z.coerce.number().int().min(100).max(600_000).default(5_000),
+    RECONCILE_INTERVAL_MS: z.coerce.number().int().min(500).max(3_600_000).default(15_000),
+    RETENTION_DAYS: z.coerce.number().int().min(1).max(3_650).default(30),
+    RETENTION_INTERVAL_MS: z.coerce.number().int().min(10_000).max(86_400_000).default(3_600_000),
+    MAX_CHAIN_DEPTH: z.coerce.number().int().min(1).max(50).default(5),
+    /** Browser task runs at the same time on this worker (P9-05); 0 turns browser runs off here. */
+    BROWSER_CONCURRENCY: z.coerce.number().int().min(0).max(16).default(2),
+    BROWSER_RECYCLE_AFTER_RUNS: z.coerce.number().int().min(1).max(10_000).default(50),
+    BROWSER_MAX_HEAP_MB: z.coerce.number().int().min(64).max(8_192).default(512),
+    /** Screenshots and HTML snapshots (default: <project>/.data/artifacts). */
+    ARTIFACTS_DIR: z.string().min(1).optional(),
+    /** Alert rule evaluation (P11-03): one worker at a time evaluates, under a lease. */
+    ALERTS_ENABLED: envHelpers.boolean(true),
+    ALERT_EVALUATION_INTERVAL_MS: z.coerce.number().int().min(5_000).max(3_600_000).default(60_000),
+    /** Bearer token for GET /metrics on the health port; without it /metrics relies on the localhost binding. */
+    WORKER_METRICS_TOKEN: z.string().min(24, 'must be at least 24 characters').optional(),
+    /** Same keys as apps/api: needed to decrypt stored provider API keys. */
+    TRIGGERX_MASTER_KEY: masterKey.optional(),
+    TRIGGERX_MASTER_KEY_PREVIOUS: z
+      .string()
+      .transform((value) =>
+        value
+          .split(',')
+          .map((part) => part.trim())
+          .filter(Boolean),
+      )
+      .pipe(z.array(masterKey))
+      .default([]),
+  })
+  .superRefine((env, ctx) => {
+    // Without the key the worker cannot use stored provider keys, secrets or browser sessions.
+    if (env.NODE_ENV === 'production' && !env.TRIGGERX_MASTER_KEY) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['TRIGGERX_MASTER_KEY'],
+        message: 'is required in production (the same value as apps/api)',
+      });
+    }
+  });
 
 export type WorkerEnv = z.infer<typeof workerEnvSchema> & { WORKER_ID: string };
 

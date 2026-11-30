@@ -1,6 +1,6 @@
 {
   "name": "@triggerx/providers",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "AI provider adapters (OpenAI, Anthropic, Gemini, OpenRouter, OpenAI-compatible, Mock) behind one normalized interface",
   "type": "module",
