@@ -6,6 +6,8 @@ export const errorCodeSchema = z.enum([
   'validation_failed',
   'unauthorized',
   'forbidden',
+  /** The workspace requires two-factor sign-in and this account has not set it up yet. */
+  'two_factor_required',
   'not_found',
   'conflict',
   'payload_too_large',

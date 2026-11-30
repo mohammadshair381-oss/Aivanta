@@ -157,6 +157,12 @@ export const routes: RouteObject[] = [
         HydrateFallback: PageSkeleton,
       },
       {
+        path: 'alerts',
+        handle: handle('Alerts'),
+        lazy: () => import('@/pages/alerts/alerts-page'),
+        HydrateFallback: PageSkeleton,
+      },
+      {
         path: 'settings',
         handle: handle('Settings'),
         lazy: () => import('@/pages/settings/settings-layout'),
@@ -212,6 +218,18 @@ export const routes: RouteObject[] = [
             path: 'security',
             handle: handle('Security'),
             lazy: () => import('@/pages/settings/security-page'),
+            HydrateFallback: PageSkeleton,
+          },
+          {
+            path: 'api-tokens',
+            handle: handle('API tokens'),
+            lazy: () => import('@/pages/settings/api-tokens-page'),
+            HydrateFallback: PageSkeleton,
+          },
+          {
+            path: 'audit',
+            handle: handle('Audit log'),
+            lazy: () => import('@/pages/settings/audit-page'),
             HydrateFallback: PageSkeleton,
           },
           {

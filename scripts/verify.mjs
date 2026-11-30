@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Phase gate: boundary check → formatting → lint → typecheck → tests → build → E2E.
+// Phase gate: boundary check → secret scan → formatting → lint → typecheck → tests → build → E2E.
 // Stops at the first failing step and exits non-zero.
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
@@ -9,6 +9,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // Fixed, trusted script names only — run through the shell so `pnpm` resolves on every platform.
 const steps = [
   ['Boundary check', 'pnpm run check:boundaries'],
+  ['Secret scan', 'pnpm run secrets:scan'],
   ['Formatting', 'pnpm run format:check'],
   ['Lint', 'pnpm run lint'],
   ['Typecheck', 'pnpm run typecheck'],

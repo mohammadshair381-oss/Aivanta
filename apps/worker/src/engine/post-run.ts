@@ -4,7 +4,14 @@
 //    the SSRF guard and a stable Idempotency-Key (the same on every attempt);
 //  - chained runs: `chain` output actions and event triggers listening to this trigger, with
 //    deduplicated run creation (one per parent run and target trigger) and a maximum chain depth.
-import { type ResolveHost, UnsafeUrlError, assertSafeUrl, renderTemplate } from '@triggerx/core';
+import {
+  type ResolveHost,
+  UnsafeUrlError,
+  assertSafeUrl,
+  createGuardedFetch,
+  renderTemplate,
+  unsafeUrlCause,
+} from '@triggerx/core';
 import { FiringError, type Repositories, type RunDoc, type TriggerDoc, fireTrigger } from '@triggerx/db';
 import { type ClaimedJob, JOB_TYPES, type JobQueue, runJob } from '@triggerx/queue';
 import type { Logger } from 'pino';
@@ -38,7 +45,8 @@ const outputValue = (run: RunDoc): unknown =>
 export function createPostRunHandlers(deps: PostRunDependencies) {
   const { queue, repos, log, now, config } = deps;
   const ex = repos.execution;
-  const doFetch = deps.fetch ?? fetch;
+  // Deliveries never go to private addresses; the address is re-checked when connecting.
+  const doFetch = deps.fetch ?? createGuardedFetch({ allowPrivate: () => false, resolve: deps.resolveHost });
 
   async function fireChained(run: RunDoc, target: TriggerDoc, kind: 'chain' | 'event') {
     const ctx = { workspaceId: run.workspaceId.toString() };
@@ -202,7 +210,9 @@ export function createPostRunHandlers(deps: PostRunDependencies) {
         retryable = response.status >= 500 || response.status === 429 || response.status === 408;
       } catch (err) {
         attempt.error = err instanceof Error ? err.message : String(err);
-        retryable = !(err instanceof UnsafeUrlError);
+        const unsafe = err instanceof UnsafeUrlError ? err : unsafeUrlCause(err);
+        if (unsafe) attempt.error = unsafe.message;
+        retryable = !unsafe;
       }
       attempt.durationMs = now().getTime() - started.getTime();
       const again = retryable && job.attempt < job.maxAttempts;

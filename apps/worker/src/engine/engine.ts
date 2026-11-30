@@ -38,6 +38,8 @@ export interface EngineDependencies {
   random?: () => number;
   resolveHost?: ResolveHost;
   fetch?: typeof fetch;
+  /** Sends alert and test notifications to webhook and email channels (P11-04). */
+  notifier?: { send(job: ClaimedJob): Promise<void> };
 }
 
 /** Why an execution was aborted. */
@@ -65,7 +67,12 @@ export function createEngine(deps: EngineDependencies): Engine {
   // slots of prompt runs and webhook deliveries.
   const lanes = [
     {
-      types: [JOB_TYPES.run, JOB_TYPES.postRun, JOB_TYPES.delivery] as string[],
+      types: [
+        JOB_TYPES.run,
+        JOB_TYPES.postRun,
+        JOB_TYPES.delivery,
+        ...(deps.notifier ? [JOB_TYPES.notification] : []),
+      ] as string[],
       max: config.concurrency,
       active: 0,
       pumping: false,
@@ -279,6 +286,7 @@ export function createEngine(deps: EngineDependencies): Engine {
         if (job.type === JOB_TYPES.run || job.type === JOB_TYPES.browserRun) await runJob(job, controller);
         else if (job.type === JOB_TYPES.postRun) await post.postRun(job);
         else if (job.type === JOB_TYPES.delivery) await post.deliver(job);
+        else if (job.type === JOB_TYPES.notification && deps.notifier) await deps.notifier.send(job);
         else
           await queue.fail(job.id, job.leaseToken, { error: `Unknown job type ${job.type}`, retryAt: null });
       } catch (err) {

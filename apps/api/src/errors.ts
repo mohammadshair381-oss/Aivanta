@@ -33,6 +33,17 @@ export class ForbiddenError extends AppError {
   }
 }
 
+/** The workspace requires two-factor sign-in and the caller has not set it up (P11-07). */
+export class TwoFactorRequiredError extends AppError {
+  constructor() {
+    super(
+      403,
+      'two_factor_required',
+      'Your workspace requires two-factor sign-in. Set it up under Settings → Security.',
+    );
+  }
+}
+
 export class NotFoundError extends AppError {
   constructor(message = 'Resource not found') {
     super(404, 'not_found', message);

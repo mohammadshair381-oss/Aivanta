@@ -100,6 +100,7 @@ describe('ProvidersPage', () => {
           },
           workspace: { id: 'ws_default', name: 'Acme Automation' },
           csrfToken: 'mock-csrf-token-0000000000',
+          security: { mfaPending: false, twoFactorEnabled: false, twoFactorSetupRequired: false },
         } satisfies MeResponse),
       ),
     );

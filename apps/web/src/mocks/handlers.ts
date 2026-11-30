@@ -22,6 +22,8 @@ import { browserHandlers } from './browser-handlers';
 import { workflowHandlers } from './workflow-handlers';
 import { runSummaryOf, triggerHandlers } from './trigger-handlers';
 import { errorResponse, validationError } from './responses';
+import { monitoringHandlers } from './monitoring-handlers';
+import { securityHandlers } from './security-handlers';
 
 /** Session flag that forces list endpoints to fail or return nothing (used by E2E state tests). */
 export const MOCK_SCENARIO_KEY = 'triggerx:mock-scenario';
@@ -57,11 +59,27 @@ export function createHandlers(options: MockOptions) {
   };
   const at = (path: string) => `${base}${path}`;
   let currentUser: User | null = data.users[0] ?? null;
+  /** Signed in with the password, second factor still missing. */
+  let mfaPending = false;
+  const twoFactorOn = () => Boolean(currentUser && data.security.twoFactorUsers.has(currentUser.id));
   const me = (): MeResponse => ({
     user: currentUser as User,
     workspace: { id: 'ws_default', name: 'Acme Automation' },
     csrfToken: 'mock-csrf-token-0000000000',
+    security: {
+      mfaPending,
+      twoFactorEnabled: twoFactorOn(),
+      twoFactorSetupRequired: !mfaPending && data.security.require2fa && !twoFactorOn(),
+    },
   });
+  const session = {
+    me,
+    user: () => currentUser,
+    mfaPending: () => mfaPending,
+    completeMfa: () => {
+      mfaPending = false;
+    },
+  };
   const settings = { registrationOpen: false, allowPrivateNetworkProviders: false };
 
   /** List endpoint honouring the error/empty scenarios. */
@@ -106,6 +124,7 @@ export function createHandlers(options: MockOptions) {
       const user = data.users.find((u) => u.email === parsed.data.email && u.status === 'active');
       if (!user) return errorResponse(401, 'unauthorized', 'Invalid email or password');
       currentUser = user;
+      mfaPending = data.security.twoFactorUsers.has(user.id);
       return HttpResponse.json(me());
     }),
     http.post(at(apiRoutes.auth.register), async ({ request }) => {
@@ -132,6 +151,7 @@ export function createHandlers(options: MockOptions) {
     http.post(at(apiRoutes.auth.logout), async () => {
       await wait();
       currentUser = null;
+      mfaPending = false;
       return new HttpResponse(null, { status: 204 });
     }),
     http.patch(at(apiRoutes.profile), async ({ request }) => {
@@ -149,12 +169,6 @@ export function createHandlers(options: MockOptions) {
       if (scenario() === 'error')
         return errorResponse(500, 'internal_error', 'Simulated server error (mock scenario)');
       return HttpResponse.json(data.dashboard);
-    }),
-    http.get(at(apiRoutes.monitoring), async () => {
-      await wait();
-      if (scenario() === 'error')
-        return errorResponse(500, 'internal_error', 'Simulated server error (mock scenario)');
-      return HttpResponse.json(data.monitoring);
     }),
 
     // --- resources --------------------------------------------------------------------------
@@ -226,6 +240,8 @@ export function createHandlers(options: MockOptions) {
       data.runs.unshift(copy);
       return HttpResponse.json(copy, { status: 201 });
     }),
+    ...securityHandlers({ data, at, wait, session }),
+    ...monitoringHandlers({ data, at, wait, scenario, session }),
     ...triggerHandlers({ data, at, wait, scenario }),
     ...promptHandlers({ data, at, wait, scenario, currentUserName: () => currentUser?.name ?? 'You' }),
     ...workflowHandlers({ data, at, wait, scenario }),

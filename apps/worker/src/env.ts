@@ -53,6 +53,11 @@ export const workerEnvSchema = z.object({
   BROWSER_MAX_HEAP_MB: z.coerce.number().int().min(64).max(8_192).default(512),
   /** Screenshots and HTML snapshots (default: <project>/.data/artifacts). */
   ARTIFACTS_DIR: z.string().min(1).optional(),
+  /** Alert rule evaluation (P11-03): one worker at a time evaluates, under a lease. */
+  ALERTS_ENABLED: envHelpers.boolean(true),
+  ALERT_EVALUATION_INTERVAL_MS: z.coerce.number().int().min(5_000).max(3_600_000).default(60_000),
+  /** Bearer token for GET /metrics on the health port; without it /metrics relies on the localhost binding. */
+  WORKER_METRICS_TOKEN: z.string().min(24, 'must be at least 24 characters').optional(),
   /** Same keys as apps/api: needed to decrypt stored provider API keys. */
   TRIGGERX_MASTER_KEY: masterKey.optional(),
   TRIGGERX_MASTER_KEY_PREVIOUS: z

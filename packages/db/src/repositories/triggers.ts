@@ -31,6 +31,13 @@ export interface TriggerListFilter {
   pageSize: number;
 }
 
+/** Associated data binding an encrypted webhook token or signing secret to its trigger (P6-06). */
+export const triggerWebhookAad = (
+  workspaceId: string | Types.ObjectId,
+  id: string | Types.ObjectId,
+  part: 'token' | 'secret',
+) => `triggers:${String(workspaceId)}:${String(id)}:${part}`;
+
 export function createTriggerRepository(db: Database) {
   const { Trigger } = db.models;
   const scope = (ctx: WorkspaceContext) => ({ workspaceId: toObjectId(ctx.workspaceId), deletedAt: null });

@@ -1,4 +1,5 @@
-import { type ApiHealth, apiHealthSchema } from '@triggerx/shared';
+import { type DatabaseReadiness, isReady } from '@triggerx/db';
+import { type ApiHealth, apiHealthSchema, readinessSchema } from '@triggerx/shared';
 import { Router } from 'express';
 
 export interface HealthDependencies {
@@ -7,6 +8,8 @@ export interface HealthDependencies {
   startedAt: number;
   /** Max time to wait for the database ping. */
   pingTimeoutMs?: number;
+  /** Readiness checks (P11-13): database, migrations, indexes. */
+  readiness: () => Promise<DatabaseReadiness>;
 }
 
 async function databaseIsUp(db: HealthDependencies['db'], timeoutMs: number): Promise<boolean> {
@@ -43,6 +46,15 @@ export function healthRouter(deps: HealthDependencies): Router {
       .status(dbUp ? 200 : 503)
       .set('Cache-Control', 'no-store')
       .json(body);
+  });
+  // Readiness: is this instance able to serve traffic (database up, schema current)?
+  router.get('/ready', async (_req, res) => {
+    const checks = await deps.readiness();
+    const ready = isReady(checks);
+    res
+      .status(ready ? 200 : 503)
+      .set('Cache-Control', 'no-store')
+      .json(readinessSchema.parse({ service: 'api', ready, checks, timestamp: new Date().toISOString() }));
   });
   return router;
 }

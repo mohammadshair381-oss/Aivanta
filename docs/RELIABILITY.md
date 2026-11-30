@@ -83,11 +83,30 @@ happens is recorded, so you can always see it.
   the run fails, and a retry of the run continues from the last saved step.
 - **Cancel** stops the steps in progress within seconds.
 
+## Alerts and notifications
+
+- **Evaluation.** One worker at a time (it holds the `alert-evaluator` lease) checks every enabled
+  alert rule once a minute (`ALERT_EVALUATION_INTERVAL_MS`). If that worker stops, another takes
+  the lease within three intervals.
+- **One notice per change.** A rule's change from OK to firing, and back, is a compare-and-set on
+  its stored state, so each change creates exactly one notification even if two workers evaluate
+  at the same moment. A rule that stays firing sends nothing more until it recovers.
+- **Sending is at-least-once.** The bell (in-app) entry is written at once. Webhook and email
+  notices are queued jobs, retried after network errors and HTTP 5xx/429 (3 tries), and the result
+  is stored on the notification. A worker crash right after a send can repeat it; webhook notices
+  carry `Idempotency-Key: <notification id>`. Test sends happen only when someone presses
+  **Send test**.
+- **Worker offline** uses the worker records, which are kept for a day after the last heartbeat. A
+  worker that restarts on the same host replaces its crashed predecessor's record.
+
 ## Keeping data
 
 - Run logs and delivery records are deleted after `RETENTION_DAYS` (default 30).
 - After the same period, the input, output and rendered prompt of finished runs are removed. The
   run itself (status, timing, tokens, cost) is kept.
+- Notifications are deleted after 90 days.
+- Run logs and stored run errors never contain recognisable secrets: API keys, bearer tokens,
+  passwords in `key=value` form and credentials inside URLs are masked before they are saved.
 
 ## How it is tested
 

@@ -9,6 +9,7 @@ export * from './contracts/prompts';
 export * from './contracts/providers';
 export * from './contracts/routes';
 export * from './contracts/runs';
+export * from './contracts/security';
 export * from './contracts/triggers';
 export * from './contracts/workflows';
 export * from './diff';

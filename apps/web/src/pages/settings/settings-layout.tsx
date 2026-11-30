@@ -11,6 +11,8 @@ const SECTIONS = [
   { to: 'network', label: 'Network' },
   { to: 'email', label: 'Email' },
   { to: 'security', label: 'Security' },
+  { to: 'api-tokens', label: 'API tokens' },
+  { to: 'audit', label: 'Audit log' },
   { to: 'appearance', label: 'Appearance' },
 ];
 

@@ -5,7 +5,15 @@ import { ensureIndexes } from '../indexes';
 import { WorkspaceScopeError } from '../models';
 import { rotateSecrets } from '../secrets';
 import { type TestDatabase, createTestDatabase } from '../testing';
-import { DuplicateProviderNameError, createRepositories, providerKeyAad } from './index';
+import {
+  DuplicateProviderNameError,
+  browserSessionAad,
+  createRepositories,
+  providerKeyAad,
+  secretAad,
+  totpAad,
+  triggerWebhookAad,
+} from './index';
 
 let db: TestDatabase;
 let repos: ReturnType<typeof createRepositories>;
@@ -115,7 +123,66 @@ describe('provider connection repository', () => {
   });
 });
 
-describe('master key rotation (P4-04)', () => {
+describe('master key rotation (P4-04, P11-09)', () => {
+  it('covers vault secrets, browser sessions, webhook credentials and TOTP secrets', async () => {
+    const oldRing = Keyring.fromStrings(KEY_1);
+    const native = db.connection.db!;
+    const ws = new Types.ObjectId(ctxA.workspaceId);
+    const ids = {
+      secret: new Types.ObjectId(),
+      session: new Types.ObjectId(),
+      trigger: new Types.ObjectId(),
+      user: new Types.ObjectId(),
+    };
+    await native.collection('secrets').insertOne({
+      _id: ids.secret,
+      workspaceId: ws,
+      name: 'SMTP_PASSWORD',
+      encryptedValue: oldRing.encrypt('smtp-pass', secretAad(ws, 'SMTP_PASSWORD')),
+    });
+    await native.collection('browserSessions').insertOne({
+      _id: ids.session,
+      workspaceId: ws,
+      encryptedState: oldRing.encrypt('{"cookies":[]}', browserSessionAad(ws, ids.session)),
+    });
+    await native.collection('triggers').insertOne({
+      _id: ids.trigger,
+      workspaceId: ws,
+      webhook: {
+        encryptedToken: oldRing.encrypt('tok', triggerWebhookAad(ws, ids.trigger, 'token')),
+        encryptedSecret: oldRing.encrypt('whsec_x', triggerWebhookAad(ws, ids.trigger, 'secret')),
+      },
+    });
+    await native.collection('users').insertOne({
+      _id: ids.user,
+      email: 'totp@example.com',
+      totpSecret: oldRing.encrypt('JBSWY3DPEHPK3PXP', totpAad(ids.user.toString())),
+    });
+
+    const report = await rotateSecrets(db, Keyring.fromStrings(KEY_2, [KEY_1]));
+    expect(report).toEqual({ scanned: 5, rotated: 5, alreadyCurrent: 0, conflicts: 0, failed: [] });
+    const onlyNew = Keyring.fromStrings(KEY_2);
+    const secret = await native.collection('secrets').findOne({ _id: ids.secret });
+    expect(onlyNew.decrypt(secret!.encryptedValue, secretAad(ws, 'SMTP_PASSWORD'))).toBe('smtp-pass');
+    const session = await native.collection('browserSessions').findOne({ _id: ids.session });
+    expect(onlyNew.decrypt(session!.encryptedState, browserSessionAad(ws, ids.session))).toBe(
+      '{"cookies":[]}',
+    );
+    const trigger = await native.collection('triggers').findOne({ _id: ids.trigger });
+    expect(
+      onlyNew.decrypt(trigger!.webhook.encryptedToken, triggerWebhookAad(ws, ids.trigger, 'token')),
+    ).toBe('tok');
+    expect(
+      onlyNew.decrypt(trigger!.webhook.encryptedSecret, triggerWebhookAad(ws, ids.trigger, 'secret')),
+    ).toBe('whsec_x');
+    const user = await native.collection('users').findOne({ _id: ids.user });
+    expect(onlyNew.decrypt(user!.totpSecret, totpAad(ids.user.toString()))).toBe('JBSWY3DPEHPK3PXP');
+    expect(await rotateSecrets(db, Keyring.fromStrings(KEY_2, [KEY_1]))).toMatchObject({
+      rotated: 0,
+      alreadyCurrent: 5,
+    });
+  });
+
   it('re-encrypts every secret under the new key and is idempotent', async () => {
     const oldRing = Keyring.fromStrings(KEY_1);
     const a = await repos.providers.create(ctxA, newConnection(ctxA, 'A1', oldRing, 'sk-aaaa-1111'));
@@ -146,7 +213,7 @@ describe('master key rotation (P4-04)', () => {
     const unknown = Keyring.fromStrings(generateMasterKey('lost'));
     const doc = await repos.providers.create(ctxA, newConnection(ctxA, 'Orphan', unknown));
     const report = await rotateSecrets(db, Keyring.fromStrings(KEY_2));
-    expect(report.failed).toEqual([doc._id.toString()]);
+    expect(report.failed).toEqual([`providerConnections:${doc._id.toString()}`]);
     const stored = await repos.providers.getWithSecret(ctxA, doc._id.toString());
     expect(unknown.keyIdOf(stored!.encryptedApiKey!)).toBe('lost');
   });

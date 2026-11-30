@@ -1,8 +1,11 @@
-import { type WorkerHealth, workerHealthSchema } from '@triggerx/shared';
+import { type DatabaseReadiness, createReadinessCheck, isReady } from '@triggerx/db';
+import type { JobQueue } from '@triggerx/queue';
+import { type Readiness, type WorkerHealth, readinessSchema, workerHealthSchema } from '@triggerx/shared';
 import type { Logger } from 'pino';
 import { type HealthServer, startHealthServer } from './health-server';
 import type { Engine } from './engine/engine';
 import type { Maintenance } from './engine/maintenance';
+import { createWorkerMetrics } from './monitoring/metrics';
 import type { Scheduler } from './scheduler/scheduler';
 
 export interface WorkerConfig {
@@ -23,6 +26,14 @@ export interface WorkerDependencies {
   /** The job consumer and its upkeep (Phase 8). */
   engine?: Engine;
   maintenance?: Maintenance;
+  /** Alert rule evaluation (P11-03). */
+  alerts?: { start(): void; stop(): Promise<void> };
+  /** Queue statistics for /metrics. */
+  queue?: JobQueue;
+  /** Database readiness for /ready (default: built from `db`). */
+  readiness?: () => Promise<DatabaseReadiness>;
+  /** Bearer token for /metrics; null = anyone who can reach the (local) health port. */
+  metricsToken?: string | null;
   /** Registers this worker in the `workers` collection on every heartbeat. */
   register?: (state: {
     activeJobs: number;
@@ -41,6 +52,7 @@ export interface Worker {
   stop(reason: string): Promise<void>;
   heartbeat(): Promise<void>;
   health(): Promise<WorkerHealth>;
+  ready(): Promise<Readiness>;
 }
 
 export function createWorker(deps: WorkerDependencies): Worker {
@@ -63,6 +75,17 @@ export function createWorker(deps: WorkerDependencies): Worker {
   };
 
   const uptimeSeconds = () => Math.round((now().getTime() - startedAt) / 10) / 100;
+  const readiness = deps.readiness ?? createReadinessCheck(deps.db);
+  let lastRegisteredAt: Date | null = null;
+  const metrics = createWorkerMetrics({
+    workerId: deps.config.workerId,
+    engine: deps.engine,
+    scheduler: deps.scheduler,
+    queue: deps.queue,
+    lastHeartbeatAt: () => lastRegisteredAt ?? (deps.register ? null : lastHeartbeatAt),
+    now,
+    startedAt,
+  });
 
   const worker: Worker = {
     async heartbeat() {
@@ -80,6 +103,9 @@ export function createWorker(deps: WorkerDependencies): Worker {
             activeJobs: deps.engine?.status().active ?? 0,
             rssMb,
             status: stopped ? 'stopping' : 'running',
+          })
+          .then(() => {
+            lastRegisteredAt = now();
           })
           .catch((err: unknown) => log.warn({ err }, 'worker registration failed'));
       }
@@ -111,11 +137,29 @@ export function createWorker(deps: WorkerDependencies): Worker {
       });
     },
 
-    async start() {
-      healthServer = await startHealthServer(() => worker.health(), {
-        host: deps.config.healthHost,
-        port: deps.config.healthPort,
+    /** P11-13: database, migrations, indexes, and a heartbeat that reached the database recently. */
+    async ready() {
+      const checks = await readiness();
+      const last = deps.register ? lastRegisteredAt : lastHeartbeatAt;
+      const fresh = Boolean(last && now().getTime() - last.getTime() <= deps.config.heartbeatIntervalMs * 3);
+      const heartbeat = fresh ? ('fresh' as const) : ('stale' as const);
+      return readinessSchema.parse({
+        service: 'worker',
+        ready: isReady(checks) && fresh && !stopped,
+        checks: { ...checks, heartbeat },
+        timestamp: now().toISOString(),
       });
+    },
+
+    async start() {
+      healthServer = await startHealthServer(
+        () => worker.health(),
+        { host: deps.config.healthHost, port: deps.config.healthPort },
+        {
+          ready: () => worker.ready(),
+          metrics: { render: metrics.render, token: deps.metricsToken ?? null },
+        },
+      );
       log.info({ host: deps.config.healthHost, port: healthServer.port }, 'worker health endpoint listening');
       await worker.heartbeat();
       timer = setInterval(() => {
@@ -124,6 +168,7 @@ export function createWorker(deps: WorkerDependencies): Worker {
       deps.scheduler?.start();
       deps.engine?.start();
       deps.maintenance?.start();
+      deps.alerts?.start();
       log.info({ heartbeatIntervalMs: deps.config.heartbeatIntervalMs }, 'worker started');
       return { healthPort: healthServer.port };
     },
@@ -133,6 +178,7 @@ export function createWorker(deps: WorkerDependencies): Worker {
       stopped = true;
       log.info({ reason }, 'worker stopping');
       deps.maintenance?.stop();
+      await deps.alerts?.stop();
       await deps.engine?.stop(deps.config.shutdownGraceMs);
       clearInterval(timer);
       await deps.scheduler?.stop();

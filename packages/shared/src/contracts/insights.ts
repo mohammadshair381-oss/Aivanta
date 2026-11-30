@@ -1,7 +1,6 @@
-// Dashboard overview and system monitoring.
+// Dashboard overview. The monitoring dashboard contract lives in ./security.ts (Phase 11).
 import { z } from 'zod';
 import { idSchema, isoDateTimeSchema } from './common';
-import { providerTypeSchema } from './enums';
 import { runSummarySchema } from './runs';
 
 export const dashboardSummarySchema = z.object({
@@ -26,36 +25,3 @@ export const dashboardSummarySchema = z.object({
   ),
 });
 export type DashboardSummary = z.infer<typeof dashboardSummarySchema>;
-
-export const monitoringOverviewSchema = z.object({
-  workers: z.array(
-    z.object({
-      id: z.string(),
-      status: z.enum(['online', 'stale', 'offline']),
-      version: z.string(),
-      lastHeartbeatAt: isoDateTimeSchema,
-      runsInFlight: z.number().int().nonnegative(),
-    }),
-  ),
-  queue: z.object({
-    depth: z.number().int().nonnegative(),
-    oldestAgeSeconds: z.number().nonnegative().nullable(),
-    deadLettered: z.number().int().nonnegative(),
-  }),
-  scheduler: z.object({
-    leaderId: z.string().nullable(),
-    lastTickAt: isoDateTimeSchema.nullable(),
-    lagMs: z.number().nonnegative().nullable(),
-  }),
-  providers: z.array(
-    z.object({
-      connectionId: idSchema,
-      name: z.string(),
-      type: providerTypeSchema,
-      requests24h: z.number().int().nonnegative(),
-      errorRate24h: z.number().min(0).max(1),
-      p95LatencyMs: z.number().nonnegative().nullable(),
-    }),
-  ),
-});
-export type MonitoringOverview = z.infer<typeof monitoringOverviewSchema>;

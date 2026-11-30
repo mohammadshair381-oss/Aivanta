@@ -1,5 +1,6 @@
 import {
   ActivityIcon,
+  BellRingIcon,
   BotIcon,
   GaugeIcon,
   GlobeIcon,
@@ -24,6 +25,7 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
       { label: 'Dashboard', to: '/', icon: GaugeIcon },
       { label: 'Runs', to: '/runs', icon: HistoryIcon },
       { label: 'Monitoring', to: '/monitoring', icon: ActivityIcon },
+      { label: 'Alerts', to: '/alerts', icon: BellRingIcon },
     ],
   },
   {

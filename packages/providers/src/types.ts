@@ -11,6 +11,11 @@ export interface ProviderConfig {
   baseUrl?: string | null;
   /** Default per-request timeout. */
   timeoutMs?: number;
+  /**
+   * HTTP client for custom endpoints (openai_compatible / openrouter overrides): the apps pass a
+   * fetch that re-checks the address at connect time (P11-08).
+   */
+  fetch?: typeof fetch;
 }
 
 export interface ChatMessage {

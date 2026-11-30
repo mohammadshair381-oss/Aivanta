@@ -2,6 +2,7 @@
 // only for the duration of an interactive provider call, and never returned, logged or audited.
 import {
   assertSafeUrl,
+  createGuardedFetch,
   maskSecret,
   type ResolveHost,
   SecretDecryptionError,
@@ -136,10 +137,11 @@ export function createProvidersService({ repos, config, audit, now = () => new D
   ): Promise<{ doc: ProviderConnectionDoc; adapter: ProviderAdapter }> {
     const doc = isObjectId(id) ? await repos.providers.getWithSecret(ctx(auth), id) : null;
     if (!doc) throw new NotFoundError('Provider connection not found');
+    const privateAllowed = await allowPrivate(auth);
     if (doc.baseUrl) {
       try {
         await assertSafeUrl(doc.baseUrl, {
-          allowPrivate: await allowPrivate(auth),
+          allowPrivate: privateAllowed,
           resolve: deps.resolveHost,
         });
       } catch (error) {
@@ -167,6 +169,10 @@ export function createProvidersService({ repos, config, audit, now = () => new D
       apiKey,
       baseUrl: doc.baseUrl,
       timeoutMs: config.providers.testTimeoutMs,
+      // The address is checked again when connecting (DNS rebinding, P11-08).
+      ...(doc.baseUrl
+        ? { fetch: createGuardedFetch({ allowPrivate: () => privateAllowed, resolve: deps.resolveHost }) }
+        : {}),
     });
     return { doc, adapter };
   }

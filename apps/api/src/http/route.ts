@@ -3,7 +3,7 @@
 import type { Role } from '@triggerx/shared';
 import type { Request, RequestHandler, Response, Router } from 'express';
 import { ZodError, type z } from 'zod';
-import { ForbiddenError, UnauthorizedError, ValidationError } from '../errors';
+import { ForbiddenError, TwoFactorRequiredError, UnauthorizedError, ValidationError } from '../errors';
 import type { AuthContext } from './auth-context';
 import type { CsrfGuard } from './csrf';
 
@@ -41,6 +41,13 @@ export interface RouteDefinition<
   params?: TParams;
   response: { status: 200 | 201 | 204; schema?: z.ZodType; description?: string };
   rateLimit?: RateLimitName;
+  /**
+   * Callers in an unfinished sign-in state this route still serves (P11-07): `mfa_pending` (second
+   * factor not entered yet) and `setup_pending` (2FA required but not set up).
+   */
+  allow?: ReadonlyArray<'mfa_pending' | 'setup_pending'>;
+  /** Not available to API tokens (account security: sessions, tokens, 2FA). */
+  sessionOnly?: boolean;
   handler: (
     args: HandlerArgs<z.output<TBody>, z.output<TQuery>, z.output<TParams>>,
   ) => Promise<HandlerResult | void>;
@@ -96,7 +103,21 @@ export function mountRoutes(router: Router, routes: readonly AnyRoute[], deps: M
       // 1. Authorization
       if (route.access !== 'public') {
         if (!req.auth) throw new UnauthorizedError();
-        if (typeof route.access === 'object' && !route.access.roles.includes(req.auth.role)) {
+        const auth = req.auth;
+        if (auth.mfaPending && !route.allow?.includes('mfa_pending')) {
+          throw new UnauthorizedError('Enter the code from your authenticator app to finish signing in');
+        }
+        if (auth.twoFactorSetupRequired && !route.allow?.includes('setup_pending')) {
+          throw new TwoFactorRequiredError();
+        }
+        if (auth.via === 'token') {
+          if (route.sessionOnly)
+            throw new ForbiddenError('API tokens cannot be used for this; sign in instead');
+          if (isStateChanging(route.method) && !auth.scopes?.includes('write')) {
+            throw new ForbiddenError('This API token is read-only');
+          }
+        }
+        if (typeof route.access === 'object' && !route.access.roles.includes(auth.role)) {
           throw new ForbiddenError();
         }
       }

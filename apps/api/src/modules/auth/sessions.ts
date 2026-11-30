@@ -1,5 +1,5 @@
 import { type Repositories, type UserDoc, toObjectId } from '@triggerx/db';
-import type { Role } from '@triggerx/shared';
+import { type Role, SECURITY_SETTINGS_KEY } from '@triggerx/shared';
 import type { Request, RequestHandler, Response } from 'express';
 import type { ApiConfig } from '../../config';
 import type { AuthContext } from '../../http/auth-context';
@@ -29,7 +29,12 @@ export function createSessionService({ repos, config, now = () => new Date() }: 
   });
 
   return {
-    async create(user: UserDoc, workspaceId: string, req: Request): Promise<CreatedSession> {
+    async create(
+      user: UserDoc,
+      workspaceId: string,
+      req: Request,
+      mfaPending = false,
+    ): Promise<CreatedSession> {
       const token = randomToken();
       const csrfToken = randomToken();
       const issuedAt = now();
@@ -46,6 +51,7 @@ export function createSessionService({ repos, config, now = () => new Date() }: 
         lastSeenAt: issuedAt,
         ip: req.ip ?? null,
         userAgent: req.get('user-agent')?.slice(0, 512) ?? null,
+        mfaPending,
       });
       return { token, csrfToken, absoluteExpiresAt };
     },
@@ -64,6 +70,8 @@ export function createSessionService({ repos, config, now = () => new Date() }: 
      */
     middleware(): RequestHandler {
       return async (req, res, next) => {
+        // An API token already identified the caller; the cookie is not consulted as well.
+        if (req.auth?.via === 'token') return next();
         req.auth = null;
         const token: unknown = req.cookies?.[settings.cookieName];
         if (typeof token !== 'string' || token.length < 20 || token.length > 100) return next();
@@ -99,13 +107,22 @@ export function createSessionService({ repos, config, now = () => new Date() }: 
           });
         }
 
+        const security = await repos.settings.get<{ require2fa?: boolean }>(
+          { workspaceId },
+          SECURITY_SETTINGS_KEY,
+          {},
+        );
         const auth: AuthContext = {
           userId: user._id.toString(),
           workspaceId,
           role: membership.role as Role,
           user,
+          via: 'session',
           sessionId: session._id,
           csrfToken: session.csrfToken,
+          mfaPending: session.mfaPending === true,
+          twoFactorSetupRequired: Boolean(security.require2fa) && !user.totpEnabledAt,
+          scopes: null,
         };
         req.auth = auth;
         next();

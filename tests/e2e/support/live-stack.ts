@@ -109,6 +109,8 @@ export async function startLiveStack(): Promise<() => Promise<void>> {
       LOG_LEVEL: 'warn',
       SCHEDULER_TICK_MS: '500',
       JOB_POLL_MS: '250',
+      // Alert rules are checked every 5 s so the journey sees an alert fire (P11-03).
+      ALERT_EVALUATION_INTERVAL_MS: '5000',
       TRIGGERX_MASTER_KEY: masterKey,
       ARTIFACTS_DIR: artifactsDir,
       PLAYWRIGHT_BROWSERS_PATH: path.join(root, '.cache', 'ms-playwright'),

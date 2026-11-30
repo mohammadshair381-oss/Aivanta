@@ -82,6 +82,8 @@ export interface QueueStats {
   byStatus: Record<JobStatus, number>;
   /** Queued jobs whose availableAt has passed. */
   ready: number;
+  /** When the longest-waiting ready job became ready (queue age); null when none is waiting. */
+  oldestReadyAt: Date | null;
 }
 
 export interface JobQueue {
@@ -129,7 +131,20 @@ export const JOB_TYPES = {
   browserRun: 'browser_run',
   postRun: 'post_run',
   delivery: 'delivery',
+  /** Alert and test notifications to webhook and email channels (P11-04). */
+  notification: 'notification',
 } as const;
+
+/** Sends one notification; its ID is the notification's, so it is enqueued at most once. */
+export function notificationJob(notification: { id: string; workspaceId: string }): EnqueueInput {
+  return {
+    id: `notification:${notification.id}`,
+    workspaceId: notification.workspaceId,
+    type: JOB_TYPES.notification,
+    payload: { notificationId: notification.id },
+    maxAttempts: 3,
+  };
+}
 
 /**
  * The job that executes a run: its ID is the run ID, so enqueueing twice is a no-op. Browser task

@@ -21,7 +21,8 @@ export function createCsrfGuard(allowedOrigins: readonly string[]): CsrfGuard {
     if (origin === undefined && req.get('sec-fetch-site') === 'cross-site') {
       throw new ForbiddenError('Cross-origin request rejected');
     }
-    if (req.auth) {
+    // API tokens are sent explicitly in a header, so a forged cross-site request cannot carry one.
+    if (req.auth?.via === 'session') {
       const token = req.get(CSRF_HEADER);
       if (!token || !safeEqual(token, req.auth.csrfToken)) {
         throw new ForbiddenError('Missing or invalid CSRF token');

@@ -1,7 +1,7 @@
 // Run execution writes (Phase 8). Every transition is a compare-and-set on the run's current
 // status (and, while running, its lease token), checked against the state machine in
 // @triggerx/core, so a stale worker or a late writer can never overwrite a newer state.
-import { type RunState, assertTransition } from '@triggerx/core';
+import { type RunState, assertTransition, redactText, redactValue } from '@triggerx/core';
 import type { Types } from 'mongoose';
 import type { Database } from '../connection';
 import type {
@@ -15,6 +15,10 @@ import type {
 import { type WorkspaceContext, toObjectId } from './ids';
 
 type HistoryEntry = RunDoc['history'][number];
+
+/** Secrets never reach stored errors (P11-09): known shapes and connection strings are masked. */
+const cleanError = <T extends RunErrorDoc | null | undefined>(error: T): T =>
+  (error ? { ...error, message: redactText(error.message) } : error) as T;
 
 export interface FinishPatch {
   status: Extract<RunState, 'succeeded' | 'failed' | 'timed_out' | 'cancelled'>;
@@ -142,7 +146,8 @@ export function createExecutionRepository(db: Database) {
 
     /** Final result of the current attempt; false when the lease is no longer ours. */
     async finish(ctx: WorkspaceContext, run: RunDoc, leaseToken: string, patch: FinishPatch, at: Date) {
-      const { status, note = null, ...fields } = patch;
+      const { status, note = null, ...rest } = patch;
+      const fields = 'error' in rest ? { ...rest, error: cleanError(rest.error) } : rest;
       const durationMs = run.startedAt ? at.getTime() - run.startedAt.getTime() : null;
       const ok = await transition(
         ctx,
@@ -153,7 +158,16 @@ export function createExecutionRepository(db: Database) {
         run.attempt,
         note,
       );
-      if (ok) await this.closeAttempt(ctx, run._id, run.attempt, leaseToken, status, patch.error ?? null, at);
+      if (ok)
+        await this.closeAttempt(
+          ctx,
+          run._id,
+          run.attempt,
+          leaseToken,
+          status,
+          cleanError(patch.error ?? null),
+          at,
+        );
       return ok;
     },
 
@@ -166,6 +180,7 @@ export function createExecutionRepository(db: Database) {
       error: RunErrorDoc,
       at: Date,
     ) {
+      error = cleanError(error);
       const ok = await transition(
         ctx,
         { _id: run._id, status: 'running', leaseToken },
@@ -308,8 +323,9 @@ export function createExecutionRepository(db: Database) {
           attempt,
           at: new Date(at.getTime() + i),
           level: e.level,
-          message: e.message.slice(0, 2_000),
-          data: e.data ?? null,
+          // Log lines are free text from executors and providers: mask secrets before storing.
+          message: redactText(e.message).slice(0, 2_000),
+          data: e.data ? (redactValue(e.data) as Record<string, unknown>) : null,
           expiresAt,
         })),
       );
@@ -423,6 +439,17 @@ export function createExecutionRepository(db: Database) {
       ),
 
     removeWorker: (id: string) => Worker.deleteOne({ _id: id }),
+
+    /**
+     * A worker that starts on a host replaces the records of earlier processes there that stopped
+     * heartbeating (a crash the supervisor recovered from), so they do not show as offline.
+     */
+    pruneReplacedWorkers: (hostname: string, exceptId: string, silentSince: Date) =>
+      Worker.deleteMany({
+        hostname,
+        _id: trusted({ $ne: exceptId }),
+        lastHeartbeatAt: trusted({ $lt: silentSince }),
+      }),
 
     workers: () => Worker.find({}).sort({ startedAt: 1 }).lean<WorkerDoc[]>(),
 

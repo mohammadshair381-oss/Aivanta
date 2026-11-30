@@ -1,6 +1,9 @@
 import {
   apiRoutes,
   dashboardSummarySchema,
+  alertRuleSchema,
+  auditEventSchema,
+  channelSchema,
   monitoringOverviewSchema,
   promptDetailSchema,
   providerConnectionListSchema,
@@ -19,7 +22,17 @@ describe('mock fixtures and handlers', () => {
     for (const trigger of data.triggers) triggerDetailSchema.parse(trigger);
     for (const prompt of data.prompts) promptDetailSchema.parse(prompt);
     dashboardSummarySchema.parse(data.dashboard);
-    monitoringOverviewSchema.parse(data.monitoring);
+    for (const rule of data.security.rules) alertRuleSchema.parse(rule);
+    for (const channel of data.security.channels) channelSchema.parse(channel);
+    for (const event of data.security.audit) auditEventSchema.parse(event);
+  });
+
+  it('serves a monitoring overview for every range', async () => {
+    for (const range of ['1h', '24h', '7d', '30d']) {
+      const overview = await apiRequest(`${apiRoutes.monitoring}?range=${range}`, monitoringOverviewSchema);
+      expect(overview.range).toBe(range);
+      expect(overview.series.length).toBeGreaterThan(0);
+    }
   });
 
   it('is deterministic for a fixed clock', () => {

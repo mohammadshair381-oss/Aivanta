@@ -93,7 +93,7 @@ To explore the dashboard without a database or API, run the web app in mock mode
 | Command | Purpose |
 |---|---|
 | `pnpm dev` / `dev:web` / `dev:api` / `dev:worker` | Run the apps in watch mode |
-| `pnpm verify` | Full quality gate: boundary check, formatting, lint, typecheck, tests, build (incl. bundle budget), E2E |
+| `pnpm verify` | Full quality gate: boundary check, secret scan, formatting, lint, typecheck, tests, build (incl. bundle budget), E2E |
 | `pnpm test` | Unit + integration tests (uses an in-memory MongoDB replica set, never Atlas) |
 | `pnpm coverage` | Line coverage per package, checked against the targets (≥ 80 % packages and the worker's engine and scheduler, ≥ 70 % API) |
 | `pnpm test:e2e` | Playwright end-to-end tests of the dashboard (production build in mock mode; Chromium is downloaded into `.cache/ms-playwright`) |
@@ -106,6 +106,9 @@ To explore the dashboard without a database or API, run the web app in mock mode
 | `pnpm lint` / `typecheck` / `build` / `format` | Individual checks |
 | `pnpm check:boundaries` | Verify apps never import each other |
 | `pnpm db:ping` / `db:migrate` / `db:indexes` | Database maintenance against the configured database |
+| `pnpm db:backup [folder]` | Export every collection (Extended JSON, with indexes and checksums) and the artifacts folder into `.data/backups/` or the given folder. Read-only on the database |
+| `pnpm db:restore <folder>` | Restore a backup into an **empty** database (it never overwrites or drops data) and verify every checksum |
+| `pnpm secrets:scan` | Scan the repository for credentials and committed `.env` files (also part of `pnpm verify`) |
 | `pnpm secrets:generate-key` | Print a new master key for `TRIGGERX_MASTER_KEY` |
 | `pnpm secrets:rotate` | Re-encrypt every stored secret with the current key (old keys go in `TRIGGERX_MASTER_KEY_PREVIOUS` until it reports all secrets are current) |
 | `pnpm providers:live-smoke -- --i-understand-this-calls-real-providers` | **Opt-in, costs money:** calls real providers with keys you set in `SMOKE_*` variables. Never part of automated tests |
@@ -118,3 +121,4 @@ The first `pnpm test` run downloads the MongoDB 8.0 test binary (~770 MB) into `
 - [docs/PROJECT_ROADMAP.md](docs/PROJECT_ROADMAP.md) — 12 phases with acceptance criteria
 - [docs/PROGRESS.md](docs/PROGRESS.md) — live status and verification evidence
 - [docs/DECISIONS.md](docs/DECISIONS.md) — architecture decision records
+- [docs/SECURITY.md](docs/SECURITY.md) — threat model, controls, API tokens, secure configuration, backup and restore

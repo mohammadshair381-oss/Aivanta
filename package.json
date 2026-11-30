@@ -30,8 +30,11 @@
     "db:ping": "pnpm --filter @triggerx/db run db:ping",
     "db:indexes": "pnpm --filter @triggerx/db run db:indexes",
     "db:migrate": "pnpm --filter @triggerx/db run db:migrate",
+    "db:backup": "pnpm --filter @triggerx/db run db:backup --",
+    "db:restore": "pnpm --filter @triggerx/db run db:restore --",
     "secrets:generate-key": "pnpm --filter @triggerx/db run secrets:generate-key",
     "secrets:rotate": "pnpm --filter @triggerx/db run secrets:rotate",
+    "secrets:scan": "node scripts/secret-scan.mjs",
     "providers:live-smoke": "pnpm --filter @triggerx/providers run live-smoke",
     "test:e2e": "node scripts/turbo.mjs run test:e2e",
     "screenshots": "node scripts/turbo.mjs run screenshots"

@@ -57,6 +57,14 @@ export const meResponseSchema = z.object({
   workspace: z.object({ id: idSchema, name: z.string() }),
   /** Send back as the X-CSRF-Token header on every state-changing request. */
   csrfToken: z.string().min(16),
+  /** Two-factor sign-in (P11-07). */
+  security: z.object({
+    /** Password accepted; the code from the authenticator app is still needed. */
+    mfaPending: z.boolean(),
+    twoFactorEnabled: z.boolean(),
+    /** The workspace requires 2FA and this account must set it up before anything else. */
+    twoFactorSetupRequired: z.boolean(),
+  }),
 });
 export type MeResponse = z.infer<typeof meResponseSchema>;
 

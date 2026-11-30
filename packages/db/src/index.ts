@@ -9,3 +9,5 @@ export * from './secrets';
 export * from './firing';
 export * from './schedule-doc';
 export * from './targets';
+export * from './readiness';
+export * from './backup';

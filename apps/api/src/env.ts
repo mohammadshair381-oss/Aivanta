@@ -69,6 +69,11 @@ export const apiEnvSchema = z
     WEBHOOK_MAX_BODY_KB: envHelpers.positiveInt(256),
     /** Inbound webhook requests per trigger per minute. */
     WEBHOOK_RATE_LIMIT_PER_MINUTE: envHelpers.positiveInt(60),
+    /**
+     * Bearer token for GET /metrics (Prometheus). Without it, /metrics answers only on loopback,
+     * and not at all behind a reverse proxy (TRUST_PROXY_HOPS > 0).
+     */
+    METRICS_TOKEN: z.string().min(24, 'must be at least 24 characters').optional(),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === 'production' && !env.TRIGGERX_MASTER_KEY) {

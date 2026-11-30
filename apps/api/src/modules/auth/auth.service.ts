@@ -1,12 +1,20 @@
-import { BootstrapConflictError, DuplicateEmailError, type Repositories, type UserDoc } from '@triggerx/db';
-import type {
-  ChangePasswordRequest,
-  LoginRequest,
-  MeResponse,
-  RegisterRequest,
-  RegistrationStatus,
-  Role,
-  UpdateProfileRequest,
+import {
+  BootstrapConflictError,
+  DuplicateEmailError,
+  type Repositories,
+  type UserDoc,
+  totpAad,
+} from '@triggerx/db';
+import { hashRecoveryCode, verifyTotp } from '@triggerx/core';
+import {
+  type ChangePasswordRequest,
+  type LoginRequest,
+  type MeResponse,
+  type RegisterRequest,
+  type RegistrationStatus,
+  type Role,
+  SECURITY_SETTINGS_KEY,
+  type UpdateProfileRequest,
 } from '@triggerx/shared';
 import type { Request, Response } from 'express';
 import type { ApiConfig } from '../../config';
@@ -15,6 +23,7 @@ import {
   ConflictError,
   ForbiddenError,
   RateLimitedError,
+  ServiceUnavailableError,
   UnauthorizedError,
 } from '../../errors';
 import type { AuthContext } from '../../http/auth-context';
@@ -39,6 +48,8 @@ interface Deps {
   now?: () => Date;
 }
 
+export { totpAad };
+
 export function createAuthService({
   repos,
   config,
@@ -47,6 +58,12 @@ export function createAuthService({
   audit,
   now = () => new Date(),
 }: Deps) {
+  function decryptTotpSecret(encrypted: string, userId: string): string {
+    if (!config.keyring)
+      throw new ServiceUnavailableError('Secret encryption is not configured on the server.');
+    return config.keyring.decrypt(encrypted, totpAad(userId));
+  }
+
   const throttleKey = (email: string) => `login:${sha256(email.trim().toLowerCase())}`;
 
   async function meResponse(
@@ -54,6 +71,11 @@ export function createAuthService({
     workspaceId: string,
     role: Role,
     csrfToken: string,
+    security: MeResponse['security'] = {
+      mfaPending: false,
+      twoFactorEnabled: Boolean(user.totpEnabledAt),
+      twoFactorSetupRequired: false,
+    },
   ): Promise<MeResponse> {
     const workspace = await repos.identity.getDefaultWorkspace();
     return {
@@ -63,13 +85,26 @@ export function createAuthService({
         name: workspace && workspace._id.toString() === workspaceId ? workspace.name : 'Workspace',
       },
       csrfToken,
+      security,
     };
   }
 
+  const twoFactorRequired = async (workspaceId: string) =>
+    Boolean(
+      (await repos.settings.get<{ require2fa?: boolean }>({ workspaceId }, SECURITY_SETTINGS_KEY, {}))
+        .require2fa,
+    );
+
   async function startSession(user: UserDoc, workspaceId: string, role: Role, req: Request, res: Response) {
-    const session = await sessions.create(user, workspaceId, req);
+    // With 2FA on, the password alone opens a session that can only take the second factor.
+    const mfaPending = Boolean(user.totpEnabledAt);
+    const session = await sessions.create(user, workspaceId, req, mfaPending);
     sessions.setCookie(res, session);
-    return meResponse(user, workspaceId, role, session.csrfToken);
+    return meResponse(user, workspaceId, role, session.csrfToken, {
+      mfaPending,
+      twoFactorEnabled: mfaPending,
+      twoFactorSetupRequired: !mfaPending && (await twoFactorRequired(workspaceId)),
+    });
   }
 
   async function defaultWorkspaceId(): Promise<string | null> {
@@ -210,8 +245,65 @@ export function createAuthService({
       return startSession({ ...user, lastLoginAt: at }, workspaceId, membership.role, req, res);
     },
 
+    /**
+     * Second sign-in step (P11-07): a code from the authenticator app or an unused recovery code.
+     * Wrong codes count like wrong passwords; too many end the half-finished session.
+     */
+    async loginSecondFactor(
+      auth: AuthContext,
+      code: string,
+      req: Request,
+      res: Response,
+    ): Promise<MeResponse> {
+      if (!auth.mfaPending || !auth.sessionId)
+        throw new BadRequestError('There is no sign-in waiting for a code');
+      const key = `2fa:${auth.userId}`;
+      const at = now();
+      const user = await repos.identity.findUserSecurity(auth.userId);
+      let ok = false;
+      let method: 'app' | 'recovery_code' = 'app';
+      if (user?.totpSecret && /^\d{6}$/.test(code)) {
+        const secret = decryptTotpSecret(user.totpSecret, auth.userId);
+        const counter = verifyTotp(secret, code, at);
+        ok = counter !== null && (await repos.identity.useTotpCounter(auth.userId, counter));
+      } else if (user) {
+        method = 'recovery_code';
+        ok = await repos.identity.useRecoveryCode(auth.userId, hashRecoveryCode(code));
+      }
+      if (!ok) {
+        const state = await repos.counters.hit(key, config.loginThrottle.windowMs, at);
+        await audit.record(auth.workspaceId, req, {
+          actorUserId: auth.userId,
+          action: 'user.login_2fa',
+          outcome: 'failure',
+          targetType: 'user',
+          targetId: auth.userId,
+          metadata: { method },
+        });
+        if (state.count >= config.loginThrottle.maxFailures) {
+          await repos.counters.reset(key);
+          await repos.identity.deleteSession(auth.sessionId);
+          sessions.clearCookie(res);
+          throw new RateLimitedError(LOCKED_OUT);
+        }
+        // 400, not 401: the half-finished sign-in is still valid and may try again.
+        throw new BadRequestError('That code is not valid');
+      }
+      await repos.counters.reset(key);
+      await repos.identity.completeMfa(auth.sessionId);
+      await audit.record(auth.workspaceId, req, {
+        actorUserId: auth.userId,
+        action: 'user.login_2fa',
+        outcome: 'success',
+        targetType: 'user',
+        targetId: auth.userId,
+        metadata: { method },
+      });
+      return meResponse(auth.user, auth.workspaceId, auth.role, auth.csrfToken);
+    },
+
     async logout(auth: AuthContext, req: Request, res: Response): Promise<void> {
-      await repos.identity.deleteSession(auth.sessionId);
+      if (auth.sessionId) await repos.identity.deleteSession(auth.sessionId);
       sessions.clearCookie(res);
       await audit.record(auth.workspaceId, req, {
         actorUserId: auth.userId,
@@ -222,7 +314,12 @@ export function createAuthService({
       });
     },
 
-    me: (auth: AuthContext) => meResponse(auth.user, auth.workspaceId, auth.role, auth.csrfToken),
+    me: (auth: AuthContext) =>
+      meResponse(auth.user, auth.workspaceId, auth.role, auth.csrfToken, {
+        mfaPending: auth.mfaPending,
+        twoFactorEnabled: Boolean(auth.user.totpEnabledAt),
+        twoFactorSetupRequired: auth.twoFactorSetupRequired,
+      }),
 
     async updateProfile(auth: AuthContext, input: UpdateProfileRequest, req: Request): Promise<MeResponse> {
       const updated = await repos.identity.updateUser(auth.userId, {
@@ -261,7 +358,7 @@ export function createAuthService({
         passwordHash: await passwords.hash(input.newPassword),
         passwordChangedAt: now(),
       });
-      await repos.identity.deleteSessionsForUser(auth.userId, auth.sessionId);
+      await repos.identity.deleteSessionsForUser(auth.userId, auth.sessionId ?? undefined);
       await audit.record(auth.workspaceId, req, {
         actorUserId: auth.userId,
         action: 'user.password_change',

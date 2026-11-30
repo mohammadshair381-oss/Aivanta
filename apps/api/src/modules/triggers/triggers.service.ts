@@ -18,6 +18,7 @@ import {
   type TriggerDoc,
   schedulePolicyFromDoc,
   targetNames,
+  triggerWebhookAad,
 } from '@triggerx/db';
 import {
   type FiringResult,
@@ -67,8 +68,7 @@ interface Deps {
 
 const RECENT_RUNS = 10;
 export const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
-const aad = (workspaceId: string | Types.ObjectId, id: string | Types.ObjectId, part: 'token' | 'secret') =>
-  `triggers:${String(workspaceId)}:${String(id)}:${part}`;
+const aad = triggerWebhookAad;
 
 export function createTriggersService({
   repos,

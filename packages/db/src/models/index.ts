@@ -39,6 +39,16 @@ import {
   runStepSchema,
   secretSchema,
 } from './browser';
+import {
+  type AlertRuleDoc,
+  type ApiTokenDoc,
+  type NotificationChannelDoc,
+  type NotificationDoc,
+  alertRuleSchema,
+  apiTokenSchema,
+  notificationChannelSchema,
+  notificationSchema,
+} from './monitoring';
 import { type ProviderConnectionDoc, providerConnectionSchema } from './providers';
 import {
   type WorkflowDoc,
@@ -65,6 +75,7 @@ import { type TriggerDoc, triggerSchema } from './triggers';
 
 export * from './browser';
 export * from './identity';
+export * from './monitoring';
 export * from './operations';
 export * from './prompts';
 export * from './providers';
@@ -106,6 +117,10 @@ export interface Models {
   RunStep: Model<RunStepDoc>;
   Workflow: Model<WorkflowDoc>;
   WorkflowVersion: Model<WorkflowVersionDoc>;
+  ApiToken: Model<ApiTokenDoc>;
+  AlertRule: Model<AlertRuleDoc>;
+  NotificationChannel: Model<NotificationChannelDoc>;
+  Notification: Model<NotificationDoc>;
 }
 
 /** Register every model on a connection. Each phase adds its models here. */
@@ -146,5 +161,12 @@ export function registerModels(connection: Connection): Models {
     RunStep: connection.model<RunStepDoc>('RunStep', runStepSchema),
     Workflow: connection.model<WorkflowDoc>('Workflow', workflowSchema),
     WorkflowVersion: connection.model<WorkflowVersionDoc>('WorkflowVersion', workflowVersionSchema),
+    ApiToken: connection.model<ApiTokenDoc>('ApiToken', apiTokenSchema),
+    AlertRule: connection.model<AlertRuleDoc>('AlertRule', alertRuleSchema),
+    NotificationChannel: connection.model<NotificationChannelDoc>(
+      'NotificationChannel',
+      notificationChannelSchema,
+    ),
+    Notification: connection.model<NotificationDoc>('Notification', notificationSchema),
   };
 }

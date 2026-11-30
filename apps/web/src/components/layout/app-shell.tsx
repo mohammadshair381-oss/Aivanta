@@ -5,6 +5,7 @@ import { Separator } from '@/components/ui/separator';
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
 import { AppSidebar } from './app-sidebar';
 import { Breadcrumbs } from './breadcrumbs';
+import { NotificationBell } from './notification-bell';
 import { ThemeToggle } from './theme-toggle';
 import { UserMenu } from './user-menu';
 
@@ -25,6 +26,7 @@ export function AppShell() {
           <div className="min-w-0 flex-1">
             <Breadcrumbs />
           </div>
+          <NotificationBell />
           <ThemeToggle />
           <UserMenu />
         </header>

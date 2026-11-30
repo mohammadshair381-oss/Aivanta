@@ -153,6 +153,9 @@ export function describeJobQueueContract(name: string, setup: () => Promise<Cont
       const stats = await queue.stats();
       expect(stats.byStatus).toMatchObject({ queued: 1, running: 1 });
       expect(stats.ready).toBe(1);
+      expect(stats.oldestReadyAt).toBeInstanceOf(Date);
+      await queue.claim({ workerId: 'w', leaseMs: 1_000 });
+      expect((await queue.stats()).oldestReadyAt).toBeNull();
     });
   });
 }

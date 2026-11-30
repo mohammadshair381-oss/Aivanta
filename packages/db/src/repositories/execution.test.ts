@@ -205,6 +205,55 @@ describe('logs, deliveries and post-processing (P8-10, P8-12)', () => {
   });
 });
 
+describe('secret redaction in run logs and errors (P11-09)', () => {
+  it('masks secrets in log messages, log data and stored run errors', async () => {
+    const run = await queued();
+    await ex().log(
+      ctx,
+      run._id,
+      1,
+      [
+        { level: 'info', message: 'calling with Authorization: Bearer abcdefghijklmnopqrstuv' },
+        {
+          level: 'info',
+          message: 'db',
+          data: { uri: 'mongodb+srv://admin:pw@c.example.net', apiKey: 'sk-zzz' },
+        },
+      ],
+      at(0),
+      30,
+    );
+    const logs = await ex().logs(ctx, run._id);
+    expect(logs[0]?.message).toBe('calling with Authorization: Bearer ***');
+    expect(logs[1]?.data).toEqual({ uri: 'mongodb+srv://***:***@c.example.net', apiKey: '***' });
+
+    const started = await start(run, 'a');
+    await ex().scheduleRetry(
+      ctx,
+      started.run,
+      'a',
+      at(10),
+      { category: 'auth', message: 'Invalid key sk-proj-ABCDEFGHIJKLMNOPQRSTUV' },
+      at(1),
+    );
+    expect((await fresh(run)).error?.message).toBe('Invalid key sk-***');
+    const second = await start(run, 'b', 11);
+    await ex().finish(
+      ctx,
+      second.run,
+      'b',
+      { status: 'failed', error: { category: 'network', message: 'connect mongodb://u:p@h:27017 failed' } },
+      at(12),
+    );
+    expect((await fresh(run)).error?.message).toBe('connect mongodb://***:***@h:27017 failed');
+    const attempts = await ex().attempts(ctx, run._id);
+    expect(attempts.map((a) => a.error?.message)).toEqual([
+      'Invalid key sk-***',
+      'connect mongodb://***:***@h:27017 failed',
+    ]);
+  });
+});
+
 describe('reconciler scans and retention (P8-13)', () => {
   it('finds stale queued and running runs, and purges old payloads in batches', async () => {
     const a = await queued();

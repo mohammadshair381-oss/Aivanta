@@ -9,6 +9,8 @@ export interface ApiConfig {
   webOrigins: readonly string[];
   trustProxyHops: number;
   exposeDocs: boolean;
+  /** Bearer token for /metrics; null = loopback only (P11-02). */
+  metricsToken: string | null;
   session: {
     idleTimeoutMs: number;
     maxAgeMs: number;
@@ -65,6 +67,7 @@ export function configFromEnv(env: ApiEnv): ApiConfig {
     webOrigins: env.WEB_ORIGINS,
     trustProxyHops: env.TRUST_PROXY_HOPS,
     exposeDocs: env.NODE_ENV === 'development',
+    metricsToken: env.METRICS_TOKEN ?? null,
     session: {
       idleTimeoutMs: env.SESSION_IDLE_TIMEOUT_MINUTES * MINUTE,
       maxAgeMs: env.SESSION_MAX_AGE_DAYS * 24 * 60 * MINUTE,

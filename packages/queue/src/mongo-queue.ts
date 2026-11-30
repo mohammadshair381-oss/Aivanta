@@ -242,15 +242,21 @@ export function createMongoJobQueue(db: Db | (() => Db), options: MongoJobQueueO
 
     async stats(): Promise<QueueStats> {
       const at = now();
-      const [counts, ready] = await Promise.all([
+      const ready = { status: 'queued' as const, availableAt: { $lte: at } };
+      const [counts, readyCount, oldest] = await Promise.all([
         col()
           .aggregate<{ _id: JobStatus; n: number }>([{ $group: { _id: '$status', n: { $sum: 1 } } }])
           .toArray(),
-        col().countDocuments({ status: 'queued', availableAt: { $lte: at } }),
+        col().countDocuments(ready),
+        col()
+          .find(ready, { projection: { availableAt: 1 } })
+          .sort({ availableAt: 1 })
+          .limit(1)
+          .next(),
       ]);
       const byStatus = Object.fromEntries(JOB_STATUSES.map((s) => [s, 0])) as Record<JobStatus, number>;
       for (const c of counts) byStatus[c._id] = c.n;
-      return { byStatus, ready };
+      return { byStatus, ready: readyCount, oldestReadyAt: oldest ? (oldest.availableAt as Date) : null };
     },
 
     onReady(listener) {

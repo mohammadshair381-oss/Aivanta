@@ -7,7 +7,10 @@
 //  - P8-11/12: a run executes on the real worker; its page updates live (SSE) and shows the result
 //  - P9-11/12: browser tasks built in the editor run headless against the local fixture site only
 //  - P10-12: a workflow built on the canvas runs on the worker; its graph shows each step's result
+//  - P11: monitoring, an alert firing into the bell, the audit log + CSV, API tokens, sessions, 2FA
 import { createHmac } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { totpCode, totpCounter } from '@triggerx/core';
 import type { Page } from '@playwright/test';
 import { expect, failedRequest, test } from '../../support/fixtures';
 import { LIVE_API_URL } from '../../support/live-stack';
@@ -351,7 +354,13 @@ test.describe('trigger management (P6-12)', () => {
     expect(first.status()).toBe(202);
     const again = await page.request.post(url, { data: body, headers: signed });
     const [a, b] = [(await first.json()) as { runId: string }, (await again.json()) as unknown];
-    expect(b).toEqual({ runId: a.runId, status: 'queued', duplicate: true });
+    // The duplicate answer reports the run's current status: the worker may already have started
+    // (or finished) it by the time the second request arrives.
+    expect(b).toEqual({
+      runId: a.runId,
+      status: expect.stringMatching(/^(queued|running|succeeded)$/),
+      duplicate: true,
+    });
 
     await page.getByRole('tab', { name: 'Runs' }).click();
     await expect(page.getByRole('row', { name: new RegExp(a.runId) })).toContainText('Webhook');
@@ -629,5 +638,127 @@ test.describe('workflows (P10-08, P10-09, P10-12)', () => {
     await page.getByRole('tab', { name: 'Output' }).click();
     await expect(page.getByLabel('Run output', { exact: true })).toContainText('Hello Ada');
     await expect(page.getByLabel('Run output', { exact: true })).toContainText('Mock response:');
+  });
+});
+
+test.describe('monitoring and security (P11)', () => {
+  test('the monitoring page shows this stack: runs, cost, the worker and the scheduler', async ({ page }) => {
+    await signIn(page, ADMIN.email, ADMIN.password);
+    await page.goto('/monitoring?range=24h');
+    const metrics = page.getByRole('region', { name: /Key metrics for the last 24 hours/ });
+    await expect(metrics).toBeVisible();
+    await expect(page.getByRole('img', { name: /Stacked bar chart of runs by status/ })).toBeVisible();
+    const workers = page.getByRole('table', { name: 'Workers' });
+    await expect(workers.getByRole('row', { name: /e2e-worker/ })).toContainText('online');
+    await expect(page.getByText('Ticking')).toBeVisible();
+  });
+
+  test('an alert rule fires on the worker and lands in the notification bell', async ({ page }) => {
+    test.setTimeout(120_000);
+    await signIn(page, ADMIN.email, ADMIN.password);
+    await page.goto('/alerts');
+    await page.getByRole('button', { name: 'New alert' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Name').fill('Any failure');
+    await dialog.getByLabel('Watch for').click();
+    await page.getByRole('option', { name: 'Failure rate' }).click();
+    await dialog.getByLabel('Failure rate').fill('1');
+    await dialog.getByLabel('At least').fill('1');
+    await dialog.getByRole('button', { name: 'Create alert' }).click();
+    await expect(page.getByRole('heading', { name: 'Any failure' })).toBeVisible();
+    // Earlier journeys left failed runs, so the next evaluation (every 5 s here) fires the alert.
+    await expect(async () => {
+      await page.reload();
+      await expect(page.getByText('Firing', { exact: true })).toBeVisible({ timeout: 2_000 });
+      await expect(page.getByRole('button', { name: /Notifications, \d+ unread/ })).toBeVisible({
+        timeout: 2_000,
+      });
+    }).toPass({ timeout: 60_000, intervals: [2_000] });
+    await page.getByRole('button', { name: /Notifications/ }).click();
+    await expect(page.getByRole('dialog').getByText('Alert: Any failure')).toBeVisible();
+    await page.getByRole('button', { name: 'Mark all read' }).click();
+    await expect(page.getByRole('button', { name: 'Notifications', exact: true })).toBeVisible();
+  });
+
+  test('the audit log filters events and exports them as CSV', async ({ page }) => {
+    await signIn(page, ADMIN.email, ADMIN.password);
+    await page.goto('/settings/audit');
+    await page.getByLabel('Action').click();
+    await page.getByRole('option', { name: 'Sign-ins' }).click();
+    await expect(page).toHaveURL(/action=user\.login/);
+    await expect(page.getByRole('cell', { name: /user\.login/ }).first()).toBeVisible();
+    const downloadPromise = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Export CSV' }).click();
+    const download = await downloadPromise;
+    const csv = await readFile(await download.path(), 'utf8');
+    const lines = csv.trim().split('\r\n');
+    expect(lines[0]).toBe('time,actor_email,actor_name,action,outcome,resource,resource_id,ip,details');
+    expect(lines.length).toBeGreaterThan(1);
+    expect(lines.slice(1).every((line) => line.includes('user.login'))).toBe(true);
+  });
+
+  test('a personal API token works as a bearer token until it is revoked', async ({ page, request }) => {
+    await signIn(page, EDITOR.email, EDITOR.password);
+    await page.goto('/settings/api-tokens');
+    await page.getByRole('button', { name: 'Create token' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Name').fill('Journey script');
+    await dialog.getByRole('button', { name: 'Create token' }).click();
+    const token = await dialog.getByLabel('New API token').inputValue();
+    expect(token).toMatch(/^tx_pat_/);
+    await dialog.getByRole('button', { name: 'Done' }).click();
+
+    const headers = { authorization: `Bearer ${token}` };
+    expect((await request.get(`${LIVE_API_URL}/api/runs`, { headers })).status()).toBe(200);
+    // A read-only token: writes are refused.
+    const write = await request.post(`${LIVE_API_URL}/api/prompts`, { headers, data: { name: 'x' } });
+    expect(write.status()).toBe(403);
+
+    const row = page.getByRole('listitem').filter({ hasText: 'Journey script' });
+    await row.getByRole('button', { name: 'Revoke' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Revoke token' }).click();
+    await expect(row.getByText('Revoked', { exact: true })).toBeVisible();
+    expect((await request.get(`${LIVE_API_URL}/api/runs`, { headers })).status()).toBe(401);
+  });
+
+  test.describe('two-factor sign-in', () => {
+    // The journey types a wrong code on purpose; the API answers it with 400.
+    test.use({ allowedConsoleError: failedRequest(400, 401, 403, 404) });
+
+    test('two-factor sign-in: set up with an authenticator code, then asked for at sign-in', async ({
+      page,
+    }) => {
+      await signIn(page, EDITOR.email, EDITOR.password);
+      await page.goto('/settings/security');
+      await expect(page.getByText('This device')).toBeVisible();
+      await page.getByRole('button', { name: 'Set up two-factor sign-in' }).click();
+      const secret = ((await page.getByLabel('Setup key', { exact: true }).textContent()) ?? '').replace(
+        /\s/g,
+        '',
+      );
+      expect(secret).toMatch(/^[A-Z2-7]{32}$/);
+      await page
+        .getByLabel('Enter the 6-digit code it shows')
+        .fill(totpCode(secret, totpCounter(new Date())));
+      await page.getByRole('button', { name: 'Turn on' }).click();
+      const codes = page.getByRole('region', { name: 'Recovery codes' });
+      await expect(codes.getByRole('listitem')).toHaveCount(10);
+      await codes.getByRole('button', { name: 'I saved them' }).click();
+      await expect(page.getByText(/10 recovery codes left/)).toBeVisible();
+
+      await signOut(page);
+      await page.getByLabel('Email').fill(EDITOR.email);
+      await page.getByLabel('Password').fill(EDITOR.password);
+      await page.getByRole('button', { name: 'Sign in' }).click();
+      await page.getByLabel('Code from your authenticator app').fill('000000');
+      await page.getByRole('button', { name: 'Continue' }).click();
+      await expect(page.getByRole('alert')).toHaveText('That code is not valid');
+      // The next time step is accepted too (clock drift) and is newer than the one used at setup.
+      await page
+        .getByLabel('Code from your authenticator app')
+        .fill(totpCode(secret, totpCounter(new Date()) + 1));
+      await page.getByRole('button', { name: 'Continue' }).click();
+      await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
+    });
   });
 });

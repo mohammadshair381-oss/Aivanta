@@ -32,6 +32,13 @@ export interface UserDoc {
   timezone: string;
   lastLoginAt: Date | null;
   passwordChangedAt: Date | null;
+  /** TOTP 2FA (P11-07): the encrypted shared secret, set once confirmed. */
+  totpSecret: string | null;
+  totpEnabledAt: Date | null;
+  /** Last accepted time step: a code is never accepted twice. */
+  totpLastCounter: number | null;
+  /** SHA-256 hashes of unused recovery codes. */
+  recoveryCodeHashes: string[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -46,6 +53,10 @@ export const userSchema = new Schema<UserDoc>(
     timezone: { type: String, required: true, default: 'UTC', maxlength: 64 },
     lastLoginAt: { type: Date, default: null },
     passwordChangedAt: { type: Date, default: null },
+    totpSecret: { type: String, default: null, select: false },
+    totpEnabledAt: { type: Date, default: null },
+    totpLastCounter: { type: Number, default: null, select: false },
+    recoveryCodeHashes: { type: [String], default: [], select: false },
   },
   { collection: 'users', timestamps: true },
 );
@@ -87,6 +98,8 @@ export interface SessionDoc {
   lastSeenAt: Date;
   ip: string | null;
   userAgent: string | null;
+  /** Signed in with the password but not yet with the second factor (P11-07). */
+  mfaPending: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -102,6 +115,7 @@ export const sessionSchema = new Schema<SessionDoc>(
     lastSeenAt: { type: Date, required: true },
     ip: { type: String, default: null, maxlength: 64 },
     userAgent: { type: String, default: null, maxlength: 512 },
+    mfaPending: { type: Boolean, required: true, default: false },
   },
   { collection: 'sessions', timestamps: true },
 );

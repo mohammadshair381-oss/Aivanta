@@ -8,8 +8,17 @@ export interface AuthContext {
   workspaceId: string;
   role: Role;
   user: UserDoc;
-  sessionId: Types.ObjectId;
+  /** How the caller authenticated: the session cookie, or a personal API token (P11-06). */
+  via: 'session' | 'token';
+  /** Null for API tokens. */
+  sessionId: Types.ObjectId | null;
   csrfToken: string;
+  /** Password accepted, second factor still missing (P11-07). */
+  mfaPending: boolean;
+  /** The workspace requires 2FA and this account has none yet. */
+  twoFactorSetupRequired: boolean;
+  /** API tokens only: what the token may do. */
+  scopes: Array<'read' | 'write'> | null;
 }
 
 declare global {

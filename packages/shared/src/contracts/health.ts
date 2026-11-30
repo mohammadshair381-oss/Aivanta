@@ -39,3 +39,21 @@ export const workerHealthSchema = z.object({
   timestamp: z.iso.datetime(),
 });
 export type WorkerHealth = z.infer<typeof workerHealthSchema>;
+
+/**
+ * `GET /ready` on the API and the worker (P11-13): can this process do useful work? 200 when
+ * every check passes, 503 otherwise.
+ */
+export const readinessSchema = z.object({
+  service: z.enum(['api', 'worker']),
+  ready: z.boolean(),
+  checks: z.object({
+    database: z.enum(['up', 'down']),
+    migrations: z.enum(['current', 'pending', 'unknown']),
+    indexes: z.enum(['in_sync', 'out_of_sync', 'unknown']),
+    /** Worker only: its own heartbeat reached the database recently. */
+    heartbeat: z.enum(['fresh', 'stale']).optional(),
+  }),
+  timestamp: z.iso.datetime(),
+});
+export type Readiness = z.infer<typeof readinessSchema>;

@@ -5,6 +5,8 @@ import {
   type ResolveHost,
   UnsafeUrlError,
   assertSafeUrl,
+  createGuardedFetch,
+  unsafeUrlCause,
   evaluateCondition,
   evaluateItems,
   evaluateSwitch,
@@ -115,8 +117,6 @@ async function readBody(response: Response): Promise<unknown> {
 }
 
 export function createNodeHandlers(deps: NodeDependencies) {
-  const doFetch = deps.fetch ?? fetch;
-
   async function guardedRequest(
     c: NodeContext,
     request: {
@@ -128,9 +128,10 @@ export function createNodeHandlers(deps: NodeDependencies) {
     },
   ) {
     const ctx = { workspaceId: c.run.workspaceId.toString() };
+    const allowed = await deps.allowPrivate(ctx, new URL(request.url).hostname);
     try {
       await assertSafeUrl(request.url, {
-        allowPrivate: await deps.allowPrivate(ctx, new URL(request.url).hostname),
+        allowPrivate: allowed,
         resolve: deps.resolveHost,
       });
     } catch (err) {
@@ -138,6 +139,9 @@ export function createNodeHandlers(deps: NodeDependencies) {
         throw new ExecutionError('invalid_request', `The URL is not allowed: ${err.message}`, false);
       throw err;
     }
+    // Re-checked at connect time, so the name cannot point somewhere else by then (DNS rebinding).
+    const doFetch =
+      deps.fetch ?? createGuardedFetch({ allowPrivate: () => allowed, resolve: deps.resolveHost });
     let response: Response;
     try {
       response = await doFetch(request.url, {
@@ -154,6 +158,9 @@ export function createNodeHandlers(deps: NodeDependencies) {
       });
     } catch (err) {
       if (c.signal.aborted) throw c.signal.reason ?? err;
+      const unsafe = unsafeUrlCause(err);
+      if (unsafe)
+        throw new ExecutionError('invalid_request', `The URL is not allowed: ${unsafe.message}`, false);
       const timedOut = err instanceof Error && err.name === 'TimeoutError';
       throw new ExecutionError(
         timedOut ? 'timeout' : 'network',

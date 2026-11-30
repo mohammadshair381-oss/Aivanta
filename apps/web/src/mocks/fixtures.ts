@@ -3,7 +3,6 @@
 import type {
   BrowserTaskDetail,
   DashboardSummary,
-  MonitoringOverview,
   PromptDetail,
   ProviderConnection,
   RunDetail,
@@ -13,6 +12,7 @@ import type {
   User,
   WorkflowDetail,
 } from '@triggerx/shared';
+import { type SecurityFixtures, createSecurityFixtures } from './monitoring-fixtures';
 
 function prng(seed: number) {
   let state = seed >>> 0;
@@ -39,7 +39,9 @@ export interface MockFixtures {
   browserTasks: BrowserTaskDetail[];
   runs: RunDetail[];
   dashboard: DashboardSummary;
-  monitoring: MonitoringOverview;
+  security: SecurityFixtures;
+  /** The clock the fixtures were built for (ms). */
+  generatedAt: number;
 }
 
 export function createFixtures(nowDate: Date = new Date()): MockFixtures {
@@ -689,43 +691,24 @@ export function createFixtures(nowDate: Date = new Date()): MockFixtures {
       .map((t) => ({ triggerId: t.id, triggerName: t.name, fireAt: t.nextFireAt as string })),
   };
 
-  const monitoring: MonitoringOverview = {
-    workers: [
-      {
-        id: 'worker-1',
-        status: 'online',
-        version: '0.1.0',
-        lastHeartbeatAt: iso(now - 4_000),
-        runsInFlight: 2,
-      },
-      {
-        id: 'worker-2',
-        status: 'online',
-        version: '0.1.0',
-        lastHeartbeatAt: iso(now - 9_000),
-        runsInFlight: 1,
-      },
-      {
-        id: 'worker-3',
-        status: 'stale',
-        version: '0.1.0',
-        lastHeartbeatAt: iso(now - 75_000),
-        runsInFlight: 0,
-      },
-    ],
-    queue: { depth: 7, oldestAgeSeconds: 42, deadLettered: 1 },
-    scheduler: { leaderId: 'worker-1', lastTickAt: iso(now - 600), lagMs: 180 },
-    providers: providers.slice(0, 3).map((p, index) => ({
-      connectionId: p.id,
-      name: p.name,
-      type: p.type,
-      requests24h: [412, 188, 23][index] as number,
-      errorRate24h: [0.012, 0.004, 0.35][index] as number,
-      p95LatencyMs: [2_400, 3_100, null][index] as number | null,
-    })),
-  };
+  const security = createSecurityFixtures(
+    now,
+    users,
+    triggers.map((t) => t.id),
+  );
 
-  return { users, providers, prompts, triggers, workflows, browserTasks, runs, dashboard, monitoring };
+  return {
+    users,
+    providers,
+    prompts,
+    triggers,
+    workflows,
+    browserTasks,
+    runs,
+    dashboard,
+    security,
+    generatedAt: now,
+  };
 }
 
 /** Steps and screenshots of a mock browser run: all succeed, or the third step fails. */

@@ -10,10 +10,10 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 
 | | |
 |---|---|
-| **Current phase** | Phase 11: Monitoring & Security |
-| **State** | Phases 1–10 ✅ complete (2026-11-29; Atlas live checks pending D2). Phase 11 in progress. |
-| **Next action** | Build Phase 11, then continue automatically through Phase 12. |
-| **Last updated** | 2026-11-29 |
+| **Current phase** | Phase 12: Deployment & Final QA |
+| **State** | Phases 1–11 ✅ complete (2026-11-30; Atlas live checks pending D2). Phase 12 in progress. |
+| **Next action** | Build Phase 12 (no deployment without approval). |
+| **Last updated** | 2026-11-30 |
 
 ## Phase summary
 
@@ -29,9 +29,9 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 | 8 | 24/7 Execution Engine | ✅ | 2026-11-29 | 2026-11-29 | 18 / 18 |
 | 9 | Browser Automation | ✅ | 2026-11-29 | 2026-11-29 | 12 / 12 |
 | 10 | Workflow Automation | ✅ | 2026-11-29 | 2026-11-29 | 12 / 12 |
-| 11 | Monitoring & Security | 🟨 | 2026-11-29 | — | 0 / 13 |
-| 12 | Deployment & Final QA | ⬜ | — | — | 0 / 14 |
-| | **Total** | | | | **133 / 160** |
+| 11 | Monitoring & Security | ✅ | 2026-11-29 | 2026-11-30 | 13 / 13 |
+| 12 | Deployment & Final QA | 🟨 | 2026-11-30 | — | 0 / 14 |
+| | **Total** | | | | **146 / 160** |
 
 ## Blockers & pending approvals
 
@@ -314,27 +314,36 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 - Found and fixed during the phase: SMTP connections now go to the address that passed the check (a second DNS lookup could have answered differently); the run graph waited forever when a run had no version number; the parking test raced with the job hand-back.
 - Accessibility fixes found by the axe checks: React Flow handles no longer carry `aria-label` (not allowed on those elements; `title` + `data-exit` instead), and node status text uses darker shades in light mode for contrast.
 
-## Phase 11 — Monitoring & Security · 🟨 In progress (started 2026-11-29)
+## Phase 11 — Monitoring & Security · ✅ (2026-11-30)
 
 | ID | Criterion (short) | Status | Evidence |
 |---|---|---|---|
-| P11-01 | Monitoring dashboard (incl. re-executions) | ⬜ | |
-| P11-02 | Prometheus `/metrics` (protected) | ⬜ | |
-| P11-03 | Alert rules (incl. dead-letter) with dedupe + recovery | ⬜ | |
-| P11-04 | In-app / webhook / SMTP channels | ⬜ | |
-| P11-05 | Audit log UI + CSV export | ⬜ | |
-| P11-06 | Scoped, hashed, expiring API tokens | ⬜ | |
-| P11-07 | Session list/revoke + TOTP 2FA | ⬜ | |
-| P11-08 | CSP, headers, rate limits, size limits, NoSQL-injection + SSRF tests | ⬜ | |
-| P11-09 | Secret/URI redaction, key rotation, response scan | ⬜ | |
-| P11-10 | Route-registry-generated authz matrix | ⬜ | |
-| P11-11 | Audit clean, secret scan clean, SECURITY.md (incl. Atlas) | ⬜ | |
-| P11-12 | EJSON backup + tested restore; Atlas backup docs | ⬜ | |
-| P11-13 | `/health` + `/ready` on api and worker | ⬜ | |
+| P11-01 | Monitoring dashboard (runs by status over time, success rate, p50/p95, tokens + cost by provider/model/trigger, top failing triggers, queue depth + age, re-executions, workers, scheduler lag; range filter) | ✅ | `GET /api/monitoring/overview?range=1h|24h|7d|30d` from `packages/db/src/repositories/insights.ts` (workspace-scoped aggregations, `$percentile`, partial index for recovered attempts; queue age via new `QueueStats.oldestReadyAt`, contract test extended). API `monitoring.test.ts` "aggregates runs, cost, failing triggers, queue, workers and scheduler for a range", "is readable by viewers and scoped to the workspace"; db `insights.test.ts` (2). Web `pages/monitoring-page.tsx` (+ `monitoring/monitoring-sections.tsx`): range toggle kept in the URL, stacked status chart, 5 KPI cards incl. re-executions, cost tabs, failing triggers, queue + scheduler, worker fleet. Web `monitoring-page.test.tsx` (3); live E2E "the monitoring page shows this stack…" (e2e-worker online, scheduler ticking). Dashboard summary now served live (`GET /api/dashboard/summary`) |
+| P11-02 | Prometheus `/metrics` on API + worker, localhost or token | ✅ | In-house registry `packages/core/src/metrics.ts` (core "Prometheus metrics" tests). API `http/metrics.ts`: HTTP counters/histograms by route pattern, queue gauges, process metrics; loopback only without `METRICS_TOKEN`, token required behind a proxy. Worker health port `/metrics` (`monitoring/metrics.ts`): jobs processed/active, heartbeat age, scheduler leader/lag, queue gauges; optional `WORKER_METRICS_TOKEN`. API "serves Prometheus metrics to loopback callers or with the token only"; worker "is ready only with the schema current and a fresh heartbeat; serves metrics with the token" |
+| P11-03 | Worker alert evaluator: 8 rule types, dedupe, recovery notices | ✅ | `apps/worker/src/monitoring/alert-evaluator.ts` under the `alert-evaluator` lease; state change is a compare-and-set (`recordEvaluation`). Worker "fires each rule type when its threshold is crossed" (all 8), "stays quiet below thresholds, deduplicates and sends one recovery notice", "two evaluators overlapping announce a change once; only the lease holder ticks", "skips disabled rules and rules with invalid parameters". Live E2E "an alert rule fires on the worker and lands in the notification bell" |
+| P11-04 | In-app center, Slack/Discord-compatible webhooks, SMTP email; external tests only on user action | ✅ | Channels API + `notification` job type (general lane) sent by `monitoring/notifier.ts` through the guarded fetch / Phase 10 SMTP mailer; `Idempotency-Key: <notification id>`; retries on network/5xx/429. Worker notifier tests (5: payload formats, idempotency key + test result recorded, 5xx retried / 4xx final, private destination refused, email). API "tests channels: in-app at once, external ones only as a queued job", "refuses webhook channels that point at private or metadata addresses". Web bell (`notification-bell.tsx`), Alerts page with confirm-before-send tests (`alerts-page.test.tsx`, 5) |
+| P11-05 | Audit log UI: filter actor/action/resource/date, CSV export; auth/user/definition/run/secret/setting coverage | ✅ | `GET /api/audit` + `/api/audit/export` (admin; prefix match escaped; CSV formula cells neutralised; metadata redacted). API "filters by actor, action, resource and date and exports CSV (admins only)", "neutralises spreadsheet formulas…". Web Settings → Audit log (`audit-page.test.tsx`, 3: paging, filters in URL, CSV export). Live E2E "the audit log filters events and exports them as CSV". Audited actions now also include `user.login_2fa`, `user.session_revoke*`, `user.2fa_*`, `api_token.*`, `alert_rule.*`, `channel.*`, `settings.security_update` |
+| P11-06 | Scoped, hashed, expiring, revocable personal API tokens; documented | ✅ | `apiTokens` model (SHA-256 hash only, `select:false`), `http/api-token-auth.ts` (no cookie fallback, owner must stay active, throttled `lastUsedAt`), scope + session-only enforcement in the route registry, CSRF skipped only for token callers. API "creates a token shown once, stores only its hash and authenticates with it", "enforces read-only scope, revocation, expiry and session-only routes", "acts with the owner role and stops working when the owner is disabled", "rejects malformed and unknown bearer tokens…". Web Settings → API tokens (test "shows a new token once and revokes tokens"); live E2E "a personal API token works as a bearer token until it is revoked". Usage documented in `docs/SECURITY.md` §2 |
+| P11-07 | Session list/revoke; optional TOTP 2FA with recovery codes; admins can require 2FA | ✅ | RFC 6238 implementation `packages/core/src/totp.ts` (RFC test vectors, drift window, replay counter); secret encrypted (AAD `users:<id>:totp`), last step stored, recovery codes hashed and spent atomically; `mfaPending` sessions accept only the second step. API `account.test.ts` (11): sessions list/revoke/others, enable + second step + replay refused, recovery codes once + regenerate, lockout after wrong codes, disable needs password and is blocked when required, members redirected to setup (`two_factor_required`). Web Security page (2FA setup, recovery codes, require switch, sessions), login code step, guard redirect; tests in `security-page.test.tsx` and `login-page.test.tsx`; live E2E "two-factor sign-in: set up with an authenticator code, then asked for at sign-in" |
+| P11-08 | CSP for web, headers everywhere, rate limits, size limits, NoSQL-injection tests, one SSRF guard incl. rebinding/IPv6/decimal/octal/redirects | ✅ | Web build CSP (`apps/web/src/csp.ts`, injected after `<meta charset>`; `csp.test.ts`; every mock-mode E2E page runs under it with zero console errors). API `security.test.ts`: headers on API/health/ready/404/webhook/error responses, 413 on oversized bodies, `$`-operators in JSON bodies (400), query strings (dropped/400, never operators), webhook payloads stored as data. SSRF: classifier handles IPv4-in-IPv6/NAT64/6to4/Teredo; `createGuardedFetch` re-checks addresses at connect time, used by deliveries, workflow HTTP/webhook nodes, OpenAI-compatible providers and notification webhooks; core `guarded-fetch.test.ts` (decimal/octal/hex IPv4, IPv6 forms, bracketed hosts, DNS rebinding refused, metadata refused, redirect not followed) + Phase 9 browser redirect-hop tests. Rate limits: API-wide, auth + 2FA, provider calls, per-webhook (existing tests + 2FA lockout) |
+| P11-09 | Redaction of secrets/known patterns/URIs in logs, run logs, errors; master-key rotation tested; response scan | ✅ | `redactText`/`redactValue` (core "secret redaction", "redactValue" tests) applied by the execution repository to every run log line and stored run error (db "masks secrets in log messages, log data and stored run errors"), audit metadata, notifier errors; pino redaction list unchanged. Rotation now covers provider keys, vault secrets, browser sessions, webhook token + signing secret, TOTP secrets (db "covers vault secrets, browser sessions, webhook credentials and TOTP secrets"). Response scan: API "no response contains a stored secret, hash or encrypted value" walks every GET route of the registry with real IDs |
+| P11-10 | Authorization matrix generated from the route registry | ✅ | `apps/api/src/http/authz-matrix.test.ts` builds the matrix from `routes` (every endpoint × admin/editor/viewer/anonymous); all Phase 11 routes are in the registry and covered automatically (api suite green) |
+| P11-11 | `pnpm audit` clean, repository secret scan clean, SECURITY.md (threat model, controls, Atlas network access, least privilege, TLS) | ✅ | `pnpm audit --audit-level high` → "No known vulnerabilities found" (2026-11-30). `pnpm secrets:scan` (new, in `pnpm verify`) → "no secrets found". `docs/SECURITY.md`: threat model, controls, API token usage, secure configuration (env, TLS, Atlas IP access list / private endpoints, `readWrite`-only user, TLS), backup/restore, incident table |
+| P11-12 | EJSON backup preserving indexes + artifacts; restore into fresh in-memory DB compared by counts + checksums; Atlas backup docs | ✅ | `packages/db/src/backup.ts`, `pnpm db:backup` / `pnpm db:restore`. db `backup.test.ts` "round-trips documents, types, indexes and artifacts with matching checksums" (1 203 runs incl. Long/Binary/ObjectId/Date, unique index restored, artifact bytes equal, second restore refused) and "refuses a damaged backup". Atlas native backups documented in `docs/SECURITY.md` §4 |
+| P11-13 | `/health` + `/ready` on API and worker (DB, migrations, indexes, heartbeat freshness) | ✅ | `packages/db/src/readiness.ts` (cached schema checks); API `/ready`, worker `/ready` with heartbeat freshness. API "reports readiness: database, migrations and indexes" (503 pending → 200 after migrations; 503 when the DB is down); worker "is ready only with the schema current and a fresh heartbeat…" |
 
-**Notes / known issues:** —
+**Gate:** `pnpm verify` ✔ (740 s: boundaries, secret scan, format, lint, typecheck, 685 unit/integration tests — core 114, shared 22, config 5, queue 13, db 82, providers 115, api 145, web 103, worker 86 — build, 413 E2E incl. 28 live journeys); `pnpm coverage` ✔ (core 95.8 %, shared 83.7 %, providers 99.6 %, db 85.1 %, queue 95.7 %, api 90.7 %, worker engine + scheduler + workflows 87.2 %); `pnpm audit --audit-level high` ✔ no known vulnerabilities; `pnpm secrets:scan` ✔. Screenshots `docs/screenshots/phase-11/` (228 files, 1280/375 px, light/dark; reviewed: monitoring 24 h / 7 d, alerts rules + channels, security with 2FA and sessions, API tokens, audit log).
 
-## Phase 12 — Deployment & Final QA · ⬜
+**Notes / known issues:**
+- Alert rules are evaluated once a minute (configurable); the daily-cost budget is per UTC day.
+- API token scopes are coarse by design (`read` / `write`); a token always acts with its owner's current role.
+- The web CSP is shipped as a `<meta>` tag, which cannot carry `frame-ancestors`; the matching header for the web server is produced by `contentSecurityPolicyHeader()` and is wired into the deployment config in Phase 12.
+- Worker records are kept for 24 h after the last heartbeat so a crashed worker shows as offline; a worker that restarts on the same host replaces its silent predecessors. A worker that never comes back keeps a `worker_offline` alert firing until its record expires.
+- New outbound HTTP code must use `createGuardedFetch` (or the browser network guard); this is a review rule, not a lint rule (ADR-027).
+- Atlas: backup/restore, readiness and metrics were verified against the in-memory replica set only; Atlas live checks remain pending D2.
+- Found and fixed during the phase (live E2E): a wrong second-factor code answered 401, which the web app read as an ended session and cleared its CSRF token, so the next attempt failed; wrong codes now answer 400 (regression tests in the API and web suites). Also: the TOTP replay check used an `$or` filter that `sanitizeFilter` rejected; the session middleware overwrote token authentication; API tests did not clear the queue's `jobs` collection between tests; the Phase 8 multi-process test assumed a recovery attempt also follows a lost *last* attempt (that run correctly ends dead-lettered) — the assertion now checks the real invariant; the repository secret scan found fake key shapes written literally in a test (now assembled at runtime); the Phase 6 live journey expected a duplicate webhook answer to report `queued`, but the real worker may already be running the run (now any of queued/running/succeeded).
+
+## Phase 12 — Deployment & Final QA · 🟨 In progress (started 2026-11-30)
 
 | ID | Criterion (short) | Status | Evidence |
 |---|---|---|---|
@@ -375,3 +384,4 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 | 2026-11-29 | 8 | Soak re-run with kills timed mid-job: 8 lost attempts, all traced to the injected kills and re-executed as recorded attempts; report replaced. |
 | 2026-11-29 | 9 | **Phase 9 complete.** Project-local Playwright; versioned browser tasks with 15 step types (incl. AI extraction); browser queue lane, pooled and recycled Chromium, isolated contexts and hard timeouts; network guard on every request and redirect hop; artifact store with authenticated serving and retention; encrypted secrets vault and session profiles (import or local capture); test runs up to step N; task editor, run steps and screenshot gallery; triggers can target browser tasks; fixture-site worker tests and live E2E journeys; ADR-025. Phase 10 started. |
 | 2026-11-29 | 10 | **Phase 10 complete.** Versioned workflow graphs with 14 node types; save-time and live graph validation; a pure planner and checkpointed, lease-fenced executor (prompt and browser executors reused, SSRF-guarded HTTP/webhooks with idempotency keys, SMTP email); per-node retries, time limits, continue-on-error and error paths; long delays that park the run; React Flow builder with undo/redo, copy/paste, auto-layout and shortcuts; run graph overlay; duplicate, import/export and three starter templates; workflow trigger targets; crash-resume tests with real worker processes; ADR-026. Phase 11 started. |
+| 2026-11-30 | 11 | **Phase 11 complete.** Monitoring dashboard with range filter (runs by status, success rate, p50/p95, tokens and cost by provider/model/trigger, failing triggers, queue depth/age, re-executions, workers, scheduler); Prometheus `/metrics` and `/ready` on API and worker; worker alert evaluator (8 rule types, deduplicated, recovery notices) with in-app, Slack/Discord/generic webhook and SMTP channels; audit log UI with filters and CSV; scoped, hashed, expiring personal API tokens; session management and TOTP 2FA with recovery codes and an admin requirement; guarded fetch with connect-time address checks (DNS rebinding, IPv4-in-IPv6); secret redaction in run logs and errors; key rotation for every encrypted field; response secret scan; NoSQL-injection and header tests; web CSP; EJSON backup/restore with checksums; repository secret scan; SECURITY.md; ADR-027. Phase 12 started. |

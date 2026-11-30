@@ -27,6 +27,7 @@ export function testConfig(overrides: Partial<ApiConfig> = {}): ApiConfig {
     webOrigins: [WEB_ORIGIN],
     trustProxyHops: 0,
     exposeDocs: false,
+    metricsToken: null,
     session: {
       idleTimeoutMs: 60 * 60_000,
       maxAgeMs: 24 * 60 * 60_000,
@@ -59,8 +60,14 @@ export async function openTestDatabase(uri: string, label: string): Promise<Test
   return db;
 }
 
+/** Empty every collection, including those without a Mongoose model (e.g. the queue's jobs). */
 export async function clearDatabase(db: TestDatabase): Promise<void> {
-  await Promise.all(Object.values(db.connection.collections).map((c) => c.deleteMany({})));
+  const native = db.connection.db;
+  if (!native) return;
+  const collections = await native.collections();
+  await Promise.all(
+    collections.filter((c) => !c.collectionName.startsWith('system.')).map((c) => c.deleteMany({})),
+  );
 }
 
 /** Test artifacts live under .data/test-artifacts in the project (never the system temp folder). */

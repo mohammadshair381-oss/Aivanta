@@ -15,6 +15,10 @@ import { createPromptExecutor } from './engine/prompt-executor';
 import { createBrowserExecutor } from './browser/browser-executor';
 import { createBrowserPool } from './browser/pool';
 import { createWorkflowRunExecutor } from './workflows/factory';
+import { createAlertEvaluator } from './monitoring/alert-evaluator';
+import { createNotifier } from './monitoring/notifier';
+import { createSecretLoader } from './engine/secrets';
+import { createSmtpMailer } from './workflows/mailer';
 import { createScheduler } from './scheduler/scheduler';
 import { type Worker, createWorker } from './worker';
 
@@ -57,6 +61,7 @@ const keyring = env.TRIGGERX_MASTER_KEY
   ? Keyring.fromStrings(env.TRIGGERX_MASTER_KEY, env.TRIGGERX_MASTER_KEY_PREVIOUS)
   : null;
 const startedAt = new Date();
+const WORKER_RECORD_TTL_MS = 24 * 60 * 60_000;
 const store = createLocalArtifactStore(env.ARTIFACTS_DIR ?? path.join(PROJECT_ROOT, '.data', 'artifacts'));
 const pool = createBrowserPool({
   recycleAfterRuns: env.BROWSER_RECYCLE_AFTER_RUNS,
@@ -71,6 +76,14 @@ const browserExecutor = createBrowserExecutor({
   keyring,
   retentionDays: env.RETENTION_DAYS,
   promptExecutor,
+});
+
+const notifier = createNotifier({
+  repos,
+  queue,
+  mailer: createSmtpMailer({ repos, secrets: createSecretLoader({ repos, keyring }) }),
+  log: logger.child({ component: 'notifier' }),
+  now: () => new Date(),
 });
 
 const engine = createEngine({
@@ -96,6 +109,7 @@ const engine = createEngine({
     }),
   },
   logger,
+  notifier,
 });
 const maintenance = createMaintenance({
   config: {
@@ -142,6 +156,17 @@ const worker: Worker = createWorker({
   scheduler,
   engine,
   maintenance,
+  queue,
+  metricsToken: env.WORKER_METRICS_TOKEN ?? null,
+  alerts: env.ALERTS_ENABLED
+    ? createAlertEvaluator({
+        repos,
+        queue,
+        log: logger,
+        workerId: env.WORKER_ID,
+        intervalMs: env.ALERT_EVALUATION_INTERVAL_MS,
+      })
+    : undefined,
   register: (state) =>
     repos.execution.heartbeatWorker(
       {
@@ -153,7 +178,8 @@ const worker: Worker = createWorker({
         lastHeartbeatAt: new Date(),
         ...state,
       },
-      env.HEARTBEAT_INTERVAL_MS * 3,
+      // Kept for a day after the last heartbeat, so a crashed worker shows as offline (P11-03).
+      WORKER_RECORD_TTL_MS,
     ),
 });
 
@@ -201,6 +227,11 @@ process.on('uncaughtException', (err) => {
 try {
   await db.connect();
   await ensureQueueIndexes(db.connection.db as unknown as Db);
+  await repos.execution.pruneReplacedWorkers(
+    os.hostname(),
+    env.WORKER_ID,
+    new Date(Date.now() - env.HEARTBEAT_INTERVAL_MS * 3),
+  );
   const { healthPort } = await worker.start();
   process.send?.({ type: 'ready', healthPort, workerId: env.WORKER_ID });
 } catch (err) {

@@ -6,6 +6,7 @@ import {
   type ResolveHost,
   UnsafeUrlError,
   assertSafeUrl,
+  createGuardedFetch,
   renderPrompt,
   validateJsonOutput,
 } from '@triggerx/core';
@@ -70,10 +71,11 @@ export function createPromptExecutor(deps: PromptExecutorDependencies): Executor
       if (!connection.enabled) throw validation(`The connection "${connection.name}" is disabled`);
       const model = settings.model || connection.defaultModel;
       if (!model) throw validation('Choose a model (the connection has no default model)');
+      const allowPrivate = await deps.repos.settings.get(ctx, ALLOW_PRIVATE_PROVIDERS_SETTING, false);
       if (connection.baseUrl) {
         try {
           await assertSafeUrl(connection.baseUrl, {
-            allowPrivate: await deps.repos.settings.get(ctx, ALLOW_PRIVATE_PROVIDERS_SETTING, false),
+            allowPrivate,
             resolve: deps.resolveHost,
           });
         } catch (err) {
@@ -129,6 +131,9 @@ export function createPromptExecutor(deps: PromptExecutorDependencies): Executor
           type: connection.type,
           apiKey,
           baseUrl: connection.baseUrl,
+          ...(connection.baseUrl
+            ? { fetch: createGuardedFetch({ allowPrivate: () => allowPrivate, resolve: deps.resolveHost }) }
+            : {}),
           timeoutMs: run.timeoutSeconds * 1000,
         });
         let result;

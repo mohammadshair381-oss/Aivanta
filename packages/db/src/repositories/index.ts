@@ -7,6 +7,8 @@ import {
 } from './browser';
 import { createExecutionRepository } from './execution';
 import { createIdentityRepository } from './identity';
+import { createInsightsRepository } from './insights';
+import { createAlertRepository, createApiTokenRepository, createAuditQueryRepository } from './monitoring';
 import { createAuditRepository, createCounterRepository, createSettingsRepository } from './operations';
 import { createPromptRepository } from './prompts';
 import { createProviderRepository } from './providers';
@@ -18,6 +20,8 @@ import { createWorkflowRepository } from './workflows';
 export * from './browser';
 export * from './execution';
 export * from './identity';
+export * from './insights';
+export * from './monitoring';
 export * from './ids';
 export * from './operations';
 export * from './prompts';
@@ -45,6 +49,10 @@ export function createRepositories(db: Database) {
     browserSessions: createBrowserSessionRepository(db),
     artifacts: createArtifactRepository(db),
     workflows: createWorkflowRepository(db),
+    apiTokens: createApiTokenRepository(db),
+    alerts: createAlertRepository(db),
+    auditQuery: createAuditQueryRepository(db),
+    insights: createInsightsRepository(db),
   };
 }
 

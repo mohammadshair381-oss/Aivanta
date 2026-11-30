@@ -110,12 +110,15 @@ describe('several worker processes (P8-14)', () => {
       for (let i = 1; i < list.length; i += 1) {
         expect(list[i]!.startedAt.getTime()).toBeGreaterThanOrEqual(list[i - 1]!.finishedAt!.getTime());
       }
-      const lost = list.filter((a) => a.error?.category === 'worker_lost');
-      if (lost.length) {
+      list.forEach((a, i) => {
+        if (a.error?.category !== 'worker_lost') return;
         reExecuted += 1;
-        // A lost attempt is always followed by one marked as a recovery.
-        expect(list.some((a) => a.recovered)).toBe(true);
-      }
+        const next = list[i + 1];
+        // The attempt after a lost one is marked as a recovery. A lost *last* attempt has none:
+        // the run ends failed (worker_lost) and dead-lettered instead.
+        if (next) expect(next.recovered).toBe(true);
+        else expect(run).toMatchObject({ status: 'failed', deadLettered: true, attempt: run.maxAttempts });
+      });
     }
     expect((await h.queue.stats()).byStatus.running).toBe(0);
     expect(reExecuted).toBeGreaterThanOrEqual(0);

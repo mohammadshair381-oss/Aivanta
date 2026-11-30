@@ -1,5 +1,5 @@
 import type { ArtifactStore, ResolveHost } from '@triggerx/core';
-import type { Database, Repositories } from '@triggerx/db';
+import { type Database, type DatabaseReadiness, type Repositories, createReadinessCheck } from '@triggerx/db';
 import type { ProviderAdapter, ProviderConfig } from '@triggerx/providers';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
@@ -10,16 +10,24 @@ import type { Logger } from 'pino';
 import { pinoHttp } from 'pino-http';
 import swaggerUi from 'swagger-ui-express';
 import type { ApiConfig } from './config';
+import { apiTokenAuth } from './http/api-token-auth';
 import { createCsrfGuard } from './http/csrf';
+import { createApiMetrics, metricsRouter } from './http/metrics';
 import { buildOpenApiDocument } from './http/openapi';
 import { createRateLimiter } from './http/rate-limit';
 import { type AnyRoute, mountRoutes } from './http/route';
 import { createErrorHandler, notFoundHandler } from './middleware/error-handler';
 import { REQUEST_ID_HEADER, assignRequestId } from './middleware/request-id';
+import { accountRoutes } from './modules/account/account.routes';
+import { createAccountService } from './modules/account/account.service';
 import { createAuditLog } from './modules/audit';
 import { browserRoutes } from './modules/browser/browser.routes';
 import { createBrowserTasksService } from './modules/browser/browser-tasks.service';
 import { createVaultService } from './modules/browser/vault.service';
+import { createAlertsService } from './modules/monitoring/alerts.service';
+import { createAuditLogService } from './modules/monitoring/audit-log.service';
+import { monitoringRoutes } from './modules/monitoring/monitoring.routes';
+import { createMonitoringService } from './modules/monitoring/monitoring.service';
 import { workflowsRoutes } from './modules/workflows/workflows.routes';
 import { createWorkflowsService } from './modules/workflows/workflows.service';
 import { authRoutes } from './modules/auth/auth.routes';
@@ -65,6 +73,8 @@ export interface AppDependencies {
   runEvents: RunEvents;
   /** Where browser runs keep screenshots and HTML snapshots (Phase 9); served only through the API. */
   artifacts: ArtifactStore;
+  /** Readiness checks for /ready (default: built from `db`). */
+  readiness?: () => Promise<DatabaseReadiness>;
   /** Hook for registering extra routes before the 404/error handlers (tests). */
   configure?: (app: Express) => void;
 }
@@ -82,6 +92,8 @@ export function createApp(deps: AppDependencies): App {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', config.trustProxyHops);
+  const metrics = createApiMetrics(deps.queue, deps.startedAt);
+  app.use(metrics.middleware);
 
   app.use(
     pinoHttp({
@@ -156,12 +168,26 @@ export function createApp(deps: AppDependencies): App {
   const vaultService = createVaultService({ repos, audit, keyring: config.keyring, store: deps.artifacts });
   const routes: AnyRoute[] = [
     ...authRoutes(authService),
+    ...accountRoutes(
+      createAccountService({ repos, config, audit, passwords: deps.passwords, now: deps.now }),
+    ),
     ...usersRoutes(usersService),
     ...providersRoutes(providersService, pricingService),
     ...promptsRoutes(promptsService, playgroundService, transferService),
     ...triggersRoutes(triggersService, runsService, deps.runEvents),
     ...browserRoutes(browserTasksService, vaultService),
     ...workflowsRoutes(createWorkflowsService({ repos, queue: deps.queue, audit })),
+    ...monitoringRoutes(
+      createMonitoringService({
+        repos,
+        queue: deps.queue,
+        runs: runsService,
+        triggers: triggersService,
+        now: deps.now,
+      }),
+      createAlertsService({ repos, queue: deps.queue, audit, resolveHost: deps.resolveHost, now: deps.now }),
+      createAuditLogService({ repos }),
+    ),
   ];
 
   // Interactive API docs (development only) are mounted before helmet's strict CSP.
@@ -192,7 +218,15 @@ export function createApp(deps: AppDependencies): App {
   app.use(cookieParser());
   app.use(express.json({ limit: deps.jsonBodyLimit ?? '1mb' }));
 
-  app.use(healthRouter({ db: deps.db, version: deps.version, startedAt: deps.startedAt ?? Date.now() }));
+  app.use(
+    healthRouter({
+      db: deps.db,
+      version: deps.version,
+      startedAt: deps.startedAt ?? Date.now(),
+      readiness: deps.readiness ?? createReadinessCheck(deps.db),
+    }),
+  );
+  app.use(metricsRouter(metrics, { token: config.metricsToken, behindProxy: config.trustProxyHops > 0 }));
 
   const apiRouter = Router();
   apiRouter.use(
@@ -204,6 +238,7 @@ export function createApp(deps: AppDependencies): App {
       limit: config.rateLimits.apiPerMinute,
       message: 'Too many requests. Slow down and try again shortly.',
     }),
+    apiTokenAuth(repos, deps.now),
     sessions.middleware(),
   );
   mountRoutes(apiRouter, routes, {

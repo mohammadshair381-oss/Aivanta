@@ -41,6 +41,7 @@ export function createOpenAiAdapter(config: ProviderConfig): ProviderAdapter {
     maxRetries: 0,
     timeout: 10 * 60_000,
     defaultHeaders: config.type === 'openrouter' ? { 'X-Title': 'TriggerX' } : undefined,
+    ...(config.fetch && config.type !== 'openai' ? { fetch: config.fetch } : {}),
   });
   // The official API uses max_completion_tokens; compatible servers still expect max_tokens.
   const tokenField = config.type === 'openai' ? 'max_completion_tokens' : 'max_tokens';

@@ -345,3 +345,29 @@ Nothing outside `packages/queue` would change.
 - Workflow runs use the general queue lane even when they contain browser task nodes, so those nodes are limited by the worker concurrency, not the browser lane.
 - Per-node retries wait inside the worker (up to 30 s between tries); long waits should use a delay node.
 - Steps that act outside TriggerX keep the at-least-once caveat (CLAUDE.md §2.6) and are marked in the builder.
+
+## ADR-027 — Monitoring, alerting and security hardening
+
+**Status:** Accepted (2026-11-30)
+
+**Context.** Phase 11 makes TriggerX observable (dashboard, Prometheus, alerts) and hardens it (2FA, API tokens, SSRF, redaction, backups) without new infrastructure or external services.
+
+**Decision.**
+- **Statistics** come from MongoDB aggregations in `packages/db` (`insights`): every pipeline starts with a workspace-scoped `$match` on an indexed time field; percentiles use `$percentile` (approximate, MongoDB 7+). A partial index on `runAttempts {workspaceId, startedAt}` (recovered only) counts re-executions. Queue age comes from a new `QueueStats.oldestReadyAt` in the `JobQueue` contract.
+- **Prometheus** text format is produced by a small in-house registry in `packages/core` (counters, gauges, histograms): no new dependency. The API serves `/metrics` to loopback callers, or to any caller with `METRICS_TOKEN`; behind a proxy (`TRUST_PROXY_HOPS > 0`) it requires the token. The worker serves `/metrics` on its localhost health port, optionally with `WORKER_METRICS_TOKEN`. Route labels use the matched pattern, never raw URLs.
+- **Readiness** (`/ready`): database ping, no pending migrations, `diffIndexes` clean (cached 30 s); the worker adds heartbeat freshness (a heartbeat written to MongoDB within 3 intervals).
+- **Alerts** are evaluated in the worker under a lease (`alert-evaluator`); state changes are compare-and-set, so notices are deduplicated. Notifications for webhook/email channels are queue jobs (`notification` type, general lane) sent through the guarded fetch or the Phase 10 SMTP mailer; the in-app center is a `notifications` collection with a 90-day TTL. The API only enqueues test sends. Worker records are kept 24 h after their last heartbeat (TTL) so a crashed worker shows as offline; a new process on the same host prunes its silent predecessors.
+- **API tokens:** `tx_pat_<32 random bytes, base64url>`, stored as SHA-256 only, with scopes `read`/`write`, optional expiry, revocation and a throttled `lastUsedAt`. A bearer header is authenticated before the cookie and never falls back to it; token callers skip CSRF (a header cannot be forged cross-site), cannot use session-only routes (sessions, 2FA, tokens) and need `write` for state-changing methods. The caller keeps the owner's role.
+- **TOTP 2FA** (RFC 6238, SHA-1, 6 digits, 30 s, ±1 step) is implemented in `packages/core` with `node:crypto`. Secrets are encrypted with the master key (AAD `users:<id>:totp`); the last used step is stored so codes cannot be replayed; 10 recovery codes are stored hashed and spent atomically. A password sign-in of a 2FA user creates a session marked `mfaPending` that only accepts the second step; failed codes count toward the sign-in lockout. Admins can require 2FA; members without it can then reach only the security settings (`two_factor_required`).
+- **SSRF:** one guard everywhere. The address classifier now understands IPv4-in-IPv6 forms (mapped, compatible, NAT64, 6to4) and Teredo; outbound HTTP from user configuration (webhook deliveries, workflow HTTP/webhook nodes, OpenAI-compatible providers, notification webhooks) goes through `createGuardedFetch`, an `undici` agent whose `connect.lookup` re-checks every resolved address at connect time (DNS-rebinding defence). Redirects are not followed by the guarded fetch.
+- **Redaction:** known secret shapes (bearer/basic credentials, `sk-…`, `AIza…`, `tx_pat_`/`tx_ses_`, AWS keys, private keys, `password=`-style pairs) and URI credentials are masked by `redactText`/`redactValue`, applied by the execution repository to every run log line and stored run error, and to audit metadata in the audit API. An automated test walks every GET route in the registry and asserts no response contains stored secrets, hashes or ciphertext.
+- **Key rotation** (`pnpm secrets:rotate`) now covers every encrypted field: provider keys, vault secrets, browser session profiles, webhook tokens and signing secrets, and TOTP secrets.
+- **Web CSP:** production builds carry a `<meta>` Content-Security-Policy (`script-src 'self'`, `connect-src` limited to the API origin, `object-src 'none'`); `contentSecurityPolicyHeader()` gives the same policy plus `frame-ancestors 'none'` for the web server (Phase 12).
+- **Backups:** `pnpm db:backup` writes canonical EJSON per collection (sorted by `_id`), index definitions, a manifest with counts and SHA-256 checksums, and a copy of the artifacts folder. `pnpm db:restore` only restores into an empty database and verifies every checksum. Atlas native backups are documented as the primary production option.
+- **Repository hygiene:** `pnpm secrets:scan` (part of `pnpm verify`) fails on credential shapes and committed `.env` files; `pnpm audit --audit-level high` is part of the phase gate evidence.
+
+**Consequences.**
+- A token holder can do everything the owner's role allows within its scopes; scopes are coarse by design (read/write).
+- Alert evaluation is minute-granular and per UTC day for budgets.
+- `/ready` returns 503 until migrations and indexes are applied, which is the intended deployment order.
+- New outbound HTTP code must use `createGuardedFetch` (or the browser network guard); this is reviewed, not enforced by a lint rule.

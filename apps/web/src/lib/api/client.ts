@@ -104,6 +104,25 @@ export async function apiRequestVoid(path: string, options: RequestOptions = {})
   if (!response.ok) await raiseForStatus(response);
 }
 
+/** Download a file the API produces (e.g. a CSV export) with the session cookie. */
+export async function apiDownload(path: string, filename: string): Promise<void> {
+  const response = await send(path, {});
+  if (!response.ok) await raiseForStatus(response);
+  saveBlob(await response.blob(), filename);
+}
+
+/** Offer a blob as a file download. */
+export function saveBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
 /** Human-readable message for any error thrown by the client or React Query. */
 export function describeError(error: unknown): string {
   if (error instanceof ApiRequestError) return error.message;

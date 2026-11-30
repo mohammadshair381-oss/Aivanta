@@ -16,7 +16,6 @@ import {
   browserTaskListSchema,
   dashboardSummarySchema,
   meResponseSchema,
-  monitoringOverviewSchema,
   promptDetailSchema,
   registrationStatusSchema,
   promptListSchema,
@@ -44,7 +43,6 @@ export const queryKeys = {
   health: ['health'] as const,
   me: ['me'] as const,
   dashboard: ['dashboard'] as const,
-  monitoring: ['monitoring'] as const,
   runs: (filters: RunFilters) => ['runs', filters] as const,
   run: (id: string) => ['run', id] as const,
   triggers: ['triggers'] as const,
@@ -90,13 +88,6 @@ export const useDashboardSummary = () =>
   useQuery({
     queryKey: queryKeys.dashboard,
     queryFn: ({ signal }) => apiRequest(apiRoutes.dashboard, dashboardSummarySchema, { signal }),
-  });
-
-export const useMonitoringOverview = () =>
-  useQuery({
-    queryKey: queryKeys.monitoring,
-    queryFn: ({ signal }) => apiRequest(apiRoutes.monitoring, monitoringOverviewSchema, { signal }),
-    refetchInterval: 15_000,
   });
 
 export interface RunFilters {
@@ -189,9 +180,10 @@ export const useProviders = () =>
       apiRequest(listPath(apiRoutes.providers), providerConnectionListSchema, { signal }),
   });
 
-export const useUsers = () =>
+export const useUsers = (enabled = true) =>
   useQuery({
     queryKey: queryKeys.users,
+    enabled,
     queryFn: ({ signal }) => apiRequest(listPath(apiRoutes.users), userListSchema, { signal }),
   });
 

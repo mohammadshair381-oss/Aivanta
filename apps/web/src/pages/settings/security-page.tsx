@@ -9,6 +9,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { FieldGroup } from '@/components/ui/field';
 import { ApiRequestError, describeError } from '@/lib/api/client';
 import { useChangePassword } from '@/lib/api/hooks';
+import { SessionsCard } from './security/sessions-card';
+import { TwoFactorCard } from './security/two-factor-card';
 
 export const changePasswordSchema = changePasswordRequestSchema
   .extend({ confirmPassword: z.string() })
@@ -22,7 +24,7 @@ export const changePasswordSchema = changePasswordRequestSchema
   });
 type ChangePassword = z.input<typeof changePasswordSchema>;
 
-export function SecurityPage() {
+function PasswordCard() {
   const changePassword = useChangePassword();
   const form = useForm<ChangePassword>({
     resolver: zodResolver(changePasswordSchema),
@@ -87,6 +89,17 @@ export function SecurityPage() {
         </form>
       </CardContent>
     </Card>
+  );
+}
+
+/** Settings → Security: password, two-factor sign-in (P11-07) and your sessions. */
+export function SecurityPage() {
+  return (
+    <div className="space-y-6">
+      <TwoFactorCard />
+      <SessionsCard />
+      <PasswordCard />
+    </div>
   );
 }
 

@@ -21,6 +21,9 @@ export class DuplicateEmailError extends Error {
 
 const isDuplicateKey = (err: unknown) => (err as { code?: number }).code === 11000;
 
+/** Associated data binding an encrypted TOTP secret to its user (P11-07). */
+export const totpAad = (userId: string) => `users:${userId}:totp`;
+
 export interface MemberRecord {
   user: UserDoc;
   role: RoleName;
@@ -157,7 +160,9 @@ export function createIdentityRepository(db: Database) {
     },
 
     // --- sessions ---------------------------------------------------------------------------
-    async createSession(input: Omit<SessionDoc, '_id' | 'createdAt' | 'updatedAt'>): Promise<SessionDoc> {
+    async createSession(
+      input: Omit<SessionDoc, '_id' | 'createdAt' | 'updatedAt' | 'mfaPending'> & { mfaPending?: boolean },
+    ): Promise<SessionDoc> {
       const created = await Session.create(input);
       return created.toObject();
     },
@@ -168,6 +173,70 @@ export function createIdentityRepository(db: Database) {
       Session.updateOne({ _id: id }, { $set: patch }),
 
     deleteSession: (id: Types.ObjectId) => Session.deleteOne({ _id: id }),
+
+    /** P11-07: a user's active sessions, newest activity first. */
+    listSessionsForUser: (userId: string | Types.ObjectId) =>
+      Session.find({ userId: toObjectId(userId) })
+        .sort({ lastSeenAt: -1 })
+        .lean<SessionDoc[]>(),
+
+    /** Revoke one of the user's own sessions. */
+    deleteSessionForUser: async (userId: string | Types.ObjectId, sessionId: string) =>
+      (await Session.deleteOne({ _id: toObjectId(sessionId), userId: toObjectId(userId) })).deletedCount ===
+      1,
+
+    /** The second factor was checked: the session becomes a full session. */
+    completeMfa: (id: Types.ObjectId) => Session.updateOne({ _id: id }, { $set: { mfaPending: false } }),
+
+    // --- two-factor authentication (P11-07) -----------------------------------------------------
+    /** The 2FA fields that are never selected by default. */
+    findUserSecurity: (id: string | Types.ObjectId) =>
+      User.findById(toObjectId(id))
+        .select('+totpSecret +totpLastCounter +recoveryCodeHashes')
+        .lean<UserDoc>(),
+
+    /** Store a confirmed TOTP secret with fresh recovery codes (null clears 2FA). */
+    setTwoFactor: (
+      id: string | Types.ObjectId,
+      value: { secret: string; recoveryCodeHashes: string[]; counter: number; at: Date } | null,
+    ) =>
+      User.updateOne(
+        { _id: toObjectId(id) },
+        value
+          ? {
+              $set: {
+                totpSecret: value.secret,
+                totpEnabledAt: value.at,
+                totpLastCounter: value.counter,
+                recoveryCodeHashes: value.recoveryCodeHashes,
+              },
+            }
+          : {
+              $set: { totpSecret: null, totpEnabledAt: null, totpLastCounter: null, recoveryCodeHashes: [] },
+            },
+      ),
+
+    /** Accept a TOTP time step only if it is newer than the last one used (no replay). */
+    useTotpCounter: async (id: string | Types.ObjectId, counter: number) =>
+      (
+        await User.updateOne(
+          // Missing/null or an older step: `$not $gte` matches both.
+          { _id: toObjectId(id), totpLastCounter: db.mongoose.trusted({ $not: { $gte: counter } }) },
+          { $set: { totpLastCounter: counter } },
+        )
+      ).modifiedCount === 1,
+
+    /** Spend a recovery code (atomically: each works once). */
+    useRecoveryCode: async (id: string | Types.ObjectId, codeHash: string) =>
+      (
+        await User.updateOne(
+          { _id: toObjectId(id), recoveryCodeHashes: codeHash },
+          { $pull: { recoveryCodeHashes: codeHash } },
+        )
+      ).modifiedCount === 1,
+
+    setRecoveryCodes: (id: string | Types.ObjectId, hashes: string[]) =>
+      User.updateOne({ _id: toObjectId(id) }, { $set: { recoveryCodeHashes: hashes } }),
 
     /** Revoke every session of a user, optionally keeping one (e.g. the current one). */
     deleteSessionsForUser: (userId: string | Types.ObjectId, exceptSessionId?: Types.ObjectId) =>

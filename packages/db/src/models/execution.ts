@@ -47,6 +47,11 @@ export const runAttemptSchema = new Schema<RunAttemptDoc>(
 );
 runAttemptSchema.plugin(workspaceScoped);
 runAttemptSchema.index({ workspaceId: 1, runId: 1, number: 1 }, { unique: true });
+// Re-execution counts on the monitoring page (P11-01).
+runAttemptSchema.index(
+  { workspaceId: 1, startedAt: -1 },
+  { partialFilterExpression: { recovered: true }, name: 'recovered_attempts' },
+);
 
 export interface RunLogDoc {
   _id: Types.ObjectId;
