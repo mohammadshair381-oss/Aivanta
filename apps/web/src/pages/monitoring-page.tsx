@@ -1,7 +1,7 @@
 // Monitoring (P11-01): runs over time by status, success rate, p50/p95 duration, tokens and cost by
 // provider/model/trigger, top failing triggers, queue depth and age, re-executions, the worker
 // fleet and scheduler lag, all for a chosen time range.
-import { type MonitoringRange, type RunStatus, monitoringRangeSchema } from '@triggerx/shared';
+import { type MonitoringRange, type RunStatus, monitoringRangeSchema } from '@aivanta/shared';
 import { ActivityIcon, CircleDollarSignIcon, RepeatIcon, TimerIcon, TrendingUpIcon } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts';
 import { useSearchParams } from 'react-router';

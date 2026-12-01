@@ -1,6 +1,6 @@
 // Settings → Audit log (P11-05): who did what and when, filtered by person, action, resource and
 // date, with a CSV export of the filtered events. Admins only.
-import { apiRoutes } from '@triggerx/shared';
+import { apiRoutes } from '@aivanta/shared';
 import { DownloadIcon, FilterXIcon, ShieldIcon } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useSearchParams } from 'react-router';
@@ -110,7 +110,7 @@ export function AuditPage() {
     try {
       await apiDownload(
         withQuery(apiRoutes.auditExport, auditQueryParams(filters)),
-        `triggerx-audit-${new Date().toISOString().slice(0, 10)}.csv`,
+        `aivanta-audit-${new Date().toISOString().slice(0, 10)}.csv`,
       );
     } catch (err) {
       toast.error(describeError(err));
@@ -233,7 +233,7 @@ export function AuditPage() {
           <EmptyState
             title="No events"
             description={
-              filtered ? 'Nothing matches these filters.' : 'Actions appear here as people use TriggerX.'
+              filtered ? 'Nothing matches these filters.' : 'Actions appear here as people use Aivanta.'
             }
           />
         ) : (

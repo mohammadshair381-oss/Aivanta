@@ -1,8 +1,8 @@
 // The dashboard summary and the monitoring page (P11-01). Read-only: everything comes from MongoDB
 // (runs, attempts, the queue, worker heartbeats and the scheduler's published state).
-import type { Bucket, Repositories } from '@triggerx/db';
-import type { JobQueue } from '@triggerx/queue';
-import type { DashboardSummary, MonitoringOverview, MonitoringRange, RunListQuery } from '@triggerx/shared';
+import type { Bucket, Repositories } from '@aivanta/db';
+import type { JobQueue } from '@aivanta/queue';
+import type { DashboardSummary, MonitoringOverview, MonitoringRange, RunListQuery } from '@aivanta/shared';
 import type { AuthContext } from '../../http/auth-context';
 import type { RunsService } from '../triggers/runs.service';
 import type { TriggersService } from '../triggers/triggers.service';

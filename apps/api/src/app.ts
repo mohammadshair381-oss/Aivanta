@@ -1,11 +1,11 @@
-import type { ArtifactStore, ResolveHost } from '@triggerx/core';
-import { type Database, type DatabaseReadiness, type Repositories, createReadinessCheck } from '@triggerx/db';
-import type { ProviderAdapter, ProviderConfig } from '@triggerx/providers';
+import type { ArtifactStore, ResolveHost } from '@aivanta/core';
+import { type Database, type DatabaseReadiness, type Repositories, createReadinessCheck } from '@aivanta/db';
+import type { ProviderAdapter, ProviderConfig } from '@aivanta/providers';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express, { type Express, Router } from 'express';
 import helmet from 'helmet';
-import type { JobQueue } from '@triggerx/queue';
+import type { JobQueue } from '@aivanta/queue';
 import type { Logger } from 'pino';
 import { pinoHttp } from 'pino-http';
 import swaggerUi from 'swagger-ui-express';

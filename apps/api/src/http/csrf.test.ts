@@ -1,5 +1,5 @@
-import type { TestDatabase } from '@triggerx/db/testing';
-import { CSRF_HEADER, apiRoutes } from '@triggerx/shared';
+import type { TestDatabase } from '@aivanta/db/testing';
+import { CSRF_HEADER, apiRoutes } from '@aivanta/shared';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { inject } from 'vitest';

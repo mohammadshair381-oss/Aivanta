@@ -15,7 +15,7 @@ import {
   frameScope,
   iterationOutput,
   planFrame,
-} from '@triggerx/core';
+} from '@aivanta/core';
 import {
   type ExecutionContext,
   ExecutionError,

@@ -1,8 +1,10 @@
-# TriggerX
+# Aivanta
 
-Self-hosted automation platform that runs AI work on autopilot: connect AI providers, write versioned prompts, attach them to schedules, webhooks or events, and let a 24/7 worker run them reliably — with browser automation, visual workflows and monitoring.
+**Your AI. Your workflows. Your schedule. Automatically.**
 
-> Status: v1.0.0, release-ready for self-hosting. Using it: [docs/USER_GUIDE.md](docs/USER_GUIDE.md). Deploying it: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Running it: [docs/OPERATIONS.md](docs/OPERATIONS.md). Build history: [docs/PROGRESS.md](docs/PROGRESS.md).
+Aivanta is an independent AI automation and orchestration platform that connects AI providers, manages prompts, schedules triggers, executes browser tasks, and automates complex workflows around the clock. It is self-hosted: a 24/7 worker runs every job with retries, timeouts and crash recovery, and one dashboard shows what ran, what it cost and what failed.
+
+> Status: v1.0.0, release-ready for self-hosting. Aivanta was previously named **TriggerX**; a few internal identifiers keep that name for compatibility (environment variables such as `TRIGGERX_MASTER_KEY`, webhook signature headers, metric names, export formats) — see [docs/REBRAND.md](docs/REBRAND.md). Using it: [docs/USER_GUIDE.md](docs/USER_GUIDE.md). Deploying it: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Running it: [docs/OPERATIONS.md](docs/OPERATIONS.md). Build history: [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Architecture at a glance
 
@@ -74,7 +76,7 @@ Webhook triggers receive requests at `<PUBLIC_API_URL>/hooks/<token>`. Set `PUBL
 
 Schedules fire from the worker: one worker at a time is the scheduler leader (others stand by and take over within about 11 seconds). Its settings are in `apps/worker/.env` (`SCHEDULER_*`: tick, lease length, misfire grace period, transactions). **Triggers → Upcoming runs** lists the next 7 days and warns when no worker is running the scheduler. Daylight-saving rules and misfire handling are described in ADR-023 (`docs/DECISIONS.md`).
 
-Runs execute on the worker: each worker claims up to `WORKER_CONCURRENCY` jobs from the MongoDB job queue, retries failures by the trigger's policy and recovers runs from workers that stopped. Set `TRIGGERX_MASTER_KEY` in `apps/worker/.env` too (same value as the API) so the worker can use stored provider keys. Run as many workers as you like; for a single long-running worker, `pnpm worker:supervise` restarts it after a crash and recycles it when memory grows. What TriggerX guarantees (and what it does not) is described in [docs/RELIABILITY.md](docs/RELIABILITY.md).
+Runs execute on the worker: each worker claims up to `WORKER_CONCURRENCY` jobs from the MongoDB job queue, retries failures by the trigger's policy and recovers runs from workers that stopped. Set `TRIGGERX_MASTER_KEY` in `apps/worker/.env` too (same value as the API) so the worker can use stored provider keys. Run as many workers as you like; for a single long-running worker, `pnpm worker:supervise` restarts it after a crash and recycles it when memory grows. What Aivanta guarantees (and what it does not) is described in [docs/RELIABILITY.md](docs/RELIABILITY.md).
 
 Browser tasks (**Browser Tasks** in the dashboard) run headless Chromium on the worker. Install it once with `pnpm browsers:install` (it goes into `.cache/ms-playwright` inside the project; nothing is installed system-wide). Each task gets an isolated browser context; requests are limited to the task's allowed sites and pass the SSRF guard, so private and local addresses are refused unless an admin lists the host under **Settings → Network** (cloud-metadata and link-local addresses are always refused, including through redirects). Steps can use stored secrets as `{{ secrets.NAME }}` (**Settings → Secrets**; values are encrypted and masked in run records) and a saved sign-in (**Settings → Browser sessions**): import a Playwright storage-state JSON there, or sign in by hand in a local window with `pnpm browser:capture-session -- --name "Shop admin" --url https://example.com/login`. Screenshots and HTML snapshots are kept in `ARTIFACTS_DIR` (default `.data/artifacts`, the same folder for API and worker) and are only served to signed-in members; retention removes them with the run payloads.
 
@@ -141,7 +143,8 @@ The first `pnpm test` run downloads the MongoDB 8.0 test binary (~770 MB) into `
 - [docs/PROJECT_ROADMAP.md](docs/PROJECT_ROADMAP.md) — 12 phases with acceptance criteria
 - [docs/PROGRESS.md](docs/PROGRESS.md) — live status and verification evidence
 - [docs/DECISIONS.md](docs/DECISIONS.md) — architecture decision records
+- [docs/REBRAND.md](docs/REBRAND.md) — the TriggerX → Aivanta rename: identifiers kept for compatibility and upgrade notes
 - [docs/SECURITY.md](docs/SECURITY.md) — threat model, controls, API tokens, secure configuration, backup and restore
-- [docs/USER_GUIDE.md](docs/USER_GUIDE.md), [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), [docs/OPERATIONS.md](docs/OPERATIONS.md) — using, deploying and running TriggerX
+- [docs/USER_GUIDE.md](docs/USER_GUIDE.md), [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), [docs/OPERATIONS.md](docs/OPERATIONS.md) — using, deploying and running Aivanta
 - [docs/api/openapi.json](docs/api/openapi.json) — the REST API reference
 - [docs/reports/](docs/reports/) — soak, performance and QA reports

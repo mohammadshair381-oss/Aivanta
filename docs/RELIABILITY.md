@@ -1,9 +1,9 @@
-# Reliability: what TriggerX guarantees
+# Reliability: what Aivanta guarantees
 
-TriggerX is built to keep running for weeks without losing work. This page explains exactly what
+Aivanta is built to keep running for weeks without losing work. This page explains exactly what
 that means, and what it does **not** promise.
 
-Nothing in TriggerX is "exactly-once". Runs are created at most once per event, and every run is
+Nothing in Aivanta is "exactly-once". Runs are created at most once per event, and every run is
 executed **at least once**. A run can execute more than once, and an action with outside effects
 (an AI call, a webhook, an email, a browser action) can happen more than once. Everything that
 happens is recorded, so you can always see it.
@@ -42,7 +42,7 @@ happens is recorded, so you can always see it.
 
 - One worker at a time is the scheduler. If it stops, another takes over within about 11 seconds.
 - Each schedule slot creates at most one run, even with several workers and crashes.
-- Slots missed while TriggerX was down follow the trigger's **If runs are missed** setting:
+- Slots missed while Aivanta was down follow the trigger's **If runs are missed** setting:
   *Run once to catch up* (the default), *Run each missed time* (up to a limit) or *Skip them*.
 - Daylight-saving rules: a time that does not exist on the day the clocks go forward (such as
   02:30) runs once, at 03:30. A time that happens twice on the day the clocks go back runs once.
@@ -53,7 +53,7 @@ happens is recorded, so you can always see it.
   that already exists (`"duplicate": true`) instead of starting a second one.
 - Without the header, every request starts a new run, so a retry by the sender is a new run.
 
-## Webhooks TriggerX sends
+## Webhooks Aivanta sends
 
 - Results are POSTed with an `Idempotency-Key` header that stays the same on every try of the same
   delivery: `<run id>:<action number>`. Use it to ignore repeats.
@@ -73,7 +73,7 @@ happens is recorded, so you can always see it.
 - **Checkpoints.** Each step of a workflow saves its result before the next step starts. If a
   worker stops in the middle, another worker continues from the last saved step: steps that
   finished are not run again, and the step that was running when the worker stopped runs again
-  (its attempt number goes up). Steps that act outside TriggerX (prompts, browser tasks, HTTP
+  (its attempt number goes up). Steps that act outside Aivanta (prompts, browser tasks, HTTP
   requests and notifications) are marked in the builder, because they can happen twice; HTTP and
   webhook requests carry a stable `Idempotency-Key` (`<run>:<step>`) so receivers can ignore
   repeats.

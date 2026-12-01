@@ -25,7 +25,7 @@ const SKIP_DIRS = new Set([
   'playwright-report',
 ]);
 const DEPENDENCY_FIELDS = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'];
-const QUEUE_PACKAGE = '@triggerx/queue';
+const QUEUE_PACKAGE = '@aivanta/queue';
 
 /**
  * @typedef {{ name: string, kind: 'app' | 'package', dir: string, packageJson: Record<string, unknown> }} Workspace
@@ -193,7 +193,7 @@ export function checkBoundaries(rootDir) {
               workspace: ws.name,
               file: rel(file),
               line: index + 1,
-              detail: 'only @triggerx/queue may access the jobs collection directly',
+              detail: 'only @aivanta/queue may access the jobs collection directly',
             });
           }
         });

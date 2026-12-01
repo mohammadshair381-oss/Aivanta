@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { type LoginRequest, loginRequestSchema } from '@triggerx/shared';
+import { type LoginRequest, loginRequestSchema } from '@aivanta/shared';
 import { InfoIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -102,10 +102,10 @@ export function LoginPage() {
   return (
     <Card>
       <CardHeader>
-        <h1 className="sr-only">Sign in to TriggerX</h1>
+        <h1 className="sr-only">Sign in to Aivanta</h1>
         <CardTitle className="text-xl">{needsCode ? 'Two-factor sign-in' : 'Sign in'}</CardTitle>
         <CardDescription>
-          {needsCode ? 'Enter the code to finish signing in.' : 'Welcome back to TriggerX.'}
+          {needsCode ? 'Enter the code to finish signing in.' : 'Welcome back to Aivanta.'}
         </CardDescription>
       </CardHeader>
       <CardContent>

@@ -1,6 +1,6 @@
 // Prompt list (P5-09): search, tag and archive filters, sorting, duplicate, archive/restore and
 // JSON import/export (one prompt from its row, or every listed prompt at once).
-import { PROVIDER_LABELS, type PromptSummary, promptExportFileSchema } from '@triggerx/shared';
+import { PROVIDER_LABELS, type PromptSummary, promptExportFileSchema } from '@aivanta/shared';
 import {
   ArchiveIcon,
   ArchiveRestoreIcon,
@@ -104,7 +104,7 @@ function ImportButton() {
       return;
     }
     if (!parsed.success) {
-      toast.error('This is not a TriggerX prompt export (schema version 1)');
+      toast.error('This is not an Aivanta prompt export (schema version 1)');
       return;
     }
     importPrompts.mutate(parsed.data, {
@@ -249,7 +249,7 @@ export function PromptsPage() {
               onClick={() =>
                 void exportPrompts(
                   data?.items.map((p) => p.id),
-                  `triggerx-prompts-${today()}.json`,
+                  `aivanta-prompts-${today()}.json`,
                 )
               }
             >

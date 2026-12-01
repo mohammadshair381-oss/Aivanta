@@ -1,6 +1,6 @@
 // A trigger's page (P6-11): what it does at a glance, its runs, and (for webhooks) its URL and
 // secret. Editors can switch it on or off, run, edit, duplicate or delete it.
-import type { RunSummary, TriggerDetail } from '@triggerx/shared';
+import type { RunSummary, TriggerDetail } from '@aivanta/shared';
 import {
   CirclePlayIcon,
   CopyIcon,

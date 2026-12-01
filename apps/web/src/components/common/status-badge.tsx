@@ -1,4 +1,4 @@
-import type { RunStatus } from '@triggerx/shared';
+import type { RunStatus } from '@aivanta/shared';
 import {
   CircleCheckIcon,
   CircleDashedIcon,

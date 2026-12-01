@@ -1,6 +1,6 @@
 // Upcoming runs (P7-12): every schedule slot in the next 7 days, grouped by day in the viewer's
 // timezone, with the scheduler's health so an empty week is never mistaken for a stopped worker.
-import type { SchedulerStatus, UpcomingFire } from '@triggerx/shared';
+import type { SchedulerStatus, UpcomingFire } from '@aivanta/shared';
 import { CalendarClockIcon, TriangleAlertIcon } from 'lucide-react';
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/common/page-header';

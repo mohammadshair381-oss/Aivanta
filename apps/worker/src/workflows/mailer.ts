@@ -2,9 +2,9 @@
 // Settings → Email. The password is a vault secret. The server's address passes the shared
 // address classifier: link-local and cloud-metadata addresses are refused (an admin's own relay
 // on a private network is allowed, since only admins can set it).
-import { type ResolveHost, classifyAddress, resolveHost as systemResolve } from '@triggerx/core';
-import type { Repositories } from '@triggerx/db';
-import { DEFAULT_EMAIL_SETTINGS, EMAIL_SETTINGS_KEY, type EmailSettings } from '@triggerx/shared';
+import { type ResolveHost, classifyAddress, resolveHost as systemResolve } from '@aivanta/core';
+import type { Repositories } from '@aivanta/db';
+import { DEFAULT_EMAIL_SETTINGS, EMAIL_SETTINGS_KEY, type EmailSettings } from '@aivanta/shared';
 import nodemailer from 'nodemailer';
 import { ExecutionError } from '../engine/executor';
 import type { SecretLoader } from '../engine/secrets';

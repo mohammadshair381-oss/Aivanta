@@ -1,4 +1,4 @@
-import { generateMasterKey, Keyring } from '@triggerx/core';
+import { generateMasterKey, Keyring } from '@aivanta/core';
 import { Types } from 'mongoose';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 import { ensureIndexes } from '../indexes';

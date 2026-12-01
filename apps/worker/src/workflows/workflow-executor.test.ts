@@ -1,8 +1,8 @@
 // Workflow engine unit tests (P10-12): every node type, branching, loops, joins, error handling,
 // parking, cancellation and resume from checkpoints, against in-memory step storage. The database
 // and multi-worker crash tests live in workflow-engine.test.ts.
-import type { WorkflowNode } from '@triggerx/core';
-import type { RunDoc } from '@triggerx/db';
+import type { WorkflowNode } from '@aivanta/core';
+import type { RunDoc } from '@aivanta/db';
 import { Types } from 'mongoose';
 import { describe, expect, it } from 'vitest';
 import { ExecutionError, type Executor, RetryLaterError } from '../engine/executor';

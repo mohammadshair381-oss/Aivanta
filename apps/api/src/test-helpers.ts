@@ -1,12 +1,12 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Keyring, createLocalArtifactStore, findWorkspaceRoot, generateMasterKey } from '@triggerx/core';
-import { createLogger } from '@triggerx/core/logger';
-import { createRepositories, ensureIndexes } from '@triggerx/db';
-import { type TestDatabase, createTestDatabase } from '@triggerx/db/testing';
-import { CSRF_HEADER, type MeResponse, apiRoutes } from '@triggerx/shared';
+import { Keyring, createLocalArtifactStore, findWorkspaceRoot, generateMasterKey } from '@aivanta/core';
+import { createLogger } from '@aivanta/core/logger';
+import { createRepositories, ensureIndexes } from '@aivanta/db';
+import { type TestDatabase, createTestDatabase } from '@aivanta/db/testing';
+import { CSRF_HEADER, type MeResponse, apiRoutes } from '@aivanta/shared';
 import type { Express } from 'express';
-import { type JobQueue, createMongoJobQueue } from '@triggerx/queue';
+import { type JobQueue, createMongoJobQueue } from '@aivanta/queue';
 import type { Db } from 'mongodb';
 import type { Logger } from 'pino';
 import { createRunEvents } from './modules/triggers/run-events';

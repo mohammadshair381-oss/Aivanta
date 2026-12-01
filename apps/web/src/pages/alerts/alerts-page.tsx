@@ -1,6 +1,6 @@
 // Alerts (P11-03, P11-04): rules the worker evaluates every minute, and the channels their notices
 // go to. Everyone can see rules and their state; admins create and change them and the channels.
-import type { AlertRule, Channel } from '@triggerx/shared';
+import type { AlertRule, Channel } from '@aivanta/shared';
 import { BellRingIcon, PencilIcon, PlusIcon, SendIcon, Trash2Icon } from 'lucide-react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
@@ -173,7 +173,7 @@ function ChannelsTab() {
         <EmptyState
           icon={SendIcon}
           title="No channels"
-          description="Add Slack, Discord, a webhook or email to reach people outside TriggerX."
+          description="Add Slack, Discord, a webhook or email to reach people outside Aivanta."
         />
       ) : (
         <ul className="space-y-3">

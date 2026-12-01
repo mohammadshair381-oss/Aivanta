@@ -1,6 +1,6 @@
 // Mock-mode emulation of the prompt endpoints (Phase 5). Preview uses the real template engine, so
 // mock mode renders exactly like the API; the playground answers with canned output.
-import { analyzeVariables, renderPrompt } from '@triggerx/core/template';
+import { analyzeVariables, renderPrompt } from '@aivanta/core/template';
 import {
   PROMPT_EXPORT_FORMAT,
   PROMPT_EXPORT_SCHEMA_VERSION,
@@ -18,7 +18,7 @@ import {
   routePattern,
   routePattern2,
   savePromptVersionSchema,
-} from '@triggerx/shared';
+} from '@aivanta/shared';
 import { http, HttpResponse, type HttpHandler } from 'msw';
 import type { MockFixtures } from './fixtures';
 import { errorResponse, validationError } from './responses';

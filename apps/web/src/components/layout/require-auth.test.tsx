@@ -1,4 +1,4 @@
-import { CSRF_HEADER, apiRoutes } from '@triggerx/shared';
+import { CSRF_HEADER, apiRoutes } from '@aivanta/shared';
 import { screen, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { afterEach, describe, expect, it } from 'vitest';

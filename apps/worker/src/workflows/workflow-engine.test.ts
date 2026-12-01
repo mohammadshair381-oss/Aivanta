@@ -2,8 +2,8 @@
 // checkpointed in `runSteps`, a crash mid-step with two other workers resumes from the checkpoint
 // (finished steps are not re-run, the interrupted one runs again), long delays park the run
 // without holding a slot, and cancellation stops in-flight steps.
-import { createTestDatabase, type TestDatabase } from '@triggerx/db/testing';
-import { runJob } from '@triggerx/queue';
+import { createTestDatabase, type TestDatabase } from '@aivanta/db/testing';
+import { runJob } from '@aivanta/queue';
 import { Types } from 'mongoose';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { type Engine, createEngine } from '../engine/engine';

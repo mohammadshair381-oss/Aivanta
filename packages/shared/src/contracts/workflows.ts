@@ -22,7 +22,7 @@ export const WORKFLOW_NODE_TYPES = [
 export const workflowNodeTypeSchema = z.enum(WORKFLOW_NODE_TYPES);
 export type WorkflowNodeType = z.infer<typeof workflowNodeTypeSchema>;
 
-/** Node types whose effects leave TriggerX; they may repeat after a crash (P10-05). */
+/** Node types whose effects leave Aivanta; they may repeat after a crash (P10-05). */
 export const SIDE_EFFECT_NODE_TYPES: readonly WorkflowNodeType[] = [
   'prompt',
   'browser_task',
@@ -114,7 +114,10 @@ export const workflowVersionSchema = workflowContentSchema.extend({
 });
 export type WorkflowVersion = z.infer<typeof workflowVersionSchema>;
 
-/** P10-10: the portable JSON form (export, import, templates). */
+/**
+ * P10-10: the portable JSON form (export, import, templates). The `kind` value keeps the TriggerX name for compatibility (docs/REBRAND.md):
+ * exported files must keep importing.
+ */
 export const workflowExportSchema = workflowContentSchema.extend({
   kind: z.literal('triggerx.workflow'),
   schemaVersion: z.literal(1),

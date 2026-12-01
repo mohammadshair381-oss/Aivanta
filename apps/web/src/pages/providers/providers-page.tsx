@@ -1,4 +1,4 @@
-import { PROVIDER_LABELS, type ProviderConnection } from '@triggerx/shared';
+import { PROVIDER_LABELS, type ProviderConnection } from '@aivanta/shared';
 import { PencilIcon, PlugIcon, PlugZapIcon, Trash2Icon } from 'lucide-react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/common/confirm-dialog';

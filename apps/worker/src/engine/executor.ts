@@ -1,6 +1,6 @@
 // The executor interface (P8-03): one implementation per target type. Prompt runs arrive in this
 // phase; browser tasks (Phase 9) and workflows (Phase 10) plug into the same interface.
-import type { RunDoc } from '@triggerx/db';
+import type { RunDoc } from '@aivanta/db';
 
 export type ErrorCategory =
   | 'auth'

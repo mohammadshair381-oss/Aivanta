@@ -58,12 +58,12 @@ describe('checkBoundaries', () => {
     );
   });
 
-  it('allows @triggerx/queue to access the jobs collection', () => {
+  it('allows @aivanta/queue to access the jobs collection', () => {
     const { violations } = checkBoundaries(fixture('violations'));
-    expect(violations.filter((v) => v.workspace === '@triggerx/queue')).toEqual([]);
+    expect(violations.filter((v) => v.workspace === '@aivanta/queue')).toEqual([]);
   });
 
-  it('reports zero violations for the real TriggerX repository', () => {
+  it('reports zero violations for the real Aivanta repository', () => {
     const { violations, workspaces } = checkBoundaries(repoRoot);
     expect(workspaces.length).toBeGreaterThanOrEqual(8);
     expect(violations).toEqual([]);

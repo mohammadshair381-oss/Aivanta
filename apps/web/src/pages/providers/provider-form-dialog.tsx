@@ -10,7 +10,7 @@ import {
   type ProviderDefaultParams,
   type ProviderType,
   providerTypeSchema,
-} from '@triggerx/shared';
+} from '@aivanta/shared';
 import { type ReactNode, useState } from 'react';
 import { Controller, type UseFormReturn, useForm, useWatch } from 'react-hook-form';
 import { toast } from 'sonner';

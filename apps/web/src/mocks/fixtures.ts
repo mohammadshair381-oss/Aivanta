@@ -11,7 +11,7 @@ import type {
   TriggerType,
   User,
   WorkflowDetail,
-} from '@triggerx/shared';
+} from '@aivanta/shared';
 import { type SecurityFixtures, createSecurityFixtures } from './monitoring-fixtures';
 
 function prng(seed: number) {

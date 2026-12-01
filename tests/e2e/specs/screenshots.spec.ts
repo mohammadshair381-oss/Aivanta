@@ -12,7 +12,7 @@ const outputDir = path.resolve(
   'docs',
   'screenshots',
   // Folder per phase, e.g. SCREENSHOTS_DIR=phase-3 pnpm screenshots (default: latest UI review).
-  process.env.SCREENSHOTS_DIR ?? 'phase-12',
+  process.env.SCREENSHOTS_DIR ?? 'aivanta-rebrand',
 );
 
 const VIEWPORTS = [

@@ -1,13 +1,13 @@
 // Phase 7 API behavior: schedule policies, nextFireAt/nextDueAt on save, pause/resume, upcoming
 // fires and scheduler status.
-import type { TestDatabase } from '@triggerx/db/testing';
+import type { TestDatabase } from '@aivanta/db/testing';
 import {
   type ScheduleConfig,
   type SchedulerStatus,
   type TriggerDetail,
   type UpcomingFires,
   apiRoutes,
-} from '@triggerx/shared';
+} from '@aivanta/shared';
 import type { Express } from 'express';
 import { Types } from 'mongoose';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';

@@ -7,7 +7,7 @@ import {
   createUserRequestSchema,
   resetPasswordRequestSchema,
   roleSchema,
-} from '@triggerx/shared';
+} from '@aivanta/shared';
 import { KeyRoundIcon, UserPlusIcon } from 'lucide-react';
 import { useState } from 'react';
 import { type FieldValues, type UseFormReturn, useForm } from 'react-hook-form';

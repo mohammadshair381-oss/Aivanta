@@ -1,5 +1,5 @@
 // Outbound URL guard (SSRF defence). Every URL that comes from user configuration is checked here
-// before TriggerX connects to it: only http(s), no embedded credentials, and the host must resolve
+// before Aivanta connects to it: only http(s), no embedded credentials, and the host must resolve
 // to public addresses unless the caller explicitly allows private networks (e.g. a local Ollama).
 // Link-local, multicast and other reserved ranges — including cloud metadata (169.254.169.254) —
 // are always blocked.

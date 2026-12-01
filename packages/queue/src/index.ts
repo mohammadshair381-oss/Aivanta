@@ -1,6 +1,6 @@
-// @triggerx/queue: the backend-agnostic JobQueue interface (P8-17) and its MongoDB implementation
+// @aivanta/queue: the backend-agnostic JobQueue interface (P8-17) and its MongoDB implementation
 // (P8-01, P8-07). Only this package may access the `jobs` collection (CLAUDE.md §2.3 rule 8,
-// enforced by the boundary check). The contract suite is exported from `@triggerx/queue/contract`.
+// enforced by the boundary check). The contract suite is exported from `@aivanta/queue/contract`.
 export * from './types';
 export {
   JOBS_COLLECTION,

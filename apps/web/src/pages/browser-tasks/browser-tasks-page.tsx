@@ -1,4 +1,4 @@
-import { type BrowserTaskSummary, runStatusSchema } from '@triggerx/shared';
+import { type BrowserTaskSummary, runStatusSchema } from '@aivanta/shared';
 import { GlobeIcon, PlusIcon } from 'lucide-react';
 import { Link } from 'react-router';
 import { DataTable, type DataTableColumn } from '@/components/common/data-table';

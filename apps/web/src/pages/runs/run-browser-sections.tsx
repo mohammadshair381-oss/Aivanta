@@ -1,5 +1,5 @@
 // Browser runs (P9-10, P9-11): what each step did, and the screenshots it took.
-import type { Artifact, RunStep } from '@triggerx/shared';
+import type { Artifact, RunStep } from '@aivanta/shared';
 import { CircleCheckIcon, CircleMinusIcon, CircleXIcon, FileCodeIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { config } from '@/config';

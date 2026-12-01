@@ -1,4 +1,4 @@
-import type { TriggerDetail } from '@triggerx/shared';
+import type { TriggerDetail } from '@aivanta/shared';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';

@@ -1,11 +1,11 @@
-# TriggerX user guide
+# Aivanta user guide
 
-TriggerX runs AI work for you: you connect an AI provider, write reusable prompts, and say *when*
+Aivanta runs AI work for you: you connect an AI provider, write reusable prompts, and say *when*
 they should run (on a schedule, when another system calls a webhook, after another run, or when you
 press a button). A worker runs every job, retries failures and keeps a record of each run. You can
 also automate a web browser and chain steps into workflows.
 
-This guide walks through the dashboard. Your administrator sets TriggerX up
+This guide walks through the dashboard. Your administrator sets Aivanta up
 ([DEPLOYMENT.md](DEPLOYMENT.md)).
 
 ## Roles
@@ -55,7 +55,7 @@ review.
 |---|---|---|
 | **Manual** | You press **Run now** | Useful for testing and on-demand jobs |
 | **Schedule** | At times you choose | A fixed interval, a cron expression, or once at a set time, in your timezone (daylight saving handled). **Upcoming runs** previews the next 7 days |
-| **Webhook** | Another system POSTs to the trigger's URL | Optional HMAC signature; repeat a request with the same `Idempotency-Key` header and TriggerX returns the same run instead of starting a second one |
+| **Webhook** | Another system POSTs to the trigger's URL | Optional HMAC signature; repeat a request with the same `Idempotency-Key` header and Aivanta returns the same run instead of starting a second one |
 | **Event** | Another trigger's run succeeds, fails or finishes | Its output is available to the next run as `{{ upstream.output }}` |
 
 - **What to run:** a prompt, a browser task or a workflow (latest version, or a pinned one).
@@ -100,7 +100,7 @@ each, Parallel, Join, Delay, Set variable, Notify, End*.
 - Each step can retry, have its own time limit, continue on error or follow an error path.
 - **Test run** with sample input opens the run, which draws the workflow with each step's status,
   input and output. If a worker stops mid-run, another continues from the last finished step.
-- Steps that act outside TriggerX (prompts, browser tasks, HTTP, notifications) are marked: after a
+- Steps that act outside Aivanta (prompts, browser tasks, HTTP, notifications) are marked: after a
   crash they may run again.
 
 ## 7. Monitoring and alerts
@@ -115,7 +115,7 @@ each, Parallel, Join, Delay, Set variable, Notify, End*.
   (**Alerts → Channels**, with **Send test**). You get one notice when an alert fires and one when it
   recovers.
 
-## 8. Calling TriggerX from scripts
+## 8. Calling Aivanta from scripts
 
 **Settings → API tokens → Create token.** Choose *Read* or *Read + Write* and an expiry; copy the
 token (shown once). Send it as `Authorization: Bearer tx_pat_…`. The token acts with your role.

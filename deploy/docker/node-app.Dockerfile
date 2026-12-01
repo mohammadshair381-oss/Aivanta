@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
-# Image for the TriggerX API and worker (P12-02). Build from the repository root:
-#   docker build -f deploy/docker/node-app.Dockerfile --build-arg APP=api    -t triggerx-api .
-#   docker build -f deploy/docker/node-app.Dockerfile --build-arg APP=worker -t triggerx-worker .
+# Image for the Aivanta API and worker (P12-02). Build from the repository root:
+#   docker build -f deploy/docker/node-app.Dockerfile --build-arg APP=api    -t aivanta-api .
+#   docker build -f deploy/docker/node-app.Dockerfile --build-arg APP=worker -t aivanta-worker .
 # The worker target adds Chromium for browser tasks (Playwright, same version as the worker).
 # No database runs in a container: MONGODB_URI points at MongoDB Atlas (see docs/DEPLOYMENT.md).
 
@@ -25,12 +25,12 @@ COPY packages/queue/package.json packages/queue/
 COPY packages/shared/package.json packages/shared/
 COPY tests/e2e/package.json tests/e2e/
 RUN --mount=type=cache,id=pnpm,target=/repo/.pnpm-store \
-    pnpm install --frozen-lockfile --filter "@triggerx/${APP}..." --config.store-dir=/repo/.pnpm-store
+    pnpm install --frozen-lockfile --filter "@aivanta/${APP}..." --config.store-dir=/repo/.pnpm-store
 COPY . .
 # Builds the bundle and runs its smoke check (scripts/check-dist.mjs).
-RUN pnpm --filter "@triggerx/${APP}" run build
+RUN pnpm --filter "@aivanta/${APP}" run build
 RUN --mount=type=cache,id=pnpm,target=/repo/.pnpm-store \
-    pnpm --filter "@triggerx/${APP}" deploy --prod --legacy /out --config.store-dir=/repo/.pnpm-store
+    pnpm --filter "@aivanta/${APP}" deploy --prod --legacy /out --config.store-dir=/repo/.pnpm-store
 
 FROM ${NODE_IMAGE} AS runtime-base
 ENV NODE_ENV=production

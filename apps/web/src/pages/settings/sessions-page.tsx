@@ -1,7 +1,7 @@
 // Settings → Browser sessions (P9-07): saved sign-ins (cookies and local storage) that browser
 // tasks reuse. Import a Playwright storage state, or capture one by signing in yourself with
-// `pnpm browser:capture-session` on the machine that runs TriggerX. Stored encrypted.
-import { storageStateSchema } from '@triggerx/shared';
+// `pnpm browser:capture-session` on the machine that runs Aivanta. Stored encrypted.
+import { storageStateSchema } from '@aivanta/shared';
 import { CookieIcon, Trash2Icon, UploadIcon } from 'lucide-react';
 import { useId, useState } from 'react';
 import { toast } from 'sonner';
@@ -97,7 +97,7 @@ export function SessionsPage() {
         <CardDescription>
           Saved sign-ins that browser tasks can reuse, so they start logged in. To capture one, run{' '}
           <code className="font-mono">pnpm browser:capture-session -- --name "Shop" --url https://…</code> on
-          the TriggerX machine, sign in in the window that opens, then close it. Cookies are encrypted and
+          the Aivanta machine, sign in in the window that opens, then close it. Cookies are encrypted and
           never shown.
         </CardDescription>
       </CardHeader>

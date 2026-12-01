@@ -2,9 +2,9 @@
 // interval. A rule changes state with a compare-and-set, so each "firing" and each "resolved"
 // notice is created once, even when two evaluators overlap after a lease handover. Every change
 // lands in the in-app notification center; webhook and email channels get a queued send.
-import type { AlertRuleDoc, Repositories } from '@triggerx/db';
-import { type JobQueue, notificationJob } from '@triggerx/queue';
-import { type AlertParams, alertParamsSchema } from '@triggerx/shared';
+import type { AlertRuleDoc, Repositories } from '@aivanta/db';
+import { type JobQueue, notificationJob } from '@aivanta/queue';
+import { type AlertParams, alertParamsSchema } from '@aivanta/shared';
 import type { Logger } from 'pino';
 
 export const ALERT_LEASE = 'alert-evaluator';

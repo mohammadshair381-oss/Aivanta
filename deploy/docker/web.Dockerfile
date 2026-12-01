@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
-# Image for the TriggerX web app (P12-02): the static production build served by nginx with the
+# Image for the Aivanta web app (P12-02): the static production build served by nginx with the
 # security headers and Content-Security-Policy from deploy/docker/nginx.conf.template.
-#   docker build -f deploy/docker/web.Dockerfile --build-arg VITE_API_URL=https://api.example.com -t triggerx-web .
+#   docker build -f deploy/docker/web.Dockerfile --build-arg VITE_API_URL=https://api.example.com -t aivanta-web .
 # VITE_API_URL is baked into the build; API_ORIGIN (runtime env) must name the same origin for the CSP.
 
 ARG NODE_IMAGE=node:24.22.3-bookworm-slim
@@ -17,10 +17,10 @@ COPY packages/config/package.json packages/config/
 COPY packages/core/package.json packages/core/
 COPY packages/shared/package.json packages/shared/
 RUN --mount=type=cache,id=pnpm,target=/repo/.pnpm-store \
-    pnpm install --frozen-lockfile --filter "@triggerx/web..." --config.store-dir=/repo/.pnpm-store
+    pnpm install --frozen-lockfile --filter "@aivanta/web..." --config.store-dir=/repo/.pnpm-store
 COPY . .
 RUN test -n "$VITE_API_URL" || (echo "Set --build-arg VITE_API_URL" && exit 1)
-RUN pnpm --filter @triggerx/web run build
+RUN pnpm --filter @aivanta/web run build
 
 FROM nginx:1.28.0-alpine AS web
 COPY deploy/docker/nginx.conf.template /etc/nginx/templates/default.conf.template

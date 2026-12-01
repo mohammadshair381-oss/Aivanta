@@ -2,7 +2,7 @@
 // JSON import/export and starter templates (P10-10), test runs (P10-09), and the SMTP setting
 // notify nodes use (P10-02).
 import { randomUUID } from 'node:crypto';
-import { type GraphIssue, type WorkflowGraph, type WorkflowNode, validateGraph } from '@triggerx/core';
+import { type GraphIssue, type WorkflowGraph, type WorkflowNode, validateGraph } from '@aivanta/core';
 import {
   ArchivedError,
   DuplicateNameError,
@@ -11,8 +11,8 @@ import {
   type WorkflowDoc,
   type WorkflowSnapshotDoc,
   isObjectId,
-} from '@triggerx/db';
-import { type JobQueue, runJob } from '@triggerx/queue';
+} from '@aivanta/db';
+import { type JobQueue, runJob } from '@aivanta/queue';
 import {
   DEFAULT_EMAIL_SETTINGS,
   EMAIL_SETTINGS_KEY,
@@ -28,7 +28,7 @@ import {
   workflowExportSchema,
   workflowNodeSchema,
   workflowTestRunSchema,
-} from '@triggerx/shared';
+} from '@aivanta/shared';
 import type { Request } from 'express';
 import { Types } from 'mongoose';
 import { ConflictError, NotFoundError, ValidationError } from '../../errors';

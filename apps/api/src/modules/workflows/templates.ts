@@ -1,6 +1,6 @@
 // Starter templates (P10-10). They open in the builder unsaved: the prompt and browser task nodes
 // need the user's own targets before the workflow passes validation.
-import type { WorkflowExport, WorkflowTemplate } from '@triggerx/shared';
+import type { WorkflowExport, WorkflowTemplate } from '@aivanta/shared';
 
 type Node = WorkflowExport['nodes'][number];
 

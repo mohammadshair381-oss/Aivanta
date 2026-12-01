@@ -1,5 +1,5 @@
-import { ZapIcon } from 'lucide-react';
 import { NavLink, useLocation } from 'react-router';
+import { BRAND_NAME, BrandTile } from '@/components/brand/brand';
 import {
   Sidebar,
   SidebarContent,
@@ -30,14 +30,12 @@ export function AppSidebar() {
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton size="lg" asChild tooltip="TriggerX">
+            <SidebarMenuButton size="lg" asChild tooltip={BRAND_NAME}>
               <NavLink to="/" onClick={() => isMobile && setOpenMobile(false)}>
-                <span className="flex aspect-square size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-                  <ZapIcon className="size-4" aria-hidden="true" />
-                </span>
+                <BrandTile />
                 <span className="flex flex-col leading-tight">
-                  <span className="font-semibold">TriggerX</span>
-                  <span className="text-xs text-muted-foreground">AI on autopilot</span>
+                  <span className="font-semibold tracking-tight">{BRAND_NAME}</span>
+                  <span className="text-xs text-muted-foreground">AI automation &amp; orchestration</span>
                 </span>
               </NavLink>
             </SidebarMenuButton>

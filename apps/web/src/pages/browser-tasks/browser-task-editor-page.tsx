@@ -1,7 +1,7 @@
 // Browser task editor (P9-11): start page, network allowlist, session profile, timeouts, steps
 // with drag reorder, versions, and test runs (the whole task or up to step N, P9-10).
 import { zodResolver } from '@hookform/resolvers/zod';
-import type { BrowserTaskDetail } from '@triggerx/shared';
+import type { BrowserTaskDetail } from '@aivanta/shared';
 import { ArchiveIcon, ArchiveRestoreIcon, FlaskConicalIcon, SaveIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { type UseFormReturn, useForm, useFormState } from 'react-hook-form';

@@ -1,4 +1,4 @@
-# TriggerX on one host with Docker Compose (P12-02). MongoDB is NOT a container: every service
+# Aivanta on one host with Docker Compose (P12-02). MongoDB is NOT a container: every service
 # connects to MongoDB Atlas through MONGODB_URI in deploy/env/*.env (copy the *.env.example files).
 # See docs/DEPLOYMENT.md. First deploy:
 #   docker compose build
@@ -8,7 +8,7 @@
 #   docker compose up -d
 # Put a TLS-terminating reverse proxy (Caddy, nginx, Traefik) in front of web (8080) and api (4000).
 
-name: triggerx
+name: aivanta
 
 x-node-app: &node-app
   restart: unless-stopped
@@ -22,7 +22,7 @@ services:
   migrate:
     <<: *node-app
     build: { context: ., dockerfile: deploy/docker/node-app.Dockerfile, target: api, args: { APP: api } }
-    image: triggerx-api:1.0.0
+    image: aivanta-api:1.0.0
     env_file: deploy/env/api.env
     restart: 'no'
     command: ['node', 'dist/db-tool.main.js', 'deploy']
@@ -31,7 +31,7 @@ services:
   api:
     <<: *node-app
     build: { context: ., dockerfile: deploy/docker/node-app.Dockerfile, target: api, args: { APP: api } }
-    image: triggerx-api:1.0.0
+    image: aivanta-api:1.0.0
     env_file: deploy/env/api.env
     ports: ['127.0.0.1:4000:4000']
     healthcheck:
@@ -52,7 +52,7 @@ services:
     <<: *node-app
     build:
       { context: ., dockerfile: deploy/docker/node-app.Dockerfile, target: worker, args: { APP: worker } }
-    image: triggerx-worker:1.0.0
+    image: aivanta-worker:1.0.0
     env_file: deploy/env/worker.env
     # Scale with `docker compose up -d --scale worker=3`; each container gets its own WORKER_ID
     # from its hostname. Chromium needs more shared memory than Docker's 64 MB default.
@@ -81,7 +81,7 @@ services:
         {
           VITE_API_URL: '${TRIGGERX_PUBLIC_API_URL:?set TRIGGERX_PUBLIC_API_URL, e.g. https://api.example.com}',
         }
-    image: triggerx-web:1.0.0
+    image: aivanta-web:1.0.0
     restart: unless-stopped
     environment:
       PORT: '8080'

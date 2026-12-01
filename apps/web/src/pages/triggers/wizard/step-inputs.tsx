@@ -1,6 +1,6 @@
 // Step 3: input mapping (P6-05). Each prompt variable gets a fixed value, a template over the
 // firing context, or nothing (its default, or the "Run now" input for manual triggers).
-import type { PromptVariable, TriggerType } from '@triggerx/shared';
+import type { PromptVariable, TriggerType } from '@aivanta/shared';
 import { useEffect, useId } from 'react';
 import { Controller, type UseFormReturn, useWatch } from 'react-hook-form';
 import { ErrorState } from '@/components/common/states';

@@ -1,7 +1,7 @@
 // Prompt editor (P5-10): template with highlighting, variables, model settings, playground and
 // version history. Viewers and archived prompts are read-only.
 import { zodResolver } from '@hookform/resolvers/zod';
-import type { PromptDetail } from '@triggerx/shared';
+import type { PromptDetail } from '@aivanta/shared';
 import { ArchiveIcon, ArchiveRestoreIcon, CopyIcon, DownloadIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { type UseFormReturn, useForm, useFormState, useWatch } from 'react-hook-form';

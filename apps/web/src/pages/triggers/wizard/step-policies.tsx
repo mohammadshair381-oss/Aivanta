@@ -106,7 +106,7 @@ export function StepPolicies({
                   name="outputUrl"
                   label="URL"
                   type="url"
-                  placeholder="https://example.com/hooks/triggerx"
+                  placeholder="https://example.com/hooks/aivanta"
                 />
                 <TextField
                   control={control}

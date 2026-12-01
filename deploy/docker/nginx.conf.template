@@ -1,4 +1,4 @@
-# TriggerX web app (static SPA). Rendered by the nginx image at start: ${PORT} and ${API_ORIGIN}
+# Aivanta web app (static SPA). Rendered by the nginx image at start: ${PORT} and ${API_ORIGIN}
 # come from the container environment. The Content-Security-Policy must stay identical to
 # contentSecurityPolicyHeader() in apps/web/src/csp.ts (a web test compares them).
 server {

@@ -25,14 +25,14 @@ const app = (name, dir, script, extra = {}) => ({
 
 module.exports = {
   apps: [
-    app('triggerx-api', 'apps/api', 'dist/main.js', { kill_timeout: 20_000 }),
+    app('aivanta-api', 'apps/api', 'dist/main.js', { kill_timeout: 20_000 }),
     // Add more worker entries (with distinct WORKER_ID values) to run several workers on one host.
-    app('triggerx-worker', 'apps/worker', 'dist/main.js', {
+    app('aivanta-worker', 'apps/worker', 'dist/main.js', {
       kill_timeout: 45_000,
       // Recycle a worker whose memory keeps growing (the built-in supervisor does the same).
       max_memory_restart: '768M',
     }),
-    app('triggerx-web', 'apps/web', 'serve.mjs', {
+    app('aivanta-web', 'apps/web', 'serve.mjs', {
       node_args: '',
       env: { WEB_HOST: '127.0.0.1', WEB_PORT: '8080' },
     }),

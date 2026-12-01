@@ -1,6 +1,6 @@
 // "Test connection" (P4-06): a minimal provider call with a clear outcome — latency and model count
 // on success, or the normalized error category and message on failure.
-import type { ProviderConnection, ProviderTestResult } from '@triggerx/shared';
+import type { ProviderConnection, ProviderTestResult } from '@aivanta/shared';
 import { CircleCheckIcon, CircleXIcon, PlugZapIcon } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';

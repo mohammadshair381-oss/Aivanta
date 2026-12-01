@@ -1,5 +1,5 @@
 // Parts of the run page (P8-12): status timeline, attempts, prompt, deliveries.
-import type { RunDetail } from '@triggerx/shared';
+import type { RunDetail } from '@aivanta/shared';
 import { RotateCcwIcon } from 'lucide-react';
 import { StatusBadge } from '@/components/common/status-badge';
 import { Badge } from '@/components/ui/badge';

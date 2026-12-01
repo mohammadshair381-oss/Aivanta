@@ -1,4 +1,6 @@
-# TriggerX — Progress Tracker
+# Aivanta — Progress Tracker
+
+> Aivanta was built as **TriggerX** and renamed on 2026-12-01 (see "Rebrand" below and `docs/REBRAND.md`). Phase records keep the names used at the time, including the `@triggerx/*` package names.
 
 Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROADMAP.md` (source of truth); this file tracks the same IDs. Update it at the start and end of every phase, whenever a criterion is verified, and whenever a blocker appears.
 
@@ -11,9 +13,9 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 | | |
 |---|---|
 | **Current phase** | Complete — v1.0.0 release-ready |
-| **State** | All 12 phases ✅ complete (2026-11-30). v1.0.0 tagged locally. Not deployed. |
-| **Next action** | Owner: choose a deployment target from `docs/DEPLOYMENT_HANDOFF.md` (deployment, purchases and pushes need approval); optionally D2 (Atlas dev URI) for the live Atlas checks. |
-| **Last updated** | 2026-11-30 |
+| **State** | All 12 phases ✅ complete (2026-11-30). v1.0.0 tagged locally. Renamed TriggerX → **Aivanta** and re-verified (2026-12-01). Not deployed. |
+| **Next action** | Owner: choose a deployment target from `docs/DEPLOYMENT_HANDOFF.md` (deployment, purchases and pushes need approval); optionally D2 (Atlas dev URI) for the live Atlas checks; rename steps outside the repository in `docs/REBRAND.md` §4 (name clearance, domain, optional GitHub rename, optional new tag). |
+| **Last updated** | 2026-12-01 |
 
 ## Phase summary
 
@@ -372,6 +374,27 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 - A "require 2FA" change made on another API instance applies within 5 s (cached per instance).
 - Phase 11's note about the web CSP header is resolved: `serve.mjs` and the nginx image send it.
 
+## Rebrand — TriggerX → Aivanta · ✅ (2026-12-01)
+
+Owner request: rename the product to **Aivanta** ("Your AI. Your workflows. Your schedule. Automatically."), with no change to behaviour, API routes, schemas or stored data, keeping Git history and the `v1.0.0` tag. Decision record: ADR-029. Full list of kept identifiers, upgrade notes and manual steps: `docs/REBRAND.md`.
+
+| Check | Status | Evidence |
+|---|---|---|
+| Audit and classification | ✅ | 320 tracked files mentioned TriggerX. Each use was classified as branding (renamed), a compatibility identifier (kept, documented in `docs/REBRAND.md` §2 with code comments at each definition) or history (PROGRESS/DECISIONS records, reports' findings, earlier screenshots, Git history, tag) |
+| Branding and identity | ✅ | Dashboard copy, page titles, sign-in/sign-up, notifications, help text; new mark (`apps/web/src/components/brand/brand.tsx`) and `public/favicon.svg` (light/dark); README, CLAUDE.md, guides, `.env.example` files, OpenAPI title; Compose/Docker/PM2/CI names; MongoDB `appName`, User-Agents, email subjects, OpenRouter title, 2FA issuer, download file names |
+| Package scope | ✅ | `@triggerx/*` → `@aivanta/*`, root `aivanta`; `pnpm install --frozen-lockfile --offline` ✔; the lockfile has the same lines as before apart from the scope (key order normalised) |
+| Phase gate | ✅ | `pnpm verify` ✔ (684 s): boundaries (9 workspaces, 597 files, 0 violations), secret scan (2,341 files), formatting, lint (0 warnings), typecheck, 703 unit/integration tests (core 114, shared 22, config 5, queue 13, db 83, providers 115, api 154, web 109, worker 88 — same counts as v1.0.0), build with server-bundle start checks and initial JS 221.6 KB gz, E2E 420 passed / 250 skipped (identical to the Phase 12 run) |
+| Coverage | ✅ | `pnpm coverage` ✔: core 95.79 %, shared 83.7 %, providers 99.62 %, db 84.95 %, queue 95.65 %, api 88.53 %, worker 87.19 % |
+| API documentation | ✅ | `pnpm openapi:export`: only `info.title` / `info.description` changed; routes, schemas and the `triggerx.*` format names are unchanged; `openapi.test.ts` passes in the gate |
+| Production start | ✅ | `check-dist` loads both server bundles in the build; `serve.mjs` on the production web build: `/login` titled "Aivanta", `/favicon.svg` served as `image/svg+xml`, CSP and security headers unchanged |
+| Deployment files (static) | ✅ | Every `--filter` in Dockerfiles, CI, scripts and `package.json` matches a workspace package; Compose Dockerfiles and env templates exist; PM2 apps `aivanta-*` point at the built entry points. Docker is not installed, so images were not built (unchanged from P12-02) |
+| Leftover branding | ✅ | Repository search: remaining TriggerX references are the kept identifiers, history, the rebrand notes and the repository folder path `D:\Projects\TriggerX` |
+| Screenshots | ✅ | `docs/screenshots/aivanta-rebrand/` (228 from `pnpm screenshots` plus 2 of the mobile navigation drawer). Reviewed: dashboard 1280 px light/dark and 375 px light, sign-in 1280 px light, sign-up 375 px dark, mobile drawer light/dark |
+
+**Notes:**
+- Not re-run for the rename: the cross-browser suite and the soak/performance runs. The rename changes no browser-specific code, worker logic or request handling.
+- 2FA enrolments made before the rename still show "TriggerX" in authenticator apps; codes keep working (`docs/REBRAND.md` §3).
+
 ---
 
 ## Change log
@@ -394,3 +417,4 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 | 2026-11-29 | 10 | **Phase 10 complete.** Versioned workflow graphs with 14 node types; save-time and live graph validation; a pure planner and checkpointed, lease-fenced executor (prompt and browser executors reused, SSRF-guarded HTTP/webhooks with idempotency keys, SMTP email); per-node retries, time limits, continue-on-error and error paths; long delays that park the run; React Flow builder with undo/redo, copy/paste, auto-layout and shortcuts; run graph overlay; duplicate, import/export and three starter templates; workflow trigger targets; crash-resume tests with real worker processes; ADR-026. Phase 11 started. |
 | 2026-11-30 | 11 | **Phase 11 complete.** Monitoring dashboard with range filter (runs by status, success rate, p50/p95, tokens and cost by provider/model/trigger, failing triggers, queue depth/age, re-executions, workers, scheduler); Prometheus `/metrics` and `/ready` on API and worker; worker alert evaluator (8 rule types, deduplicated, recovery notices) with in-app, Slack/Discord/generic webhook and SMTP channels; audit log UI with filters and CSV; scoped, hashed, expiring personal API tokens; session management and TOTP 2FA with recovery codes and an admin requirement; guarded fetch with connect-time address checks (DNS rebinding, IPv4-in-IPv6); secret redaction in run logs and errors; key rotation for every encrypted field; response secret scan; NoSQL-injection and header tests; web CSP; EJSON backup/restore with checksums; repository secret scan; SECURITY.md; ADR-027. Phase 12 started. |
 | 2026-11-30 | 12 | **Phase 12 complete — v1.0.0.** Production builds with a start check for each server bundle (caught a bundle that could not start), Dockerfiles and Compose (Atlas via env), PM2/Windows/systemd guidance, deploy-safe db-tool and admin bootstrap, CI definition, USER_GUIDE/DEPLOYMENT/OPERATIONS/handoff docs, OpenAPI export; 4-hour soak on production builds (18,792 runs, 32 kills, 0 lost/stuck/duplicate); performance (D6: 1 s think time, worst p95 24.6 ms; LCP < 0.4 s); cross-browser (957 passed); keyboard-only core journeys (fixed an editor Tab trap and mouse-only workflow connections); zod jitless for the strict CSP; QA report; ADR-028; local tag v1.0.0. |
+| 2026-12-01 | — | **Renamed TriggerX → Aivanta.** Dashboard, logo/favicon, docs, deployment files, operational labels and the `@aivanta/*` package scope; compatibility identifiers kept and documented (`docs/REBRAND.md`, ADR-029). `pnpm verify` ✔, `pnpm coverage` ✔, OpenAPI regenerated, screenshots `docs/screenshots/aivanta-rebrand/`. No behaviour, route, schema or data change. |

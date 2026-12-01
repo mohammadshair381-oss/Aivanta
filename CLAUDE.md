@@ -1,4 +1,4 @@
-# TriggerX — Project Instructions
+# Aivanta — Project Instructions
 
 > **Every session:** read this file fully, then `docs/PROGRESS.md` (current phase and status), then that phase's section in `docs/PROJECT_ROADMAP.md` (requirements and acceptance criteria). The roadmap is the source of truth for scope; this file is the source of truth for how work is done.
 
@@ -6,7 +6,7 @@
 
 ## 1. Project vision
 
-**TriggerX is a self-hosted automation platform that runs AI work on autopilot.** Users connect AI providers, write reusable prompts, and attach them to triggers: schedules, webhooks, events, or a manual button. A 24/7 worker runs each job reliably, with retries, timeouts and crash recovery. It can drive a real browser when a task needs one and chain steps into multi-step workflows. Everything can be watched from one dashboard.
+**Aivanta is a self-hosted AI automation and orchestration platform** (tagline: *Your AI. Your workflows. Your schedule. Automatically.*). Users connect AI providers, write reusable prompts, and attach them to triggers: schedules, webhooks, events, or a manual button. A 24/7 worker runs each job reliably, with retries, timeouts and crash recovery. It can drive a real browser when a task needs one and chain steps into multi-step workflows. Everything can be watched from one dashboard.
 
 ### Core user journeys (v1 is done when all of these work end to end)
 
@@ -55,7 +55,7 @@ Pin exact dependency versions, choosing the latest stable release at install tim
 ### 2.2 Repository layout
 
 ```
-TriggerX/
+TriggerX/                     ← repository folder (keeps its original name; the product is Aivanta)
 ├─ CLAUDE.md                  ← this file
 ├─ README.md                  ← quick start (Phase 1, completed in Phase 12)
 ├─ turbo.json                 ← Turborepo task pipeline
@@ -230,6 +230,7 @@ When stopping, add the blocker to PROGRESS.md → "Blockers & pending approvals"
 - Keep modules small and focused; split files longer than about 400 lines. Do not add speculative abstractions or dead code.
 - **Dependencies:** prefer well-maintained, widely used packages and pin exact versions. Justify significant new runtime dependencies in DECISIONS.md.
 - Prettier formatting. ESLint must report zero warnings.
+- **Naming:** the product is **Aivanta** (formerly TriggerX); workspace packages are `@aivanta/*`, and new code, UI text and docs say Aivanta. Identifiers that existing installations, integrations or stored data depend on keep the TriggerX name: `TRIGGERX_*` environment variables, the `X-TriggerX-Signature` / `X-TriggerX-Timestamp` webhook headers, `triggerx_` Prometheus metrics, the `triggerx.prompts` / `triggerx.workflow` / `triggerx-backup/1` file formats, the `triggerx_dev` default database name, the `tx_session` cookie and `tx_pat_` token prefix, and browser storage keys. Never rename one without a migration path; the list and reasons are in `docs/REBRAND.md`.
 
 ### 3.4 Testing standards
 
@@ -357,4 +358,5 @@ Full scope, out-of-scope lists and numbered acceptance criteria are in **`docs/P
 | `apps/*/.env.example` | Whenever an env var is added or changed |
 | `docs/RELIABILITY.md` | Phase 8 onward, whenever delivery behavior changes |
 | `docs/SECURITY.md` | Phase 11 onward |
+| `docs/REBRAND.md` | Whenever an identifier that keeps the TriggerX name is added, migrated or retired |
 | `docs/reports/*` | Soak tests (Phases 8 and 12) and the final QA report (Phase 12) |

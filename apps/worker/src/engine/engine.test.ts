@@ -1,4 +1,4 @@
-import { createTestDatabase, type TestDatabase } from '@triggerx/db/testing';
+import { createTestDatabase, type TestDatabase } from '@aivanta/db/testing';
 import { Types } from 'mongoose';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import type { Engine } from './engine';

@@ -1,6 +1,6 @@
 // Database maintenance commands. The thin entry points in this folder (ping.ts, indexes.ts,
 // migrate.ts) are executables: they are the only files in this package that read process.env.
-import { envHelpers, Keyring, parseEnv } from '@triggerx/core';
+import { envHelpers, Keyring, parseEnv } from '@aivanta/core';
 import { z } from 'zod';
 import type { DbConfigInput } from '../config';
 import { createDatabase } from '../connection';
@@ -11,6 +11,7 @@ import { type RotationReport, rotateSecrets } from '../secrets';
 
 const cliEnvSchema = z.object({
   MONGODB_URI: envHelpers.mongoUri(),
+  // Same default as the apps; keeps the TriggerX name for compatibility (docs/REBRAND.md).
   MONGODB_DB_NAME: envHelpers.mongoDbName('triggerx_dev'),
   MONGODB_SERVER_SELECTION_TIMEOUT_MS: envHelpers.positiveInt(10_000),
 });
@@ -27,7 +28,7 @@ export function cliConfigFromEnv(env: Record<string, string | undefined>): DbCon
   return {
     uri: parsed.MONGODB_URI,
     dbName: parsed.MONGODB_DB_NAME,
-    appName: 'triggerx-cli',
+    appName: 'aivanta-cli',
     serverSelectionTimeoutMS: parsed.MONGODB_SERVER_SELECTION_TIMEOUT_MS,
     connectRetries: 1,
   };

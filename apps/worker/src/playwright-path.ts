@@ -2,7 +2,7 @@
 // entry points: Playwright reads PLAYWRIGHT_BROWSERS_PATH when it is first loaded.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { findWorkspaceRoot } from '@triggerx/core';
+import { findWorkspaceRoot } from '@aivanta/core';
 
 export const PROJECT_ROOT = findWorkspaceRoot(path.dirname(fileURLToPath(import.meta.url)));
 

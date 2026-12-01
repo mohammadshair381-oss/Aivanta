@@ -1,6 +1,6 @@
-import { type DatabaseReadiness, createReadinessCheck, isReady } from '@triggerx/db';
-import type { JobQueue } from '@triggerx/queue';
-import { type Readiness, type WorkerHealth, readinessSchema, workerHealthSchema } from '@triggerx/shared';
+import { type DatabaseReadiness, createReadinessCheck, isReady } from '@aivanta/db';
+import type { JobQueue } from '@aivanta/queue';
+import { type Readiness, type WorkerHealth, readinessSchema, workerHealthSchema } from '@aivanta/shared';
 import type { Logger } from 'pino';
 import { type HealthServer, startHealthServer } from './health-server';
 import type { Engine } from './engine/engine';

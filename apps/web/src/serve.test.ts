@@ -18,7 +18,7 @@ beforeAll(async () => {
   mockApi.close();
   rmSync(dist, { recursive: true, force: true });
   mkdirSync(path.join(dist, 'assets'), { recursive: true });
-  writeFileSync(path.join(dist, 'index.html'), '<!doctype html><title>TriggerX</title>');
+  writeFileSync(path.join(dist, 'index.html'), '<!doctype html><title>Aivanta</title>');
   writeFileSync(path.join(dist, 'assets', 'index-abc123.js'), 'console.log(1)');
   writeFileSync(
     path.join(dist, 'security-headers.json'),
@@ -39,7 +39,7 @@ describe('serve.mjs (P12-01)', () => {
   it('serves app routes with index.html and every security header', async () => {
     const res = await fetch(`${base}/runs/abc?tab=logs`);
     expect(res.status).toBe(200);
-    expect(await res.text()).toContain('<title>TriggerX</title>');
+    expect(await res.text()).toContain('<title>Aivanta</title>');
     expect(res.headers.get('content-security-policy')).toBe(
       contentSecurityPolicyHeader('https://api.example.com'),
     );

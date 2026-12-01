@@ -101,7 +101,7 @@ describe('OpenAI-family specifics', () => {
     expect(auth).toBe('Bearer not-required');
   });
 
-  it('identifies TriggerX to OpenRouter', async () => {
+  it('identifies Aivanta to OpenRouter', async () => {
     let title: string | null = null;
     server.use(
       http.post('https://openrouter.ai/api/v1/chat/completions', ({ request }) => {
@@ -113,7 +113,7 @@ describe('OpenAI-family specifics', () => {
       model: 'openai/gpt-test',
       messages: [{ role: 'user', content: 'hi' }],
     });
-    expect(title).toBe('TriggerX');
+    expect(title).toBe('Aivanta');
   });
 
   it('uses json_object mode plus an instruction when JSON is requested without a schema', async () => {

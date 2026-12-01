@@ -1,4 +1,4 @@
-// MSW request handlers that emulate the TriggerX REST API (paths from @triggerx/shared).
+// MSW request handlers that emulate the Aivanta REST API (paths from @aivanta/shared).
 import {
   type MeResponse,
   type Paginated,
@@ -13,7 +13,7 @@ import {
   updateProfileRequestSchema,
   updateUserRequestSchema,
   updateWorkspaceSettingsSchema,
-} from '@triggerx/shared';
+} from '@aivanta/shared';
 import { http, HttpResponse, delay } from 'msw';
 import { type MockFixtures, createFixtures } from './fixtures';
 import { promptHandlers } from './prompt-handlers';
@@ -25,7 +25,10 @@ import { errorResponse, validationError } from './responses';
 import { monitoringHandlers } from './monitoring-handlers';
 import { securityHandlers } from './security-handlers';
 
-/** Session flag that forces list endpoints to fail or return nothing (used by E2E state tests). */
+/**
+ * Session flag that forces list endpoints to fail or return nothing (used by E2E state tests).
+ * Named like the theme key, which keeps the TriggerX name (docs/REBRAND.md).
+ */
 export const MOCK_SCENARIO_KEY = 'triggerx:mock-scenario';
 export type MockScenario = 'error' | 'empty' | 'slow' | null;
 

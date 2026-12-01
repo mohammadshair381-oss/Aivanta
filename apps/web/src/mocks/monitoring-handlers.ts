@@ -9,7 +9,7 @@ import {
   routePattern,
   saveAlertRuleSchema,
   saveChannelSchema,
-} from '@triggerx/shared';
+} from '@aivanta/shared';
 import { http, HttpResponse } from 'msw';
 import type { MockFixtures } from './fixtures';
 import { buildMonitoringOverview } from './monitoring-fixtures';
@@ -157,7 +157,7 @@ export function monitoringHandlers({ data, at, wait, scenario, session }: Contex
           id: `ntf_${Date.now().toString(36)}`,
           kind: 'test',
           title: `Test notification for "${channel.name}"`,
-          message: `${session.user()?.name ?? 'Someone'} sent this test from TriggerX. If you can read it, the channel works.`,
+          message: `${session.user()?.name ?? 'Someone'} sent this test from Aivanta. If you can read it, the channel works.`,
           read: false,
           createdAt: now,
         });

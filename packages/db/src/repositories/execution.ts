@@ -1,7 +1,7 @@
 // Run execution writes (Phase 8). Every transition is a compare-and-set on the run's current
 // status (and, while running, its lease token), checked against the state machine in
-// @triggerx/core, so a stale worker or a late writer can never overwrite a newer state.
-import { type RunState, assertTransition, redactText, redactValue } from '@triggerx/core';
+// @aivanta/core, so a stale worker or a late writer can never overwrite a newer state.
+import { type RunState, assertTransition, redactText, redactValue } from '@aivanta/core';
 import type { Types } from 'mongoose';
 import type { Database } from '../connection';
 import type {

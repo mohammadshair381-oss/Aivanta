@@ -19,7 +19,7 @@ import {
   routePattern,
   routePattern2,
   savePromptVersionSchema,
-} from '@triggerx/shared';
+} from '@aivanta/shared';
 import { z } from 'zod';
 import { type AnyRoute, defineRoute, mustAuth } from '../../http/route';
 import type { PlaygroundService } from './playground.service';
@@ -89,7 +89,7 @@ export function promptsRoutes(
       handler: async ({ auth, query, res }) => {
         const file = await transfer.export(mustAuth(auth), query.ids);
         const stamp = file.exportedAt.slice(0, 10);
-        res.setHeader('Content-Disposition', `attachment; filename="triggerx-prompts-${stamp}.json"`);
+        res.setHeader('Content-Disposition', `attachment; filename="aivanta-prompts-${stamp}.json"`);
         return { body: file };
       },
     }),

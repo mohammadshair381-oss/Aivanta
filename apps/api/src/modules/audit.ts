@@ -1,4 +1,4 @@
-import type { AuditEventInput, Repositories } from '@triggerx/db';
+import type { AuditEventInput, Repositories } from '@aivanta/db';
 import type { Request } from 'express';
 
 export type AuditLog = ReturnType<typeof createAuditLog>;

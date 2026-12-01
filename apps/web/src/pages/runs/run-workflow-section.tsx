@@ -1,6 +1,6 @@
 // Workflow runs (P10-09): the graph of the version that ran, with each node's status and duration
 // on top, updated live with the run (SSE). Selecting a node shows what it received and returned.
-import type { RunDetail } from '@triggerx/shared';
+import type { RunDetail } from '@aivanta/shared';
 import { useMemo, useState } from 'react';
 import { JsonViewer } from '@/components/common/json-viewer';
 import { Skeleton } from '@/components/ui/skeleton';

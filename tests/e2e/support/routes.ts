@@ -41,8 +41,8 @@ export const ROUTES: RouteCase[] = [
   { name: 'settings-api-tokens', path: '/settings/api-tokens', heading: 'Settings' },
   { name: 'settings-audit', path: '/settings/audit', heading: 'Settings' },
   { name: 'settings-appearance', path: '/settings/appearance', heading: 'Settings' },
-  { name: 'login', path: '/login', heading: 'Sign in to TriggerX' },
-  { name: 'register', path: '/register', heading: 'Create a TriggerX account' },
+  { name: 'login', path: '/login', heading: 'Sign in to Aivanta' },
+  { name: 'register', path: '/register', heading: 'Create an Aivanta account' },
   { name: 'not-found', path: '/no-such-page', heading: 'Page not found' },
 ];
 

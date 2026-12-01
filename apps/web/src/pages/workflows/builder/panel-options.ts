@@ -1,5 +1,5 @@
 // Option lists for the node settings panel.
-export type { WorkflowNodeType } from '@triggerx/shared';
+export type { WorkflowNodeType } from '@aivanta/shared';
 
 /** The fixed comparisons a condition node offers (the worker evaluates the same set). */
 export const CONDITION_OPERATORS_UI = [

@@ -9,7 +9,7 @@ import {
   nextFireTimes,
   randomToken,
   validateSchedule,
-} from '@triggerx/core';
+} from '@aivanta/core';
 import {
   FiringError,
   fireTrigger,
@@ -19,7 +19,7 @@ import {
   schedulePolicyFromDoc,
   targetNames,
   triggerWebhookAad,
-} from '@triggerx/db';
+} from '@aivanta/db';
 import {
   type FiringResult,
   type RunNowRequest,
@@ -32,8 +32,8 @@ import {
   type WebhookCredentials,
   runNowRequestSchema,
   triggerInputSchema,
-} from '@triggerx/shared';
-import { type JobQueue, runJob } from '@triggerx/queue';
+} from '@aivanta/shared';
+import { type JobQueue, runJob } from '@aivanta/queue';
 import type { Request } from 'express';
 import { Types } from 'mongoose';
 import type { ApiConfig } from '../../config';

@@ -30,7 +30,7 @@ import {
   workspaceSettingsSchema,
   workflowDetailSchema,
   workflowListSchema,
-} from '@triggerx/shared';
+} from '@aivanta/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { config } from '@/config';
 import { apiRequest, apiRequestVoid, withQuery } from './client';

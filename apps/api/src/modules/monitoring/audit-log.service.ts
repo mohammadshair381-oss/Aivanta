@@ -1,7 +1,7 @@
 // The audit log page (P11-05): filter by actor, action, resource and date, and export as CSV.
-import { redactValue } from '@triggerx/core';
-import type { AuditEventDoc, AuditQuery, Repositories } from '@triggerx/db';
-import type { AuditEvent, AuditQueryInput } from '@triggerx/shared';
+import { redactValue } from '@aivanta/core';
+import type { AuditEventDoc, AuditQuery, Repositories } from '@aivanta/db';
+import type { AuditEvent, AuditQueryInput } from '@aivanta/shared';
 import type { Response } from 'express';
 import type { AuthContext } from '../../http/auth-context';
 
@@ -82,7 +82,7 @@ export function createAuditLogService({ repos }: { repos: Repositories }) {
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader(
         'Content-Disposition',
-        `attachment; filename="triggerx-audit-${new Date().toISOString().slice(0, 10)}.csv"`,
+        `attachment; filename="aivanta-audit-${new Date().toISOString().slice(0, 10)}.csv"`,
       );
       res.setHeader('Cache-Control', 'no-store');
       res.write(`${CSV_COLUMNS.join(',')}\r\n`);

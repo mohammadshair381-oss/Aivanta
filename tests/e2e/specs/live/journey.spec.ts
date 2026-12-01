@@ -10,7 +10,7 @@
 //  - P11: monitoring, an alert firing into the bell, the audit log + CSV, API tokens, sessions, 2FA
 import { createHmac } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { totpCode, totpCounter } from '@triggerx/core';
+import { totpCode, totpCounter } from '@aivanta/core';
 import type { Page } from '@playwright/test';
 import { expect, failedRequest, test } from '../../support/fixtures';
 import { LIVE_API_URL } from '../../support/live-stack';
@@ -34,12 +34,12 @@ async function signIn(page: Page, email: string, password: string) {
 async function signOut(page: Page) {
   await page.getByRole('button', { name: /Account menu/ }).click();
   await page.getByRole('menuitem', { name: 'Sign out' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Sign in to TriggerX' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Sign in to Aivanta' })).toBeVisible();
 }
 
 test('protected pages send anonymous visitors to sign-in', async ({ page }) => {
   await page.goto('/settings/profile');
-  await expect(page.getByRole('heading', { level: 1, name: 'Sign in to TriggerX' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Sign in to Aivanta' })).toBeVisible();
   expect(new URL(page.url()).searchParams.get('returnTo')).toBe('/settings/profile');
 });
 
@@ -109,7 +109,7 @@ test('an ended session sends the user back to sign-in with a notice', async ({ p
   await page.getByLabel('Name').fill('Eli E.');
   await page.getByRole('button', { name: 'Save profile' }).click();
 
-  await expect(page.getByRole('heading', { level: 1, name: 'Sign in to TriggerX' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Sign in to Aivanta' })).toBeVisible();
   await expect(page.getByText('Your session has ended. Sign in again to continue.')).toBeVisible();
   expect(new URL(page.url()).searchParams.get('returnTo')).toBe('/settings/profile');
 

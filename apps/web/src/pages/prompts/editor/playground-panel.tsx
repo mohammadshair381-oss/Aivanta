@@ -6,7 +6,7 @@ import {
   type PromptVariable,
   type RenderPreview,
   formatMicroUsd,
-} from '@triggerx/shared';
+} from '@aivanta/shared';
 import { CircleCheckIcon, CircleXIcon, EyeIcon, PlayIcon } from 'lucide-react';
 import { useId, useState } from 'react';
 import { toast } from 'sonner';

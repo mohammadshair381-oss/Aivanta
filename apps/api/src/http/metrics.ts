@@ -1,7 +1,7 @@
 // Prometheus metrics for the API (P11-02). `/metrics` answers only with the configured bearer token
 // or, when no token is set and the API is not behind a proxy, to callers on this machine.
-import { MetricsRegistry, PROMETHEUS_CONTENT_TYPE } from '@triggerx/core';
-import type { JobQueue } from '@triggerx/queue';
+import { MetricsRegistry, PROMETHEUS_CONTENT_TYPE } from '@aivanta/core';
+import type { JobQueue } from '@aivanta/queue';
 import { type RequestHandler, Router } from 'express';
 import { safeEqual } from './tokens';
 

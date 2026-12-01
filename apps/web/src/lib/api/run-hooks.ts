@@ -1,5 +1,5 @@
 // Run actions and live updates (Phase 8).
-import { apiRoutes, runDetailSchema, runEventSchema } from '@triggerx/shared';
+import { apiRoutes, runDetailSchema, runEventSchema } from '@aivanta/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { config } from '@/config';

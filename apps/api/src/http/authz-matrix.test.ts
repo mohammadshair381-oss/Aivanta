@@ -1,8 +1,8 @@
 // Authorization matrix (P3-09): generated from the route registry, so a new route can never be
 // left out. Every route is called as anonymous, viewer, editor and admin; authorization runs
 // before validation, so an empty body is enough to observe 401/403 versus "allowed".
-import type { TestDatabase } from '@triggerx/db/testing';
-import type { Role } from '@triggerx/shared';
+import type { TestDatabase } from '@aivanta/db/testing';
+import type { Role } from '@aivanta/shared';
 import type { Express } from 'express';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';

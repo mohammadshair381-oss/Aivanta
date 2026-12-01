@@ -1,6 +1,6 @@
 // Email from notify nodes (P10-02) through a local SMTP server (never a real mail service).
-import type { RunDoc } from '@triggerx/db';
-import { DEFAULT_EMAIL_SETTINGS, type EmailSettings } from '@triggerx/shared';
+import type { RunDoc } from '@aivanta/db';
+import { DEFAULT_EMAIL_SETTINGS, type EmailSettings } from '@aivanta/shared';
 import { Types } from 'mongoose';
 import { SMTPServer } from 'smtp-server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -58,7 +58,7 @@ const configured: EmailSettings = {
   secure: false,
   username: 'bot',
   passwordSecret: 'SMTP_PASSWORD',
-  from: 'TriggerX <bot@example.com>',
+  from: 'Aivanta <bot@example.com>',
 };
 
 describe('SMTP mailer (P10-02)', () => {

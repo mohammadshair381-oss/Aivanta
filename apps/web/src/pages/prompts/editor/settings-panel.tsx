@@ -1,5 +1,5 @@
 // Model settings (P5-04): connection, model, parameters and output format with JSON Schema.
-import { PROVIDER_LABELS, outputFormatSchema } from '@triggerx/shared';
+import { PROVIDER_LABELS, outputFormatSchema } from '@aivanta/shared';
 import { Controller, type Control, useWatch } from 'react-hook-form';
 import { CodeEditor } from '@/components/common/code-editor';
 import { SelectField, TextField } from '@/components/common/form-fields';

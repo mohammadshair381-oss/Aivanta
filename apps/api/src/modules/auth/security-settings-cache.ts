@@ -2,8 +2,8 @@
 // changes rarely, so each API instance keeps it for a few seconds instead of reading it from
 // MongoDB per request (P12-10). A change made through this instance clears it at once; other
 // instances pick it up within the TTL.
-import type { Repositories } from '@triggerx/db';
-import { SECURITY_SETTINGS_KEY, type SecuritySettings } from '@triggerx/shared';
+import type { Repositories } from '@aivanta/db';
+import { SECURITY_SETTINGS_KEY, type SecuritySettings } from '@aivanta/shared';
 
 export const SECURITY_SETTINGS_TTL_MS = 5_000;
 

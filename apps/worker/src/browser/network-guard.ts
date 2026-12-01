@@ -8,7 +8,7 @@
 //  - redirects: the browser never follows a redirect on its own. Each request is fetched without
 //    following redirects and every `Location` is checked before the browser may go there
 //    (Playwright's interception does not see redirect hops).
-import { type ResolveHost, UnsafeUrlError, assertSafeUrl } from '@triggerx/core';
+import { type ResolveHost, UnsafeUrlError, assertSafeUrl } from '@aivanta/core';
 import type { Route } from 'playwright';
 
 export interface NetworkPolicy {

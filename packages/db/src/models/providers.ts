@@ -1,5 +1,5 @@
 // AI provider connections (Phase 4). The API key is stored only as an AES-256-GCM payload produced
-// by `Keyring` in @triggerx/core; it is excluded from queries unless explicitly selected.
+// by `Keyring` in @aivanta/core; it is excluded from queries unless explicitly selected.
 import { Schema, type Types } from 'mongoose';
 import { workspaceScoped } from './workspace-scope';
 

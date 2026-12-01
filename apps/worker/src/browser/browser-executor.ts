@@ -1,14 +1,14 @@
 // The browser executor (Phase 9): runs a browser task version in an isolated context of the
 // pooled browser, step by step, under the network guard. Every step is recorded (with a screenshot
 // on failure); screenshots and HTML go to the artifact store; secrets are masked everywhere.
-import { type ArtifactStore, type Keyring, type ResolveHost, validateJsonOutput } from '@triggerx/core';
-import { type Repositories, type RunDoc, browserSessionAad, toObjectId } from '@triggerx/db';
+import { type ArtifactStore, type Keyring, type ResolveHost, validateJsonOutput } from '@aivanta/core';
+import { type Repositories, type RunDoc, browserSessionAad, toObjectId } from '@aivanta/db';
 import {
   type BrowserStep,
   type BrowserTaskContent,
   type StorageState,
   browserStepSchema,
-} from '@triggerx/shared';
+} from '@aivanta/shared';
 import { Types } from 'mongoose';
 import { createSecretLoader } from '../engine/secrets';
 import type { BrowserContext, Page } from 'playwright';
@@ -22,7 +22,7 @@ import { createNetworkGuard, guardRoute } from './network-guard';
 import type { BrowserPool } from './pool';
 import { StepFailure, maskSecrets, runStep } from './steps';
 
-import { BROWSER_NETWORK_SETTING } from '@triggerx/shared';
+import { BROWSER_NETWORK_SETTING } from '@aivanta/shared';
 
 export interface BrowserExecutorDependencies {
   repos: Repositories;

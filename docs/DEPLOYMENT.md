@@ -1,6 +1,6 @@
-# Deploying TriggerX
+# Deploying Aivanta
 
-This guide is for the person who installs TriggerX on a server. It covers the MongoDB Atlas
+This guide is for the person who installs Aivanta on a server. It covers the MongoDB Atlas
 production setup, a single server with Docker Compose, a Windows or Linux server without containers,
 TLS, and what to run on every deploy. Day-to-day operation (backups, upgrades, key rotation,
 scaling, troubleshooting) is in [OPERATIONS.md](OPERATIONS.md); security settings are explained in
@@ -31,7 +31,7 @@ screenshots): a Docker volume, or the same folder on one machine.
 
 ## 2. Before you start
 
-- Two public names, for example `triggerx.example.com` (web app) and `api.example.com` (API), each
+- Two public names, for example `aivanta.example.com` (web app) and `api.example.com` (API), each
   pointing at your server, so a reverse proxy can get TLS certificates for them.
 - A server with at least 2 vCPUs and 4 GB RAM for the API, one worker and the web app (add about
   1 GB per extra browser-capable worker).
@@ -40,15 +40,15 @@ screenshots): a Docker volume, or the same folder on one machine.
 
 ## 3. MongoDB Atlas for production
 
-TriggerX uses MongoDB Atlas as its only database. Create the production database separately from
+Aivanta uses MongoDB Atlas as its only database. Create the production database separately from
 development.
 
 1. **Project and cluster.** Create a separate Atlas project for production (for example
-   *TriggerX Production*) and a cluster in the region closest to your server. The free M0 tier is
+   *Aivanta Production*) and a cluster in the region closest to your server. The free M0 tier is
    for development only: it has no backups and shared resources. A dedicated tier (M10 or larger)
    gives cloud backups with point-in-time restore. Check Atlas pricing before you choose a tier.
 2. **Database user (least privilege).** Under *Database Access*, add a user with password (or X.509
-   / AWS IAM) authentication and the built-in role **readWrite** on the database `triggerx` only.
+   / AWS IAM) authentication and the built-in role **readWrite** on the database `aivanta` only.
    Do not use `atlasAdmin` or `readWriteAnyDatabase`. Use a long random password.
 3. **Network access.** Under *Network Access*, add only your server's public IP address. Never add
    `0.0.0.0/0`. If your tier supports it, a private endpoint or VPC peering is better.
@@ -58,8 +58,8 @@ development.
    (point-in-time restore). Decide how long to keep snapshots. See [OPERATIONS.md](OPERATIONS.md)
    for restoring.
 6. **Connection string.** *Connect → Drivers* gives a URI such as
-   `mongodb+srv://triggerx:<password>@prod.abcde.mongodb.net/?retryWrites=true&w=majority`. Put it in
-   `MONGODB_URI` for both the API and the worker, with `MONGODB_DB_NAME=triggerx`.
+   `mongodb+srv://aivanta:<password>@prod.abcde.mongodb.net/?retryWrites=true&w=majority`. Put it in
+   `MONGODB_URI` for both the API and the worker, with `MONGODB_DB_NAME=aivanta`.
 
 Check the connection from your server before going further:
 
@@ -96,7 +96,7 @@ value. Never commit these files (they are ignored by git and refused by `pnpm se
 Requires Docker Engine with the Compose plugin on the server.
 
 ```bash
-git clone <your repository> triggerx && cd triggerx && git checkout v1.0.0
+git clone <your repository> aivanta && cd aivanta && git checkout v1.0.0
 cp deploy/env/api.env.example deploy/env/api.env        # edit: section 4
 cp deploy/env/worker.env.example deploy/env/worker.env  # edit: section 4
 export TRIGGERX_PUBLIC_API_URL=https://api.example.com  # baked into the web build
@@ -124,13 +124,13 @@ Nothing below installs software for you; each tool is your choice.
 1. Install **Node.js 24** (24.22 or newer) and enable pnpm with `corepack enable`.
 2. Get the code and install dependencies (they stay inside the project folder):
    ```powershell
-   git clone <your repository> C:\TriggerX; cd C:\TriggerX; git checkout v1.0.0
+   git clone <your repository> C:\Aivanta; cd C:\Aivanta; git checkout v1.0.0
    pnpm install --frozen-lockfile
    pnpm browsers:install          # Chromium into .cache\ms-playwright
    ```
 3. Configure: copy the templates to `apps\api\.env` and `apps\worker\.env` (section 4). Outside a
    container keep `API_HOST=127.0.0.1` and `WORKER_HEALTH_HOST=127.0.0.1`, and set `ARTIFACTS_DIR`
-   to the same folder in both (for example `C:\TriggerX\.data\artifacts`).
+   to the same folder in both (for example `C:\Aivanta\.data\artifacts`).
 4. Build the web app with your API URL, then the API and worker:
    ```powershell
    $env:VITE_API_URL="https://api.example.com"; $env:VITE_API_MODE="live"; pnpm build
@@ -161,7 +161,7 @@ Nothing below installs software for you; each tool is your choice.
 
 The same as Windows, with `pnpm start:api`, `pnpm worker:supervise` and `pnpm start:web` as the three
 long-running commands, kept alive by PM2 (`pm2 startup` + `pm2 save`) or one systemd unit each
-(`Restart=on-failure`, `User=triggerx`, `WorkingDirectory=/opt/triggerx`, `KillSignal=SIGINT`,
+(`Restart=on-failure`, `User=aivanta`, `WorkingDirectory=/opt/aivanta`, `KillSignal=SIGINT`,
 `TimeoutStopSec=45`). On Linux, `pnpm browsers:install` downloads Chromium but not its system
 libraries; install them once with your distribution's packages (or `npx playwright install-deps
 chromium` as root).
@@ -171,7 +171,7 @@ chromium` as root).
 Any TLS-terminating proxy works. A complete Caddy example (automatic certificates):
 
 ```
-triggerx.example.com {
+aivanta.example.com {
   reverse_proxy 127.0.0.1:8080
 }
 

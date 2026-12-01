@@ -2,7 +2,7 @@
 // empty (restore never overwrites or drops data); every collection's checksum is verified.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { findWorkspaceRoot } from '@triggerx/core';
+import { findWorkspaceRoot } from '@aivanta/core';
 import { restoreDatabase } from '../backup';
 import { createDatabase } from '../connection';
 import { cliConfigFromEnv, consoleLogger, runCli } from './commands';

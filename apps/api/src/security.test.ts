@@ -1,9 +1,9 @@
 // Phase 11 hardening (P11-08, P11-09): NoSQL-injection payloads, security headers and size limits
 // on every kind of response, and an automated scan proving that no API response carries secret
 // material. The scan walks the route registry, so a new GET route is covered automatically.
-import { totpCode, totpCounter } from '@triggerx/core';
-import type { TestDatabase } from '@triggerx/db/testing';
-import { apiRoutes, twoFactorSetupSchema } from '@triggerx/shared';
+import { totpCode, totpCounter } from '@aivanta/core';
+import type { TestDatabase } from '@aivanta/db/testing';
+import { apiRoutes, twoFactorSetupSchema } from '@aivanta/shared';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 import {

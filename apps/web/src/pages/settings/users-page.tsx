@@ -1,4 +1,4 @@
-import type { Role, User } from '@triggerx/shared';
+import type { Role, User } from '@aivanta/shared';
 import { ShieldIcon, UserCheckIcon, UserXIcon, UsersIcon } from 'lucide-react';
 import { useId } from 'react';
 import { toast } from 'sonner';
@@ -31,7 +31,7 @@ function RegistrationSetting() {
       <CardHeader>
         <CardTitle>Open registration</CardTitle>
         <CardDescription>
-          When on, anyone who can reach TriggerX can sign up and joins as a viewer.
+          When on, anyone who can reach Aivanta can sign up and joins as a viewer.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex items-center gap-3">

@@ -1,6 +1,6 @@
 // Sections of the monitoring page (P11-01): cost breakdowns, failing triggers, the queue and
 // scheduler, and the worker fleet.
-import { type MonitoringOverview, PROVIDER_LABELS } from '@triggerx/shared';
+import { type MonitoringOverview, PROVIDER_LABELS } from '@aivanta/shared';
 import { Link } from 'react-router';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';

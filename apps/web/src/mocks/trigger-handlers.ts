@@ -1,6 +1,6 @@
 // Mock-mode emulation of the trigger endpoints (Phase 6). Validation of type-specific settings and
 // schedule previews use the same contracts and schedule math as the API.
-import { describeSchedule, nextFireTimes, validateSchedule, type Schedule } from '@triggerx/core/schedule';
+import { describeSchedule, nextFireTimes, validateSchedule, type Schedule } from '@aivanta/core/schedule';
 import {
   type RunDetail,
   type ScheduleConfig,
@@ -14,7 +14,7 @@ import {
   setTriggerEnabledSchema,
   triggerInputSchema,
   triggerListQuerySchema,
-} from '@triggerx/shared';
+} from '@aivanta/shared';
 import { http, HttpResponse, type HttpHandler } from 'msw';
 import type { MockFixtures } from './fixtures';
 import { errorResponse, validationError } from './responses';

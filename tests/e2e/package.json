@@ -1,8 +1,8 @@
 {
-  "name": "@triggerx/e2e",
+  "name": "@aivanta/e2e",
   "version": "1.0.0",
   "private": true,
-  "description": "Playwright end-to-end tests for the TriggerX dashboard",
+  "description": "Playwright end-to-end tests for the Aivanta dashboard",
   "type": "module",
   "scripts": {
     "test:e2e": "node run-playwright.mjs install chromium && node run-playwright.mjs test",
@@ -14,9 +14,9 @@
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
     "@playwright/test": "1.65.1",
-    "@triggerx/config": "workspace:*",
-    "@triggerx/core": "workspace:*",
-    "@triggerx/db": "workspace:*",
+    "@aivanta/config": "workspace:*",
+    "@aivanta/core": "workspace:*",
+    "@aivanta/db": "workspace:*",
     "@types/node": "24.19.4",
     "eslint": "10.16.0",
     "tsx": "4.23.15",

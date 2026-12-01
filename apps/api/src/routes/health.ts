@@ -1,5 +1,5 @@
-import { type DatabaseReadiness, isReady } from '@triggerx/db';
-import { type ApiHealth, apiHealthSchema, readinessSchema } from '@triggerx/shared';
+import { type DatabaseReadiness, isReady } from '@aivanta/db';
+import { type ApiHealth, apiHealthSchema, readinessSchema } from '@aivanta/shared';
 import { Router } from 'express';
 
 export interface HealthDependencies {

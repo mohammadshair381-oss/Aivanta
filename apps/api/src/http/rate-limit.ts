@@ -1,5 +1,5 @@
 // Per-IP rate limits backed by MongoDB, so limits hold across every API instance (P3-08).
-import type { CounterRepository } from '@triggerx/db';
+import type { CounterRepository } from '@aivanta/db';
 import type { Request, RequestHandler } from 'express';
 import { type Options, type Store, rateLimit } from 'express-rate-limit';
 import { RateLimitedError } from '../errors';

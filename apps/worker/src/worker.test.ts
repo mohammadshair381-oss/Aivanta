@@ -1,7 +1,7 @@
 import { Writable } from 'node:stream';
-import { createLogger } from '@triggerx/core/logger';
-import { type TestDatabase, createTestDatabase } from '@triggerx/db/testing';
-import { workerHealthSchema } from '@triggerx/shared';
+import { createLogger } from '@aivanta/core/logger';
+import { type TestDatabase, createTestDatabase } from '@aivanta/db/testing';
+import { workerHealthSchema } from '@aivanta/shared';
 import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
 import { HealthPortInUseError, startHealthServer } from './health-server';
 import { createWorker } from './worker';

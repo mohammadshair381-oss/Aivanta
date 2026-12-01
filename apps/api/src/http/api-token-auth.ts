@@ -1,13 +1,14 @@
 // Personal API tokens (P11-06): `Authorization: Bearer tx_pat_…`. The token is looked up by its
 // SHA-256 hash; revoked, expired or unknown tokens are refused outright (no fallback to the
 // session cookie), and the caller acts with their role, limited by the token's scopes.
-import type { Repositories } from '@triggerx/db';
-import type { Role } from '@triggerx/shared';
+import type { Repositories } from '@aivanta/db';
+import type { Role } from '@aivanta/shared';
 import type { RequestHandler } from 'express';
 import { UnauthorizedError } from '../errors';
 import type { AuthContext } from './auth-context';
 import { sha256 } from './tokens';
 
+/** `tx` (from TriggerX) is kept: issued tokens, secret scanners and redaction rules match it (docs/REBRAND.md). */
 export const API_TOKEN_PREFIX = 'tx_pat_';
 
 export function apiTokenAuth(repos: Repositories, now: () => Date = () => new Date()): RequestHandler {

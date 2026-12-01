@@ -401,8 +401,8 @@ export function NodePanel({
         <p className="text-xs text-muted-foreground">{NODE_INFO[node.type].hint}</p>
         {NODE_INFO[node.type].sideEffect ? (
           <p className="mt-2 rounded-md border border-amber-500/40 bg-amber-500/5 p-2 text-xs">
-            This step acts outside TriggerX. After a crash or retry it can run more than once; requests carry
-            a stable Idempotency-Key so receivers can ignore repeats.
+            This step acts outside Aivanta. After a crash or retry it can run more than once; requests carry a
+            stable Idempotency-Key so receivers can ignore repeats.
           </p>
         ) : null}
       </div>

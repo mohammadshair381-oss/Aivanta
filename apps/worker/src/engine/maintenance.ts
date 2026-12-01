@@ -5,9 +5,9 @@
 //    gone is failed; a finished run whose post-run job is missing gets one;
 //  - retention (P8-13): payloads of old runs are removed in small batches (logs and deliveries
 //    expire through TTL indexes); expired browser artifacts lose their file, then their record (P9-06).
-import { isTerminalJobStatus, JOB_TYPES, type JobQueue, runJob } from '@triggerx/queue';
-import type { ArtifactStore } from '@triggerx/core';
-import type { Repositories } from '@triggerx/db';
+import { isTerminalJobStatus, JOB_TYPES, type JobQueue, runJob } from '@aivanta/queue';
+import type { ArtifactStore } from '@aivanta/core';
+import type { Repositories } from '@aivanta/db';
 import type { Logger } from 'pino';
 
 export interface MaintenanceConfig {

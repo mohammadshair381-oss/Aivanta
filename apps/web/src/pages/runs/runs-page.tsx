@@ -1,4 +1,4 @@
-import { type RunStatus, type RunSummary, runStatusSchema } from '@triggerx/shared';
+import { type RunStatus, type RunSummary, runStatusSchema } from '@aivanta/shared';
 import { HistoryIcon, PanelRightOpenIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';

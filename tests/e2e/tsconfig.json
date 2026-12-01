@@ -1,5 +1,5 @@
 {
-  "extends": "@triggerx/config/tsconfig.node.json",
+  "extends": "@aivanta/config/tsconfig.node.json",
   "compilerOptions": {
     "lib": ["ES2024", "DOM"]
   },

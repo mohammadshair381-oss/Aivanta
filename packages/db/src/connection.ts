@@ -1,4 +1,4 @@
-import { describeMongoHost, redactText } from '@triggerx/core';
+import { describeMongoHost, redactText } from '@aivanta/core';
 import mongoose, { type Connection, type ConnectOptions, type Mongoose } from 'mongoose';
 import { type DbConfig, type DbConfigInput, dbConfigSchema } from './config';
 import { type DbLogger, silentLogger } from './logger';

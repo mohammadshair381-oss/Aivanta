@@ -1,4 +1,4 @@
-import { parseTemplate } from '@triggerx/core/template';
+import { parseTemplate } from '@aivanta/core/template';
 import { useMemo } from 'react';
 import { Controller, type Control, useWatch } from 'react-hook-form';
 import { CodeEditor } from '@/components/common/code-editor';

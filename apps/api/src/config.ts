@@ -1,4 +1,4 @@
-import { DEFAULT_MAX_CHAIN_DEPTH, Keyring } from '@triggerx/core';
+import { DEFAULT_MAX_CHAIN_DEPTH, Keyring } from '@aivanta/core';
 import type { ApiEnv } from './env';
 
 const MINUTE = 60_000;
@@ -73,6 +73,7 @@ export function configFromEnv(env: ApiEnv): ApiConfig {
       maxAgeMs: env.SESSION_MAX_AGE_DAYS * 24 * 60 * MINUTE,
       touchIntervalMs: MINUTE,
       // The __Host- prefix makes browsers reject the cookie unless it is Secure, host-only and Path=/.
+      // `tx` (from TriggerX) is kept so a rename does not sign everyone out (docs/REBRAND.md).
       cookieName: cookieSecure ? '__Host-tx_session' : 'tx_session',
       cookieSecure,
     },

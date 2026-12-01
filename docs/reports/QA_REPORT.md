@@ -1,5 +1,9 @@
 # TriggerX v1.0.0 — QA report
 
+> The product was renamed **Aivanta** on 2026-12-01 after this report was written. The findings
+> below apply unchanged; the rename was re-verified separately ([REBRAND.md](../REBRAND.md),
+> PROGRESS.md → "Rebrand").
+
 - **Date:** 2026-11-30
 - **Scope:** the whole product as built in Phases 1–12 (web dashboard, API, worker, MongoDB-backed
   queue, providers, prompts, triggers, scheduler, execution engine, browser automation, workflows,

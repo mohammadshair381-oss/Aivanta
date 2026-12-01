@@ -3,8 +3,8 @@ import { describeMongoHost, redactConnectionString, redactText } from './redact'
 
 describe('redactConnectionString', () => {
   it('hides credentials in mongodb+srv URIs', () => {
-    expect(redactConnectionString('mongodb+srv://admin:S3cr3t!@cluster0.abc.mongodb.net/triggerx')).toBe(
-      'mongodb+srv://***:***@cluster0.abc.mongodb.net/triggerx',
+    expect(redactConnectionString('mongodb+srv://admin:S3cr3t!@cluster0.abc.mongodb.net/aivanta')).toBe(
+      'mongodb+srv://***:***@cluster0.abc.mongodb.net/aivanta',
     );
   });
 

@@ -1,6 +1,6 @@
 // OpenAPI 3.1 document generated from the route registry (P3-02). Served in development only.
 import { OpenAPIRegistry, OpenApiGeneratorV31 } from '@asteasolutions/zod-to-openapi';
-import { apiErrorSchema } from '@triggerx/shared';
+import { apiErrorSchema } from '@aivanta/shared';
 import type { AnyRoute } from './route';
 
 const toOpenApiPath = (path: string) => path.replace(/:([A-Za-z0-9_]+)/g, '{$1}');
@@ -68,9 +68,9 @@ export function buildOpenApiDocument(routes: readonly AnyRoute[], version: strin
   return new OpenApiGeneratorV31(registry.definitions).generateDocument({
     openapi: '3.1.0',
     info: {
-      title: 'TriggerX API',
+      title: 'Aivanta API',
       version,
-      description: 'REST API of TriggerX. All responses use JSON; errors use the shared error envelope.',
+      description: 'REST API of Aivanta. All responses use JSON; errors use the shared error envelope.',
     },
     servers: [{ url: '/' }],
   });

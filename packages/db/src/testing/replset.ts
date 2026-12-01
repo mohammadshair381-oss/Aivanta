@@ -14,7 +14,7 @@ function findRepoRoot(start: string): string {
   let dir = start;
   while (!fs.existsSync(path.join(dir, 'pnpm-workspace.yaml'))) {
     const parent = path.dirname(dir);
-    if (parent === dir) throw new Error('Could not locate the TriggerX repository root');
+    if (parent === dir) throw new Error('Could not locate the Aivanta repository root');
     dir = parent;
   }
   return dir;

@@ -1,8 +1,8 @@
 // Live run updates (P8-11). One change stream on `runs` serves every subscriber; when change
 // streams are unavailable (or the stream fails) each subscriber falls back to polling its
 // workspace for recently updated runs. Events only say "this run changed"; clients re-read.
-import type { Database } from '@triggerx/db';
-import type { RunEvent } from '@triggerx/shared';
+import type { Database } from '@aivanta/db';
+import type { RunEvent } from '@aivanta/shared';
 import type { Response } from 'express';
 import type { Logger } from 'pino';
 

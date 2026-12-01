@@ -1,13 +1,7 @@
 // Secrets (P9-08), session profiles (P9-07), artifacts (P9-06) and the browser network setting
 // (P9-09). Secret values and session cookies are encrypted with the keyring and never returned.
-import type { ArtifactStore, Keyring } from '@triggerx/core';
-import {
-  DuplicateNameError,
-  type Repositories,
-  browserSessionAad,
-  isObjectId,
-  secretAad,
-} from '@triggerx/db';
+import type { ArtifactStore, Keyring } from '@aivanta/core';
+import { DuplicateNameError, type Repositories, browserSessionAad, isObjectId, secretAad } from '@aivanta/db';
 import {
   type BrowserNetworkSettings,
   type SecretSummary,
@@ -16,13 +10,13 @@ import {
   createSecretSchema,
   importSessionProfileSchema,
   updateSecretSchema,
-} from '@triggerx/shared';
+} from '@aivanta/shared';
 import type { Request } from 'express';
 import { Types } from 'mongoose';
 import { ConflictError, NotFoundError, ServiceUnavailableError, ValidationError } from '../../errors';
 import type { AuthContext } from '../../http/auth-context';
 import type { AuditLog } from '../audit';
-import { BROWSER_NETWORK_SETTING } from '@triggerx/shared';
+import { BROWSER_NETWORK_SETTING } from '@aivanta/shared';
 
 interface Deps {
   repos: Repositories;

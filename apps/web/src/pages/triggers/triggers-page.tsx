@@ -1,4 +1,4 @@
-import { type TriggerSummary, type TriggerType, triggerTypeSchema } from '@triggerx/shared';
+import { type TriggerSummary, type TriggerType, triggerTypeSchema } from '@aivanta/shared';
 import { CalendarClockIcon, PlayIcon, PlusIcon, ZapIcon } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';

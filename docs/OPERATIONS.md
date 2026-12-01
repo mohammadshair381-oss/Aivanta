@@ -1,6 +1,6 @@
-# Operating TriggerX
+# Operating Aivanta
 
-For the people who keep TriggerX running after it is deployed ([DEPLOYMENT.md](DEPLOYMENT.md)).
+For the people who keep Aivanta running after it is deployed ([DEPLOYMENT.md](DEPLOYMENT.md)).
 Commands are shown for a source checkout (`pnpm …`); with Docker Compose run the equivalent inside
 a container (`docker compose run --rm api node dist/db-tool.main.js …`).
 
@@ -26,7 +26,7 @@ does not hold):
 
 ```bash
 pnpm db:backup                       # → .data/backups/<database>-<time>/
-pnpm db:backup /mnt/backups/triggerx-2026-12-01
+pnpm db:backup /mnt/backups/aivanta-2026-12-01
 ```
 
 - Every collection as canonical Extended JSON (types preserved), each collection's indexes, a
@@ -38,8 +38,8 @@ pnpm db:backup /mnt/backups/triggerx-2026-12-01
 **Restore** into a new, **empty** database:
 
 ```bash
-# point apps/api/.env at the new database (MONGODB_DB_NAME=triggerx_restored, for example)
-pnpm db:restore .data/backups/triggerx-2026-12-01T03-00-00-000Z
+# point apps/api/.env at the new database (MONGODB_DB_NAME=aivanta_restored, for example)
+pnpm db:restore .data/backups/aivanta-2026-12-01T03-00-00-000Z
 ```
 
 It refuses to run if any target collection has data, checks every file against its checksum before
@@ -91,21 +91,22 @@ revoke API tokens under **Settings → API tokens**.
 
 ```yaml
 scrape_configs:
-  - job_name: triggerx-api
+  - job_name: aivanta-api
     authorization: { credentials: <METRICS_TOKEN> }
     static_configs: [{ targets: ['api-host:4000'] }]
-  - job_name: triggerx-worker
+  - job_name: aivanta-worker
     authorization: { credentials: <WORKER_METRICS_TOKEN> }
     static_configs: [{ targets: ['worker-host:4100'] }]
 ```
 
-Useful series (all prefixed `triggerx_`): `http_requests_total`, `http_request_duration_seconds`,
+Useful series (all prefixed `triggerx_`; the prefix keeps the former product name so existing
+dashboards keep working, see [REBRAND.md](REBRAND.md)): `http_requests_total`, `http_request_duration_seconds`,
 `queue_ready_jobs`, `queue_oldest_ready_age_seconds`, `queue_jobs{status="dead_lettered"}`,
 `worker_jobs_active`, `worker_heartbeat_age_seconds`, `scheduler_leader`, `scheduler_lag_seconds`,
 `process_resident_memory_bytes`. The built-in alert rules cover the same signals without
 Prometheus.
 
-## 7. What TriggerX guarantees
+## 7. What Aivanta guarantees
 
 The full description is in [RELIABILITY.md](RELIABILITY.md). In short:
 

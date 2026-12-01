@@ -1,6 +1,6 @@
 // Extra workload for the final soak (P12-09): browser task runs against the local fixture site
 // (never a third-party site) and workflow runs (transform → prompt → end), each on a schedule.
-import type { RunStatusName } from '@triggerx/db';
+import type { RunStatusName } from '@aivanta/db';
 
 type Call = <T>(method: string, route: string, body?: unknown) => Promise<{ status: number; body: T }>;
 

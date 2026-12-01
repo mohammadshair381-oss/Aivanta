@@ -1,17 +1,17 @@
 // Alert rules, notification channels and the in-app notification center (P11-03, P11-04). The
 // API only stores definitions: rules are evaluated and external notifications are sent by the
 // worker. A channel test is the one send that happens on request, and it too is a queued job.
-import { type ResolveHost, UnsafeUrlError, assertSafeUrl } from '@triggerx/core';
+import { type ResolveHost, UnsafeUrlError, assertSafeUrl } from '@aivanta/core';
 import {
   type AlertRuleDoc,
   type NotificationChannelDoc,
   type NotificationDoc,
   type Repositories,
   isObjectId,
-} from '@triggerx/db';
-import { type JobQueue, notificationJob } from '@triggerx/queue';
-import type { AlertRule, Channel, Notification, SaveAlertRule, SaveChannel } from '@triggerx/shared';
-import { alertParamsSchema, channelConfigSchema } from '@triggerx/shared';
+} from '@aivanta/db';
+import { type JobQueue, notificationJob } from '@aivanta/queue';
+import type { AlertRule, Channel, Notification, SaveAlertRule, SaveChannel } from '@aivanta/shared';
+import { alertParamsSchema, channelConfigSchema } from '@aivanta/shared';
 import type { Request } from 'express';
 import { NotFoundError, ValidationError } from '../../errors';
 import type { AuthContext } from '../../http/auth-context';
@@ -200,7 +200,7 @@ export function createAlertsService({ repos, queue, audit, resolveHost, now = ()
           channelType: channel.type,
           kind: 'test',
           title: `Test notification for "${channel.name}"`,
-          message: `${auth.user.name} sent this test from TriggerX. If you can read it, the channel works.`,
+          message: `${auth.user.name} sent this test from Aivanta. If you can read it, the channel works.`,
         },
         at,
       );

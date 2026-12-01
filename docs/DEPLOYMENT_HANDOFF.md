@@ -1,6 +1,6 @@
 # Deployment handoff (P12-14)
 
-TriggerX v1.0.0 is **ready to deploy, but has not been deployed**. Nothing has been bought, no
+Aivanta v1.0.0 is **ready to deploy, but has not been deployed**. Nothing has been bought, no
 account or cluster has been created, and nothing has been pushed to a remote. Each step below that
 costs money or touches an external account happens only after the owner approves it.
 
@@ -8,7 +8,7 @@ costs money or touches an external account happens only after the owner approves
 
 | Option | What runs where | Good for | Effort |
 |---|---|---|---|
-| **A. One Linux VPS + Docker Compose** (recommended) | API, worker(s) and web app in containers on one server; MongoDB Atlas | A team using TriggerX daily; simplest upgrades and restarts | Low: `docker compose` (docs/DEPLOYMENT.md §5) |
+| **A. One Linux VPS + Docker Compose** (recommended) | API, worker(s) and web app in containers on one server; MongoDB Atlas | A team using Aivanta daily; simplest upgrades and restarts | Low: `docker compose` (docs/DEPLOYMENT.md §5) |
 | **B. One Windows server, no containers** | Node.js processes under PM2 or Windows services; Atlas | An existing Windows host | Medium: service wrappers, Chromium already bundled by `pnpm browsers:install` (§6) |
 | **C. One Linux server, no containers** | PM2 or systemd units; Atlas | Hosts where Docker is not allowed | Medium (§7) |
 
@@ -26,7 +26,7 @@ throughput; the scheduler stays single-leader automatically.
 | VPS | 4 vCPU / 8 GB, e.g. a budget European host | Roughly €8–25/month; several hosts raised prices in 2026 ([example: Hetzner CX plans](https://www.hetzner.com/cloud)) |
 | Domain | One domain with two names (web, api) | About $10–20/year |
 | TLS certificates | Let's Encrypt through Caddy or Traefik | $0 |
-| AI providers | Usage-based (your own keys) | Depends on use; TriggerX shows estimated cost per run, per model and per day, and the *daily cost* alert caps surprises |
+| AI providers | Usage-based (your own keys) | Depends on use; Aivanta shows estimated cost per run, per model and per day, and the *daily cost* alert caps surprises |
 | Email (optional) | Any SMTP relay for alerts and workflow email | Often free at low volume |
 
 ## 3. Accounts the owner needs (none were created)
@@ -42,7 +42,7 @@ throughput; the scheduler stays single-leader automatically.
 ## 4. Atlas production configuration
 
 - [ ] Cluster M10 or larger in the region closest to the server; Cloud Backup + point-in-time restore on.
-- [ ] Database user with **readWrite on `triggerx` only**; long random password (or X.509 / AWS IAM).
+- [ ] Database user with **readWrite on `aivanta` only**; long random password (or X.509 / AWS IAM).
 - [ ] Network Access: **only the server's public IP** (no `0.0.0.0/0`); private endpoint if available.
 - [ ] TLS: keep the `mongodb+srv://` URI as given (TLS is always on).
 - [ ] Optional: database auditing; alerts in Atlas for disk and connections.

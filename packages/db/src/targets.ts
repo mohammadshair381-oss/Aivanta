@@ -1,6 +1,6 @@
 // What a trigger runs (Phase 9: prompts and browser tasks): one lookup shared by trigger
 // validation (API) and run creation (API and worker), so both apply the same rules.
-import type { VariableDefinition } from '@triggerx/core';
+import type { VariableDefinition } from '@aivanta/core';
 import type { BrowserTaskRepository } from './repositories/browser';
 import type { WorkspaceContext } from './repositories/ids';
 import type { PromptRepository } from './repositories/prompts';

@@ -1,4 +1,4 @@
-import type { RunLogEntry } from '@triggerx/shared';
+import type { RunLogEntry } from '@aivanta/shared';
 import { useMemo, useState } from 'react';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { cn } from '@/lib/utils';

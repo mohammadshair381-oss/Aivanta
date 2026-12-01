@@ -19,7 +19,7 @@ export function PrivateNetworkSetting() {
         <CardDescription>
           Allow OpenAI-compatible connections to reach localhost and private network addresses, for example a
           local Ollama or LM Studio server. Only turn this on if you trust every member who can edit
-          providers: TriggerX will send requests to machines inside your network.
+          providers: Aivanta will send requests to machines inside your network.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex items-center gap-3">

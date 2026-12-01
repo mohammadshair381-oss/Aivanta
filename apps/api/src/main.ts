@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { EnvValidationError, createLocalArtifactStore, findWorkspaceRoot } from '@triggerx/core';
-import { createLogger } from '@triggerx/core/logger';
+import { EnvValidationError, createLocalArtifactStore, findWorkspaceRoot } from '@aivanta/core';
+import { createLogger } from '@aivanta/core/logger';
 import {
   DatabaseConnectionError,
   createDatabase,
@@ -9,8 +9,8 @@ import {
   ensureIndexes,
   migrations,
   runMigrations,
-} from '@triggerx/db';
-import { createMongoJobQueue } from '@triggerx/queue';
+} from '@aivanta/db';
+import { createMongoJobQueue } from '@aivanta/queue';
 import type { Db } from 'mongodb';
 import { createApp } from './app';
 import { createRunEvents } from './modules/triggers/run-events';
@@ -45,7 +45,7 @@ const db = createDatabase(
   {
     uri: env.MONGODB_URI,
     dbName: env.MONGODB_DB_NAME,
-    appName: 'triggerx-api',
+    appName: 'aivanta-api',
     maxPoolSize: env.MONGODB_MAX_POOL_SIZE,
     serverSelectionTimeoutMS: env.MONGODB_SERVER_SELECTION_TIMEOUT_MS,
     connectRetries: env.MONGODB_CONNECT_RETRIES,

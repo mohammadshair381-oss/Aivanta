@@ -11,7 +11,7 @@ import {
   regenerateRecoveryCodesSchema,
   routePattern,
   securitySettingsSchema,
-} from '@triggerx/shared';
+} from '@aivanta/shared';
 import { http, HttpResponse } from 'msw';
 import type { MockFixtures } from './fixtures';
 import { MOCK_TOTP_CODE } from './monitoring-fixtures';
@@ -90,7 +90,7 @@ export function securityHandlers({ data, at, wait, session }: Context) {
         return errorResponse(409, 'conflict', 'Two-factor sign-in is already on; turn it off first');
       return HttpResponse.json({
         secret: MOCK_SECRET,
-        otpauthUrl: `otpauth://totp/TriggerX:${encodeURIComponent(user?.email ?? '')}?secret=${MOCK_SECRET}&issuer=TriggerX`,
+        otpauthUrl: `otpauth://totp/Aivanta:${encodeURIComponent(user?.email ?? '')}?secret=${MOCK_SECRET}&issuer=Aivanta`,
       });
     }),
     http.post(at(apiRoutes.twoFactorEnable), async ({ request }) => {

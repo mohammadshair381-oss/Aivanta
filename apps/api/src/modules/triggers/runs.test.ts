@@ -1,10 +1,10 @@
 // Phase 8 API: runs are enqueued on creation; cancel, re-run, run detail and live events (SSE).
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import type { TestDatabase } from '@triggerx/db/testing';
-import { type FiringResult, type RunDetail, apiRoutes } from '@triggerx/shared';
+import type { TestDatabase } from '@aivanta/db/testing';
+import { type FiringResult, type RunDetail, apiRoutes } from '@aivanta/shared';
 import type { Express } from 'express';
-import type { JobQueue } from '@triggerx/queue';
+import type { JobQueue } from '@aivanta/queue';
 import { Types } from 'mongoose';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 import {

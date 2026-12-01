@@ -15,7 +15,7 @@ import {
   sessionProfileListSchema,
   sessionProfileSchema,
   updateSecretSchema,
-} from '@triggerx/shared';
+} from '@aivanta/shared';
 import { z } from 'zod';
 import { type AnyRoute, defineRoute, mustAuth } from '../../http/route';
 import type { BrowserTasksService } from './browser-tasks.service';

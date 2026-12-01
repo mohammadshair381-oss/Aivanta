@@ -1,6 +1,6 @@
 // A workflow: the builder (P10-08) with test runs (P10-09), duplicate, export and archive (P10-10).
 // "/workflows/new" starts a blank workflow, or a template with "?template=<id>".
-import type { WorkflowDetail } from '@triggerx/shared';
+import type { WorkflowDetail } from '@aivanta/shared';
 import { ArchiveIcon, ArchiveRestoreIcon, CopyPlusIcon, DownloadIcon, FlaskConicalIcon } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';

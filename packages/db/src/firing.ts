@@ -1,7 +1,7 @@
 // Turning a trigger firing into a queued run (P6-09). Shared by the API (manual "Run now",
 // inbound webhooks) and, from Phases 7–8, the worker (schedule slots, event chains), so every
 // path resolves inputs and deduplicates the same way.
-import { type FiringContext, type InputMapping, resolveInputMapping, resolveValues } from '@triggerx/core';
+import { type FiringContext, type InputMapping, resolveInputMapping, resolveValues } from '@aivanta/core';
 import type { ClientSession, Types } from 'mongoose';
 import type { RunDoc, TriggerDoc } from './models';
 import { type WorkspaceContext, toObjectId } from './repositories/ids';

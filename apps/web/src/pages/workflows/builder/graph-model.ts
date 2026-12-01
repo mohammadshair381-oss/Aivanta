@@ -1,6 +1,6 @@
 // The builder's model (P10-08): node types and their exits, default settings, conversion between
 // the saved graph and React Flow, auto-layout and undo history. Pure functions, unit tested.
-import type { WorkflowDetail, WorkflowNodeType } from '@triggerx/shared';
+import type { WorkflowDetail, WorkflowNodeType } from '@aivanta/shared';
 import type { Edge, Node } from '@xyflow/react';
 
 export type WorkflowNodeDto = WorkflowDetail['nodes'][number];
@@ -24,7 +24,7 @@ export interface NodeTypeInfo {
   label: string;
   /** What the node does, in one line (palette and empty panel). */
   hint: string;
-  /** Leaves TriggerX (may repeat after a crash, P10-05). */
+  /** Leaves Aivanta (may repeat after a crash, P10-05). */
   sideEffect: boolean;
   defaults: Record<string, unknown>;
 }

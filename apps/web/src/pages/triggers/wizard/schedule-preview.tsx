@@ -1,6 +1,6 @@
 // Live schedule preview (P6-04): the server's description and next 10 fire times, shown in the
 // schedule's timezone, updating as the user types.
-import type { ScheduleConfig } from '@triggerx/shared';
+import type { ScheduleConfig } from '@aivanta/shared';
 import { CalendarClockIcon, TriangleAlertIcon } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';

@@ -8,7 +8,7 @@ afterEach(() => {
 });
 
 describe('childProcessEnv', () => {
-  it('keeps the parent environment but strips TriggerX app variables in any letter case', () => {
+  it('keeps the parent environment but strips Aivanta app variables in any letter case', () => {
     process.env.MONGODB_URI = 'mongodb://parent';
     process.env.mongodb_db_name = 'parent_db';
     process.env.LOG_LEVEL = 'debug';

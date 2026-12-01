@@ -14,7 +14,7 @@ import {
   validateWorkflowRequestSchema,
   workflowExportSchema,
   workflowTestRunSchema,
-} from '@triggerx/shared';
+} from '@aivanta/shared';
 import { http, HttpResponse, type HttpHandler } from 'msw';
 import type { MockFixtures } from './fixtures';
 import { errorResponse, validationError } from './responses';
@@ -66,7 +66,7 @@ export function workflowHandlers({ data, at, wait, scenario }: Context): HttpHan
   let email: EmailSettings = {
     ...DEFAULT_EMAIL_SETTINGS,
     host: 'smtp.example.com',
-    from: 'TriggerX <bot@example.com>',
+    from: 'Aivanta <bot@example.com>',
   };
   const find = (id: unknown) => data.workflows.find((w) => w.id === id);
   const templates: WorkflowTemplate[] = data.workflows.slice(0, 3).map((w, i) => ({

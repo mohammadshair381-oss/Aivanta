@@ -1,4 +1,4 @@
-import { type TestDatabase, createTestDatabase } from '@triggerx/db/testing';
+import { type TestDatabase, createTestDatabase } from '@aivanta/db/testing';
 import type { Db } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { type ContractClock, describeJobQueueContract } from './contract';

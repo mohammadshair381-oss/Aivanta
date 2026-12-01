@@ -1,5 +1,5 @@
 // Database documents → API contracts for triggers and runs.
-import { describeSchedule } from '@triggerx/core';
+import { describeSchedule } from '@aivanta/core';
 import {
   type ArtifactDoc,
   type DeliveryDoc,
@@ -12,7 +12,7 @@ import {
   type TriggerScheduleDoc,
   scheduleFromDoc,
   schedulePolicyFromDoc,
-} from '@triggerx/db';
+} from '@aivanta/db';
 import type {
   Artifact,
   InputMapping,
@@ -24,7 +24,7 @@ import type {
   TriggerDetail,
   TriggerSummary,
   TriggerType,
-} from '@triggerx/shared';
+} from '@aivanta/shared';
 
 const iso = (date: Date | null | undefined) => (date ? date.toISOString() : null);
 

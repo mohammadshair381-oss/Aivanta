@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { type UpdateProfileRequest, updateProfileRequestSchema } from '@triggerx/shared';
+import { type UpdateProfileRequest, updateProfileRequestSchema } from '@aivanta/shared';
 import { useEffect, useId } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';

@@ -2,7 +2,7 @@
 // folder under .data/backups (or the given one). Read-only on the database.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { findWorkspaceRoot } from '@triggerx/core';
+import { findWorkspaceRoot } from '@aivanta/core';
 import { backupDatabase } from '../backup';
 import { createDatabase } from '../connection';
 import { cliConfigFromEnv, consoleLogger, runCli } from './commands';

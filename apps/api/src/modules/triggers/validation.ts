@@ -12,9 +12,9 @@ import {
   parseTemplate,
   validateInputMapping,
   validateSchedule,
-} from '@triggerx/core';
-import { isObjectId, lookupTarget, type Repositories, type TriggerDoc } from '@triggerx/db';
-import type { TriggerInput, triggerInputSchema } from '@triggerx/shared';
+} from '@aivanta/core';
+import { isObjectId, lookupTarget, type Repositories, type TriggerDoc } from '@aivanta/db';
+import type { TriggerInput, triggerInputSchema } from '@aivanta/shared';
 import type { z } from 'zod';
 import type { ApiConfig } from '../../config';
 import { ValidationError } from '../../errors';

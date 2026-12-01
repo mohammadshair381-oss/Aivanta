@@ -1,5 +1,5 @@
 {
-  "name": "@triggerx/db",
+  "name": "@aivanta/db",
   "version": "1.0.0",
   "private": true,
   "description": "MongoDB (Atlas) connection manager, Mongoose models, indexes, migrations and repositories",
@@ -21,12 +21,12 @@
     "secrets:generate-key": "tsx src/cli/generate-key.ts"
   },
   "dependencies": {
-    "@triggerx/core": "workspace:*",
+    "@aivanta/core": "workspace:*",
     "mongoose": "9.13.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@triggerx/config": "workspace:*",
+    "@aivanta/config": "workspace:*",
     "@types/node": "24.19.4",
     "eslint": "10.16.0",
     "mongodb-memory-server-core": "11.4.0",

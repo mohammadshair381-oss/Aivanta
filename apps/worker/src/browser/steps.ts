@@ -1,8 +1,8 @@
 // Executes browser task steps (P9-03, P9-04) on a Playwright page. Values are templates over the
 // run input, `vars` (values extracted by earlier steps) and `secrets`; secret values never appear
 // in what a step reports.
-import { renderTemplate } from '@triggerx/core';
-import type { BrowserStep, Selector } from '@triggerx/shared';
+import { renderTemplate } from '@aivanta/core';
+import type { BrowserStep, Selector } from '@aivanta/shared';
 import type { Locator, Page } from 'playwright';
 
 export class StepFailure extends Error {

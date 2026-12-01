@@ -1,7 +1,7 @@
 import { Writable } from 'node:stream';
-import { createLogger } from '@triggerx/core/logger';
-import type { TestDatabase } from '@triggerx/db/testing';
-import { apiRoutes, meResponseSchema, registrationStatusSchema } from '@triggerx/shared';
+import { createLogger } from '@aivanta/core/logger';
+import type { TestDatabase } from '@aivanta/db/testing';
+import { apiRoutes, meResponseSchema, registrationStatusSchema } from '@aivanta/shared';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 import {

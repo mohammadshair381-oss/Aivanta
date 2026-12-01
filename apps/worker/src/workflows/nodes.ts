@@ -11,9 +11,9 @@ import {
   evaluateItems,
   evaluateSwitch,
   resolveTemplateValue,
-} from '@triggerx/core';
-import type { RunDoc } from '@triggerx/db';
-import type { WorkflowNode } from '@triggerx/core';
+} from '@aivanta/core';
+import type { RunDoc } from '@aivanta/db';
+import type { WorkflowNode } from '@aivanta/core';
 import { Types } from 'mongoose';
 import { type ExecutionContext, ExecutionError, type ExecutionLog, type Executor } from '../engine/executor';
 
@@ -152,7 +152,7 @@ export function createNodeHandlers(deps: NodeDependencies) {
           ...(request.body !== null ? { 'content-type': 'application/json' } : {}),
           ...request.headers,
           'idempotency-key': `${c.run._id.toString()}:${c.key}`,
-          'user-agent': 'TriggerX-Workflow/1.0',
+          'user-agent': 'Aivanta-Workflow/1.0',
         },
         body: request.body,
       });

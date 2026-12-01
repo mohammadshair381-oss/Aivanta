@@ -15,7 +15,7 @@ import {
   routePattern,
   updatePricingTableSchema,
   updateProviderConnectionSchema,
-} from '@triggerx/shared';
+} from '@aivanta/shared';
 import { http, HttpResponse, type HttpHandler } from 'msw';
 import type { MockFixtures } from './fixtures';
 import { errorResponse, validationError } from './responses';

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { EnvValidationError } from '@triggerx/core';
+import { EnvValidationError } from '@aivanta/core';
 import { describe, expect, it } from 'vitest';
 import { apiEnvSchema, loadApiEnv } from './env';
 

@@ -1,5 +1,5 @@
 // Workflows (Phase 10): the list, with a blank start, starter templates and JSON import (P10-10).
-import { type WorkflowSummary, runStatusSchema, workflowExportSchema } from '@triggerx/shared';
+import { type WorkflowSummary, runStatusSchema, workflowExportSchema } from '@aivanta/shared';
 import { ChevronDownIcon, FileUpIcon, LayoutTemplateIcon, PlusIcon, WorkflowIcon } from 'lucide-react';
 import { useRef } from 'react';
 import { Link, useNavigate } from 'react-router';
@@ -77,7 +77,7 @@ function NewMenu() {
     try {
       const parsed = workflowExportSchema.safeParse(JSON.parse(await selected.text()));
       if (!parsed.success) {
-        toast.error('This file is not a TriggerX workflow export');
+        toast.error('This file is not an Aivanta workflow export');
         return;
       }
       const created = await importWorkflow.mutateAsync(parsed.data);

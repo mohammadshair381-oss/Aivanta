@@ -1,6 +1,6 @@
 // Webhook details (P6-06, P6-11): the private URL, a copyable curl example, and the signing secret,
 // which is only fetched when someone asks to see it. Editors can replace the URL or the secret.
-import type { TriggerDetail } from '@triggerx/shared';
+import type { TriggerDetail } from '@aivanta/shared';
 import { CopyIcon, EyeIcon, EyeOffIcon, RefreshCwIcon } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -84,7 +84,7 @@ export function WebhookPanel({ trigger, canEdit }: { trigger: TriggerDetail; can
         <CardHeader>
           <CardTitle>Webhook URL</CardTitle>
           <CardDescription>
-            Send a POST request with a JSON or text body. TriggerX answers 202 with the run ID. Repeat a
+            Send a POST request with a JSON or text body. Aivanta answers 202 with the run ID. Repeat a
             request with the same Idempotency-Key header to get the same run back.
           </CardDescription>
         </CardHeader>

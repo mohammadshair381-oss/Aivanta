@@ -12,6 +12,7 @@ function detectExpiredSession(error: unknown) {
     notifySessionExpired();
 }
 
+/** The storage key keeps the TriggerX name for compatibility (docs/REBRAND.md): browsers already hold each person's saved theme under it. */
 export const THEME_STORAGE_KEY = 'triggerx-theme';
 
 export function createQueryClient() {

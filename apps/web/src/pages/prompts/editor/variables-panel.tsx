@@ -1,7 +1,7 @@
 // Variables (P5-03): detected from the template as you type. Definitions you edit are kept; new
 // variables get an inferred type; mismatches are listed as warnings.
-import { analyzeVariables } from '@triggerx/core/template';
-import { type PromptVariable, promptVariableTypeSchema } from '@triggerx/shared';
+import { analyzeVariables } from '@aivanta/core/template';
+import { type PromptVariable, promptVariableTypeSchema } from '@aivanta/shared';
 import { TriangleAlertIcon } from 'lucide-react';
 import { useEffect, useId, useMemo } from 'react';
 import { type UseFormReturn, useWatch } from 'react-hook-form';

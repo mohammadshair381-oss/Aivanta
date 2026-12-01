@@ -1,7 +1,7 @@
-# TriggerX security
+# Aivanta security
 
-This document describes what TriggerX protects, against whom, how, and how to run it safely. It is
-written for the people who install and operate TriggerX. Design details are in
+This document describes what Aivanta protects, against whom, how, and how to run it safely. It is
+written for the people who install and operate Aivanta. Design details are in
 [DECISIONS.md](DECISIONS.md) (ADR-018, ADR-024, ADR-025 and ADR-027).
 
 To report a vulnerability, contact the maintainers privately; do not open a public issue.
@@ -41,7 +41,7 @@ providers, webhooks, HTTP nodes, email, browser tasks), and the MongoDB connecti
 
 ### Out of scope
 
-Running TriggerX on a compromised host, a malicious admin (admins can see and change everything
+Running Aivanta on a compromised host, a malicious admin (admins can see and change everything
 in the workspace by design), and attacks on the AI providers themselves.
 
 ## 2. Controls
@@ -72,9 +72,9 @@ Create them under **Settings → API tokens**. A token:
 Use it as a bearer token. No cookie or CSRF header is needed:
 
 ```sh
-curl -H "Authorization: Bearer $TRIGGERX_TOKEN" https://triggerx.example.com/api/runs?status=failed
-curl -X POST -H "Authorization: Bearer $TRIGGERX_TOKEN" -H "Content-Type: application/json" \
-     -d '{"input":{"topic":"news"}}' https://triggerx.example.com/api/triggers/<id>/run
+curl -H "Authorization: Bearer $AIVANTA_TOKEN" https://aivanta.example.com/api/runs?status=failed
+curl -X POST -H "Authorization: Bearer $AIVANTA_TOKEN" -H "Content-Type: application/json" \
+     -d '{"input":{"topic":"news"}}' https://aivanta.example.com/api/triggers/<id>/run
 ```
 
 The OpenAPI document (`/openapi.json` in development) lists every endpoint.
@@ -117,7 +117,7 @@ data.
 
 ### Outbound requests (SSRF)
 
-Every request TriggerX makes for a user passes one guard (`packages/core`):
+Every request Aivanta makes for a user passes one guard (`packages/core`):
 
 - only `http`/`https`; loopback, private, link-local, cloud metadata and other reserved ranges are
   refused, including IPv4 written in decimal, octal or hex, and IPv4 hidden in IPv6 (mapped,
@@ -190,7 +190,7 @@ cells that a spreadsheet would treat as formulas are neutralised.
   worker. Do not use `0.0.0.0/0`. Prefer private endpoints or VPC peering where your plan offers
   them.
 - **Database users (least privilege):** create one user per environment with the built-in
-  `readWrite` role on the TriggerX database only (not `atlasAdmin`, not `readWriteAnyDatabase`).
+  `readWrite` role on the Aivanta database only (not `atlasAdmin`, not `readWriteAnyDatabase`).
   Use a separate user for backups if you run `pnpm db:backup` from another machine (`read` is
   enough). Use long random passwords or X.509/AWS IAM authentication, and rotate them.
 - **TLS** is always on with Atlas (`mongodb+srv://`); never add `tls=false` or
@@ -203,7 +203,7 @@ cells that a spreadsheet would treat as formulas are neutralised.
 ### Email and webhooks
 
 - The SMTP password is a vault secret. Use a relay account limited to sending.
-- Prefer channels and webhooks that verify the `Idempotency-Key` header; TriggerX may send a
+- Prefer channels and webhooks that verify the `Idempotency-Key` header; Aivanta may send a
   notification or delivery more than once after a crash (see [RELIABILITY.md](RELIABILITY.md)).
 
 ## 4. Backup and restore
@@ -231,7 +231,7 @@ cells that a spreadsheet would treat as formulas are neutralised.
 |---|---|
 | An API token | Revoke it under Settings → API tokens; check the audit log for `api_token.*` and its use |
 | A session (lost laptop) | Sign out that session under Settings → Security, or sign out everywhere else; change the password |
-| A provider API key | Rotate it at the provider, then update the connection in TriggerX |
+| A provider API key | Rotate it at the provider, then update the connection in Aivanta |
 | A webhook URL or signing secret | Rotate it on the trigger page (the old one stops working at once) |
 | The master key | Generate a new key, set the old one as previous, run `pnpm secrets:rotate`, remove the old key; then rotate the provider keys and secrets it protected |
 | The MongoDB URI | Change the database user's password in Atlas and update both `.env` files |

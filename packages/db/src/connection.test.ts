@@ -46,7 +46,7 @@ describe('createDatabase (replica set)', () => {
   });
 
   it('neutralises query-operator injection ($ne) via sanitizeFilter', async () => {
-    await db.models.SystemInfo.create({ _id: SYSTEM_INFO_ID, product: 'TriggerX', installedAt: new Date() });
+    await db.models.SystemInfo.create({ _id: SYSTEM_INFO_ID, product: 'Aivanta', installedAt: new Date() });
     // A request body like {"_id":{"$ne":"nothing"}} would match every document without sanitizing.
     const injected = JSON.parse('{"_id":{"$ne":"nothing"}}') as Record<string, unknown>;
     expect(db.mongoose.sanitizeFilter(structuredClone(injected))).toEqual({
@@ -68,14 +68,14 @@ describe('createDatabase (replica set)', () => {
       await session.withTransaction(async () => {
         await db.models.SystemInfo.updateOne(
           { _id: SYSTEM_INFO_ID },
-          { $set: { product: 'TriggerX 2' } },
+          { $set: { product: 'Aivanta 2' } },
           { session },
         );
       });
     } finally {
       await session.endSession();
     }
-    expect((await db.models.SystemInfo.findById(SYSTEM_INFO_ID))?.product).toBe('TriggerX 2');
+    expect((await db.models.SystemInfo.findById(SYSTEM_INFO_ID))?.product).toBe('Aivanta 2');
   });
 });
 

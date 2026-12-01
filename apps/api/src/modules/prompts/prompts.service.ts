@@ -7,7 +7,7 @@ import {
   PromptNotFoundError,
   PromptVersionConflictError,
   type Repositories,
-} from '@triggerx/db';
+} from '@aivanta/db';
 import type {
   CreatePrompt,
   PromptDetail,
@@ -17,8 +17,8 @@ import type {
   PromptVersion,
   RestorePromptVersion,
   SavePromptVersion,
-} from '@triggerx/shared';
-import { createPromptSchema, savePromptVersionSchema } from '@triggerx/shared';
+} from '@aivanta/shared';
+import { createPromptSchema, savePromptVersionSchema } from '@aivanta/shared';
 import type { Request } from 'express';
 import { Types } from 'mongoose';
 import { ConflictError, NotFoundError, ValidationError } from '../../errors';

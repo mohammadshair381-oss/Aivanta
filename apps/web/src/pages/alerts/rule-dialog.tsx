@@ -1,5 +1,5 @@
 // Create or edit an alert rule (P11-03): what to watch, the threshold, and where to send notices.
-import { type AlertParams, type AlertRule, type AlertType, saveAlertRuleSchema } from '@triggerx/shared';
+import { type AlertParams, type AlertRule, type AlertType, saveAlertRuleSchema } from '@aivanta/shared';
 import { useId, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -277,7 +277,7 @@ export function RuleDialog({
           <fieldset className="space-y-2">
             <legend className="text-sm font-medium">Notify</legend>
             <p className="text-xs text-muted-foreground">
-              The bell in TriggerX always shows alerts. Add channels to reach people elsewhere.
+              The bell in Aivanta always shows alerts. Add channels to reach people elsewhere.
             </p>
             {(channels.data?.items ?? []).length === 0 ? (
               <p className="text-sm text-muted-foreground">No channels yet. Add one on the Channels tab.</p>

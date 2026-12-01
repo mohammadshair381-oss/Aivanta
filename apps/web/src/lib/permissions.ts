@@ -1,4 +1,4 @@
-import type { Role } from '@triggerx/shared';
+import type { Role } from '@aivanta/shared';
 import { useMe } from './api/hooks';
 
 /**

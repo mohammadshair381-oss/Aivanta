@@ -1,5 +1,5 @@
-import { type Repositories, type UserDoc, toObjectId } from '@triggerx/db';
-import type { Role } from '@triggerx/shared';
+import { type Repositories, type UserDoc, toObjectId } from '@aivanta/db';
+import type { Role } from '@aivanta/shared';
 import type { Request, RequestHandler, Response } from 'express';
 import type { ApiConfig } from '../../config';
 import type { AuthContext } from '../../http/auth-context';

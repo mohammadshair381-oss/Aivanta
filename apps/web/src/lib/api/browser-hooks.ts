@@ -10,7 +10,7 @@ import {
   secretSummarySchema,
   sessionProfileListSchema,
   sessionProfileSchema,
-} from '@triggerx/shared';
+} from '@aivanta/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { z } from 'zod';
 import { config } from '@/config';

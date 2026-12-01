@@ -17,7 +17,7 @@ import {
   routePattern,
   saveAlertRuleSchema,
   saveChannelSchema,
-} from '@triggerx/shared';
+} from '@aivanta/shared';
 import { z } from 'zod';
 import { type AnyRoute, defineRoute, mustAuth } from '../../http/route';
 import type { AlertsService } from './alerts.service';

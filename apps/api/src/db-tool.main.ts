@@ -5,9 +5,9 @@
 //   indexes  create declared indexes and the job queue's indexes (idempotent; never drops)
 //   deploy   migrate, then indexes: safe to run on every deploy
 // In a source checkout the same steps are `pnpm db:ping`, `pnpm db:migrate` and `pnpm db:indexes`.
-import { EnvValidationError } from '@triggerx/core';
-import { createDatabase, ensureIndexes, migrations, runMigrations } from '@triggerx/db';
-import { ensureQueueIndexes } from '@triggerx/queue';
+import { EnvValidationError } from '@aivanta/core';
+import { createDatabase, ensureIndexes, migrations, runMigrations } from '@aivanta/db';
+import { ensureQueueIndexes } from '@aivanta/queue';
 import type { Db } from 'mongodb';
 import { loadApiEnv } from './env';
 
@@ -32,7 +32,7 @@ async function main() {
     {
       uri: env.MONGODB_URI,
       dbName: env.MONGODB_DB_NAME,
-      appName: 'triggerx-db-tool',
+      appName: 'aivanta-db-tool',
       connectRetries: env.MONGODB_CONNECT_RETRIES,
       serverSelectionTimeoutMS: env.MONGODB_SERVER_SELECTION_TIMEOUT_MS,
     },

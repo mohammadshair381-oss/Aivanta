@@ -3,6 +3,7 @@
 //   X-TriggerX-Timestamp: <unix seconds>
 //   X-TriggerX-Signature: sha256=<hex>
 // The timestamp bounds replay of a captured request to the tolerance window.
+// The header names keeps the TriggerX name for compatibility (docs/REBRAND.md): external senders already sign with them.
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 export const SIGNATURE_HEADER = 'x-triggerx-signature';

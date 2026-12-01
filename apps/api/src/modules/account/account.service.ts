@@ -7,8 +7,8 @@ import {
   otpauthUrl,
   totpCounter,
   verifyTotp,
-} from '@triggerx/core';
-import { type ApiTokenDoc, type Repositories, isObjectId } from '@triggerx/db';
+} from '@aivanta/core';
+import { type ApiTokenDoc, type Repositories, isObjectId } from '@aivanta/db';
 import {
   type ApiTokenInfo,
   type CreateApiToken,
@@ -16,7 +16,7 @@ import {
   type SecuritySettings,
   type SessionInfo,
   type TwoFactorStatus,
-} from '@triggerx/shared';
+} from '@aivanta/shared';
 import type { Request } from 'express';
 import type { ApiConfig } from '../../config';
 import { BadRequestError, ConflictError, NotFoundError, ServiceUnavailableError } from '../../errors';
@@ -128,7 +128,7 @@ export function createAccountService({
       if (auth.user.totpEnabledAt)
         throw new ConflictError('Two-factor sign-in is already on; turn it off first');
       const secret = generateTotpSecret();
-      return { secret, otpauthUrl: otpauthUrl('TriggerX', auth.user.email, secret) };
+      return { secret, otpauthUrl: otpauthUrl('Aivanta', auth.user.email, secret) };
     },
 
     /** Step 2: a code for that secret turns 2FA on and returns one-time recovery codes. */

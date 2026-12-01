@@ -1,6 +1,6 @@
 // Admin bootstrap command (P12-04): creates the workspace and first admin once, then does nothing.
-import type { TestDatabase } from '@triggerx/db/testing';
-import { apiRoutes } from '@triggerx/shared';
+import type { TestDatabase } from '@aivanta/db/testing';
+import { apiRoutes } from '@aivanta/shared';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 import { ZodError } from 'zod';
 import { bootstrapAdmin } from './bootstrap';
@@ -41,7 +41,7 @@ describe('admin bootstrap (P12-04)', () => {
       .find({ action: 'workspace.bootstrap' })
       .toArray();
     expect(events).toHaveLength(1);
-    expect(events[0]?.userAgent).toBe('triggerx admin:bootstrap');
+    expect(events[0]?.userAgent).toBe('aivanta admin:bootstrap');
   });
 
   it('validates the email, name, password and timezone before touching the database', async () => {

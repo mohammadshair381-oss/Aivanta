@@ -1,4 +1,4 @@
-import type { ErrorCode } from '@triggerx/shared';
+import type { ErrorCode } from '@aivanta/shared';
 
 /** Base class for errors that map to a specific HTTP response. */
 export class AppError extends Error {

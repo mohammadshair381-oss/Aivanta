@@ -3,7 +3,7 @@
 //     (covers sign-in/registration, which have no session yet).
 //  2. Synchronizer token — a cookie-authenticated request must echo the session's CSRF token in
 //     the X-CSRF-Token header. Other sites cannot read that token, so they cannot forge requests.
-import { CSRF_HEADER } from '@triggerx/shared';
+import { CSRF_HEADER } from '@aivanta/shared';
 import type { Request } from 'express';
 import { ForbiddenError } from '../errors';
 import { safeEqual } from './tokens';

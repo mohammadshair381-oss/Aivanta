@@ -3,8 +3,8 @@
 import { type ChildProcess, fork } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { type TestDatabase, childProcessEnv, createTestDatabase } from '@triggerx/db/testing';
-import { runJob } from '@triggerx/queue';
+import { type TestDatabase, childProcessEnv, createTestDatabase } from '@aivanta/db/testing';
+import { runJob } from '@aivanta/queue';
 import { Types } from 'mongoose';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { type Harness, createPrompt, prepare, queueRun, waitFor } from './test-fixtures';

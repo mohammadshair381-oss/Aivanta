@@ -1,5 +1,5 @@
-import type { UserDoc } from '@triggerx/db';
-import type { Role } from '@triggerx/shared';
+import type { UserDoc } from '@aivanta/db';
+import type { Role } from '@aivanta/shared';
 import type { Types } from 'mongoose';
 
 /** The authenticated caller, resolved from the session cookie on every request. */

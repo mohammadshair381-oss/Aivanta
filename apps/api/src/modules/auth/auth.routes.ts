@@ -7,7 +7,7 @@ import {
   registerRequestSchema,
   registrationStatusSchema,
   updateProfileRequestSchema,
-} from '@triggerx/shared';
+} from '@aivanta/shared';
 import { type AnyRoute, defineRoute, mustAuth } from '../../http/route';
 import type { AuthService } from './auth.service';
 

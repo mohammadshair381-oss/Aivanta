@@ -1,5 +1,5 @@
-import { type Repositories, type TriggerDoc, createRepositories, ensureIndexes } from '@triggerx/db';
-import { type TestDatabase, createTestDatabase } from '@triggerx/db/testing';
+import { type Repositories, type TriggerDoc, createRepositories, ensureIndexes } from '@aivanta/db';
+import { type TestDatabase, createTestDatabase } from '@aivanta/db/testing';
 import { Types } from 'mongoose';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 import { SCHEDULER_LEASE } from './scheduler';

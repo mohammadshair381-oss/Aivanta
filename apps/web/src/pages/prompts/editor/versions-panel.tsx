@@ -1,6 +1,6 @@
 // Version history (P5-05): every save is an immutable version. Compare any two versions field by
 // field, or restore one (which creates a new version, leaving history untouched).
-import { type DiffLine, type PromptDetail, type PromptSnapshot, diffLines } from '@triggerx/shared';
+import { type DiffLine, type PromptDetail, type PromptSnapshot, diffLines } from '@aivanta/shared';
 import { HistoryIcon } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
 import { toast } from 'sonner';

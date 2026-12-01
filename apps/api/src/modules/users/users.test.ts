@@ -1,5 +1,5 @@
-import type { TestDatabase } from '@triggerx/db/testing';
-import { apiRoutes, userListSchema, userSchema } from '@triggerx/shared';
+import type { TestDatabase } from '@aivanta/db/testing';
+import { apiRoutes, userListSchema, userSchema } from '@aivanta/shared';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 import {
   STRONG_PASSWORD,

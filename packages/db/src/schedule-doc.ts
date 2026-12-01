@@ -1,5 +1,5 @@
-// Stored schedule ↔ the schedule math in @triggerx/core, shared by the API and the worker.
-import { DEFAULT_SCHEDULE_POLICY, type Schedule, type SchedulePolicy } from '@triggerx/core';
+// Stored schedule ↔ the schedule math in @aivanta/core, shared by the API and the worker.
+import { DEFAULT_SCHEDULE_POLICY, type Schedule, type SchedulePolicy } from '@aivanta/core';
 import type { TriggerScheduleDoc } from './models';
 
 export function scheduleFromDoc(doc: TriggerScheduleDoc): Schedule {

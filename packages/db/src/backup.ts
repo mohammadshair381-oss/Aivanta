@@ -13,6 +13,7 @@ import type { Database } from './connection';
 const { EJSON } = mongoose.mongo.BSON;
 type Document = Record<string, unknown>;
 
+/** The backup format name keeps the TriggerX name for compatibility (docs/REBRAND.md): existing backups must stay restorable. */
 export const BACKUP_FORMAT = 'triggerx-backup/1';
 
 export interface CollectionManifest {

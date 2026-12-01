@@ -2,7 +2,7 @@
 // provider API keys, vault secrets, browser session profiles, webhook credentials and TOTP
 // secrets. Safe to re-run and to interrupt: each field is updated with compare-and-set, and values
 // already on the current key are skipped.
-import type { Keyring } from '@triggerx/core';
+import type { Keyring } from '@aivanta/core';
 import type { Types } from 'mongoose';
 import type { Database } from './connection';
 import { browserSessionAad, secretAad } from './repositories/browser';

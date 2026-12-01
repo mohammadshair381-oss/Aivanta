@@ -15,7 +15,7 @@ import {
   workflowTestRunSchema,
   workflowValidationSchema,
   workflowVersionSchema,
-} from '@triggerx/shared';
+} from '@aivanta/shared';
 import { z } from 'zod';
 import { type AnyRoute, defineRoute, mustAuth } from '../../http/route';
 import type { WorkflowsService } from './workflows.service';

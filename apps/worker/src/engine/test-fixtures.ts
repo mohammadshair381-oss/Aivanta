@@ -6,15 +6,15 @@ import {
   type TriggerDoc,
   createRepositories,
   ensureIndexes,
-} from '@triggerx/db';
-import type { TestDatabase } from '@triggerx/db/testing';
+} from '@aivanta/db';
+import type { TestDatabase } from '@aivanta/db/testing';
 import {
   type ClaimedJob,
   type JobQueue,
   createMongoJobQueue,
   ensureQueueIndexes,
   runJob,
-} from '@triggerx/queue';
+} from '@aivanta/queue';
 import type { Db } from 'mongodb';
 import { Types } from 'mongoose';
 import pino from 'pino';

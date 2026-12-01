@@ -1,5 +1,5 @@
-import type { UserDoc } from '@triggerx/db';
-import type { Role, User } from '@triggerx/shared';
+import type { UserDoc } from '@aivanta/db';
+import type { Role, User } from '@aivanta/shared';
 
 export function toUserContract(
   user: Pick<UserDoc, '_id' | 'name' | 'email' | 'status' | 'timezone' | 'createdAt' | 'lastLoginAt'>,

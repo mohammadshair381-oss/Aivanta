@@ -1,4 +1,4 @@
 {
-  "extends": "@triggerx/config/tsconfig.node.json",
+  "extends": "@aivanta/config/tsconfig.node.json",
   "include": ["src/**/*.ts", "soak/**/*.ts", "vitest.config.ts", "vitest.global-setup.ts", "tsup.config.ts"]
 }

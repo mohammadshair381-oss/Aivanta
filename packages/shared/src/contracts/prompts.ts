@@ -224,6 +224,7 @@ export const PLAYGROUND_HISTORY_LIMIT = 20;
 
 // ── Import / export ──────────────────────────────────────────────────────────────────────────
 
+/** The file format name keeps the TriggerX name for compatibility (docs/REBRAND.md): exported files must keep importing. */
 export const PROMPT_EXPORT_FORMAT = 'triggerx.prompts';
 export const PROMPT_EXPORT_SCHEMA_VERSION = 1;
 

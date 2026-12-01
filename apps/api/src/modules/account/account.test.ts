@@ -1,7 +1,7 @@
 // Phase 11 account security: sessions (P11-07), two-factor sign-in (P11-07) and personal API
 // tokens (P11-06).
-import { totpCode, totpCounter } from '@triggerx/core';
-import type { TestDatabase } from '@triggerx/db/testing';
+import { totpCode, totpCounter } from '@aivanta/core';
+import type { TestDatabase } from '@aivanta/db/testing';
 import {
   SECURITY_SETTINGS_KEY,
   apiRoutes,
@@ -12,7 +12,7 @@ import {
   sessionListSchema,
   twoFactorSetupSchema,
   twoFactorStatusSchema,
-} from '@triggerx/shared';
+} from '@aivanta/shared';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 import {
@@ -46,7 +46,7 @@ const codeAt = (secret: string, at: Date) => totpCode(secret, totpCounter(at));
 
 async function enableTwoFactor(client: TestClient, now: () => Date) {
   const setup = twoFactorSetupSchema.parse((await client.write('post', apiRoutes.twoFactorSetup)).body);
-  expect(setup.otpauthUrl).toMatch(/^otpauth:\/\/totp\/TriggerX(:|%3A)/);
+  expect(setup.otpauthUrl).toMatch(/^otpauth:\/\/totp\/Aivanta(:|%3A)/);
   const enabled = await client.write('post', apiRoutes.twoFactorEnable, {
     secret: setup.secret,
     code: codeAt(setup.secret, now()),

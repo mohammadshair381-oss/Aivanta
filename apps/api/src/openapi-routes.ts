@@ -1,8 +1,8 @@
 // Builds the API's route registry without a database connection (for the OpenAPI export).
-import { createLocalArtifactStore } from '@triggerx/core';
-import { createLogger } from '@triggerx/core/logger';
-import { createDatabase, createRepositories } from '@triggerx/db';
-import { createMongoJobQueue } from '@triggerx/queue';
+import { createLocalArtifactStore } from '@aivanta/core';
+import { createLogger } from '@aivanta/core/logger';
+import { createDatabase, createRepositories } from '@aivanta/db';
+import { createMongoJobQueue } from '@aivanta/queue';
 import type { Db } from 'mongodb';
 import { type AnyRoute } from './http/route';
 import { createApp } from './app';

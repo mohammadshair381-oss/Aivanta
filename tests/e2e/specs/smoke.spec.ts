@@ -5,7 +5,7 @@ test.describe('every route renders without console errors', () => {
   for (const route of ROUTES) {
     test(`${route.name} (${route.path})`, async ({ page }) => {
       await open(page, route.path, route.heading);
-      await expect(page).toHaveTitle(/TriggerX/);
+      await expect(page).toHaveTitle(/Aivanta/);
     });
   }
 });
@@ -95,7 +95,7 @@ test('sign in and sign out with the mock API', async ({ page }) => {
   await open(page, '/', 'Dashboard');
   await page.getByRole('button', { name: /Account menu/ }).click();
   await page.getByRole('menuitem', { name: 'Sign out' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Sign in to TriggerX' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Sign in to Aivanta' })).toBeVisible();
 
   await page.getByLabel('Email').fill('eli@example.com');
   await page.getByLabel('Password').fill('any password works in mock mode');

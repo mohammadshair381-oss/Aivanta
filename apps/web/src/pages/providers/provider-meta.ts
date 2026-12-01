@@ -1,4 +1,4 @@
-import type { ProviderErrorCategory, ProviderType } from '@triggerx/shared';
+import type { ProviderErrorCategory, ProviderType } from '@aivanta/shared';
 
 /** Provider-specific copy for the connection form. */
 export const PROVIDER_HELP: Record<ProviderType, { key: string; model: string }> = {

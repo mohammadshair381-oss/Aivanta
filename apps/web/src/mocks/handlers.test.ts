@@ -9,7 +9,7 @@ import {
   providerConnectionListSchema,
   runDetailSchema,
   triggerDetailSchema,
-} from '@triggerx/shared';
+} from '@aivanta/shared';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { apiRequest } from '@/lib/api/client';

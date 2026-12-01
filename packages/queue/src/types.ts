@@ -124,7 +124,7 @@ export function isJobStatus(value: unknown): value is JobStatus {
   return typeof value === 'string' && (JOB_STATUSES as readonly string[]).includes(value);
 }
 
-/** Job types used by TriggerX (the queue itself accepts any string). */
+/** Job types used by Aivanta (the queue itself accepts any string). */
 export const JOB_TYPES = {
   run: 'run',
   /** Browser task runs: their own lane with its own concurrency (P9-05). */

@@ -3,7 +3,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { findWorkspaceRoot } from '@triggerx/core';
+import { findWorkspaceRoot } from '@aivanta/core';
 import { buildOpenApiDocument } from './http/openapi';
 import { collectRoutes } from './openapi-routes';
 import { API_VERSION } from './version';

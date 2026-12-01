@@ -1,4 +1,4 @@
-# TriggerX CI (P12-05): install → verify (boundaries, secret scan, format, lint, typecheck, tests,
+# Aivanta CI (P12-05): install → verify (boundaries, secret scan, format, lint, typecheck, tests,
 # build, E2E) → coverage → dependency audit. Every test uses the in-memory MongoDB replica set;
 # no Atlas credentials or AI provider keys are needed or used. Committed locally; not pushed.
 name: CI
@@ -49,7 +49,7 @@ jobs:
 
       - name: Playwright system libraries and Chromium (project-local)
         run: |
-          pnpm --filter @triggerx/e2e exec playwright install-deps chromium
+          pnpm --filter @aivanta/e2e exec playwright install-deps chromium
           pnpm browsers:install
 
       - name: Verify (phase gate)

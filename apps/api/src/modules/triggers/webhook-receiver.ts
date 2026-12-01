@@ -6,11 +6,11 @@
 //   4. Idempotency-Key header → at most one run per key
 //   5. 202 Accepted with the run ID
 import { randomUUID } from 'node:crypto';
-import { SIGNATURE_HEADER, TIMESTAMP_HEADER, verifyWebhookSignature } from '@triggerx/core';
-import { FiringError, fireTrigger, type Repositories } from '@triggerx/db';
-import type { WebhookAccepted } from '@triggerx/shared';
+import { SIGNATURE_HEADER, TIMESTAMP_HEADER, verifyWebhookSignature } from '@aivanta/core';
+import { FiringError, fireTrigger, type Repositories } from '@aivanta/db';
+import type { WebhookAccepted } from '@aivanta/shared';
 import express, { type Request, type RequestHandler, Router } from 'express';
-import { type JobQueue, runJob } from '@triggerx/queue';
+import { type JobQueue, runJob } from '@aivanta/queue';
 import type { Logger } from 'pino';
 import type { ApiConfig } from '../../config';
 import { AppError, ConflictError, NotFoundError, UnauthorizedError, ValidationError } from '../../errors';

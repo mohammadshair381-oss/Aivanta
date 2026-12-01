@@ -7,20 +7,15 @@ import {
   type ResolveHost,
   SecretDecryptionError,
   UnsafeUrlError,
-} from '@triggerx/core';
+} from '@aivanta/core';
 import {
   DuplicateProviderNameError,
   isObjectId,
   type ProviderConnectionDoc,
   providerKeyAad,
   type Repositories,
-} from '@triggerx/db';
-import {
-  createProvider,
-  ProviderError,
-  type ProviderAdapter,
-  type ProviderConfig,
-} from '@triggerx/providers';
+} from '@aivanta/db';
+import { createProvider, ProviderError, type ProviderAdapter, type ProviderConfig } from '@aivanta/providers';
 import {
   CUSTOM_ENDPOINT_PROVIDERS,
   type CreateProviderConnection,
@@ -33,7 +28,7 @@ import {
   type ProviderModelsResponse,
   type ProviderTestResult,
   type UpdateProviderConnection,
-} from '@triggerx/shared';
+} from '@aivanta/shared';
 import type { Request } from 'express';
 import { Types } from 'mongoose';
 import type { ApiConfig } from '../../config';

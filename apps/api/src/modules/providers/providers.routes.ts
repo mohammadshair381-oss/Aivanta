@@ -10,7 +10,7 @@ import {
   routePattern,
   updatePricingTableSchema,
   updateProviderConnectionSchema,
-} from '@triggerx/shared';
+} from '@aivanta/shared';
 import { z } from 'zod';
 import { type AnyRoute, defineRoute, mustAuth } from '../../http/route';
 import type { PricingService } from './pricing.service';

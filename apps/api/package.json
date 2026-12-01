@@ -1,8 +1,8 @@
 {
-  "name": "@triggerx/api",
+  "name": "@aivanta/api",
   "version": "1.0.0",
   "private": true,
-  "description": "TriggerX REST API (Express 5)",
+  "description": "Aivanta REST API (Express 5)",
   "type": "module",
   "scripts": {
     "dev": "tsx watch --clear-screen=false --env-file-if-exists=.env src/main.ts",
@@ -19,11 +19,11 @@
     "@asteasolutions/zod-to-openapi": "9.1.0",
     "@google/genai": "3.6.1",
     "@node-rs/argon2": "2.2.2",
-    "@triggerx/core": "workspace:*",
-    "@triggerx/db": "workspace:*",
-    "@triggerx/providers": "workspace:*",
-    "@triggerx/queue": "workspace:*",
-    "@triggerx/shared": "workspace:*",
+    "@aivanta/core": "workspace:*",
+    "@aivanta/db": "workspace:*",
+    "@aivanta/providers": "workspace:*",
+    "@aivanta/queue": "workspace:*",
+    "@aivanta/shared": "workspace:*",
     "ajv": "8.20.0",
     "cookie-parser": "1.4.7",
     "cors": "2.8.6",
@@ -44,7 +44,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@triggerx/config": "workspace:*",
+    "@aivanta/config": "workspace:*",
     "@types/cookie-parser": "1.4.10",
     "@types/cors": "2.8.19",
     "@types/express": "5.0.6",

@@ -1,9 +1,9 @@
 // The workflow executor wired to the database (P10-05): versions, fenced per-node steps, running
 // time, secrets, the SSRF setting for HTTP and webhook nodes, and child executors for prompt and
 // browser task nodes.
-import type { Keyring, ResolveHost } from '@triggerx/core';
-import type { Repositories, RunStepDoc } from '@triggerx/db';
-import { BROWSER_NETWORK_SETTING, workflowNodeSchema } from '@triggerx/shared';
+import type { Keyring, ResolveHost } from '@aivanta/core';
+import type { Repositories, RunStepDoc } from '@aivanta/db';
+import { BROWSER_NETWORK_SETTING, workflowNodeSchema } from '@aivanta/shared';
 import type { Executor } from '../engine/executor';
 import { createSecretLoader } from '../engine/secrets';
 import { createSmtpMailer } from './mailer';

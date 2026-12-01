@@ -1,14 +1,14 @@
 // Shared setup for the scheduler integration tests: a prompt, schedule triggers and schedulers that
 // run on a fake clock against the in-memory replica set.
-import { DEFAULT_SCHEDULE_POLICY, type SchedulePolicy } from '@triggerx/core';
+import { DEFAULT_SCHEDULE_POLICY, type SchedulePolicy } from '@aivanta/core';
 import {
   type Repositories,
   type RunDoc,
   type TriggerDoc,
   type TriggerScheduleDoc,
   createRepositories,
-} from '@triggerx/db';
-import type { TestDatabase } from '@triggerx/db/testing';
+} from '@aivanta/db';
+import type { TestDatabase } from '@aivanta/db/testing';
 import { Types } from 'mongoose';
 import pino from 'pino';
 import { DEFAULT_SCHEDULER_CONFIG, type Scheduler, type SchedulerConfig, createScheduler } from './scheduler';

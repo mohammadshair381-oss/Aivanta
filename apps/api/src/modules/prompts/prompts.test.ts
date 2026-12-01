@@ -1,11 +1,11 @@
-import type { TestDatabase } from '@triggerx/db/testing';
+import type { TestDatabase } from '@aivanta/db/testing';
 import {
   type CreatePrompt,
   type PromptDetail,
   type PromptExportFile,
   type ProviderConnection,
   apiRoutes,
-} from '@triggerx/shared';
+} from '@aivanta/shared';
 import type { Express } from 'express';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 import {
@@ -431,7 +431,7 @@ describe('import and export (P5-09)', () => {
 
     const single = await admin.get(`${apiRoutes.promptExport}?ids=${a.id}`);
     expect(single.status).toBe(200);
-    expect(single.headers['content-disposition']).toMatch(/attachment; filename="triggerx-prompts-/);
+    expect(single.headers['content-disposition']).toMatch(/attachment; filename="aivanta-prompts-/);
     const file = single.body as PromptExportFile;
     expect(file).toMatchObject({ format: 'triggerx.prompts', schemaVersion: 1 });
     expect(file.prompts[0]?.settings.connection).toEqual({ name: 'Mock', type: 'mock' });

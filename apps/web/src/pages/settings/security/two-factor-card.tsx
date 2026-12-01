@@ -1,6 +1,6 @@
 // Two-factor sign-in (P11-07): set up an authenticator app, keep recovery codes, turn it off, and
 // (admins) require it for every member.
-import type { TwoFactorSetup } from '@triggerx/shared';
+import type { TwoFactorSetup } from '@aivanta/shared';
 import { CopyIcon, ShieldCheckIcon } from 'lucide-react';
 import { useId, useState } from 'react';
 import { toast } from 'sonner';
@@ -59,7 +59,7 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void 
           variant="outline"
           size="sm"
           onClick={() =>
-            saveBlob(new Blob([`${text}\n`], { type: 'text/plain' }), 'triggerx-recovery-codes.txt')
+            saveBlob(new Blob([`${text}\n`], { type: 'text/plain' }), 'aivanta-recovery-codes.txt')
           }
         >
           Download
@@ -281,7 +281,7 @@ export function TwoFactorCard() {
       <CardContent className="space-y-5">
         {status.data?.requiredByWorkspace && !status.data.enabled ? (
           <p role="status" className="rounded-md border border-amber-500/50 bg-amber-500/10 p-3 text-sm">
-            Your workspace requires two-factor sign-in. Set it up to keep using TriggerX.
+            Your workspace requires two-factor sign-in. Set it up to keep using Aivanta.
           </p>
         ) : null}
         {codes ? (

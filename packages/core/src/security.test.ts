@@ -48,8 +48,8 @@ describe('TOTP (P11-07)', () => {
   });
 
   it('builds the authenticator URL and one-time recovery codes', () => {
-    expect(otpauthUrl('TriggerX', 'ada@example.com', 'ABC')).toBe(
-      'otpauth://totp/TriggerX%3Aada%40example.com?secret=ABC&issuer=TriggerX&algorithm=SHA1&digits=6&period=30',
+    expect(otpauthUrl('Aivanta', 'ada@example.com', 'ABC')).toBe(
+      'otpauth://totp/Aivanta%3Aada%40example.com?secret=ABC&issuer=Aivanta&algorithm=SHA1&digits=6&period=30',
     );
     const codes = generateRecoveryCodes();
     expect(codes).toHaveLength(10);

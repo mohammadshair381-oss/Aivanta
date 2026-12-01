@@ -1,8 +1,8 @@
 // Settings → Pricing (P4-08): the editable table used to estimate costs. Stored as one workspace
 // setting; prices are USD per million tokens and costs are computed as integer micro-USD.
-import type { Repositories } from '@triggerx/db';
-import { DEFAULT_PRICING } from '@triggerx/providers';
-import type { PricingTable, UpdatePricingTable } from '@triggerx/shared';
+import type { Repositories } from '@aivanta/db';
+import { DEFAULT_PRICING } from '@aivanta/providers';
+import type { PricingTable, UpdatePricingTable } from '@aivanta/shared';
 import type { Request } from 'express';
 import type { AuthContext } from '../../http/auth-context';
 import type { AuditLog } from '../audit';

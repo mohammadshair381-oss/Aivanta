@@ -1,6 +1,6 @@
-import { signWebhookBody } from '@triggerx/core';
-import type { TestDatabase } from '@triggerx/db/testing';
-import { type WebhookCredentials, apiRoutes } from '@triggerx/shared';
+import { signWebhookBody } from '@aivanta/core';
+import type { TestDatabase } from '@aivanta/db/testing';
+import { type WebhookCredentials, apiRoutes } from '@aivanta/shared';
 import type { Express } from 'express';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';

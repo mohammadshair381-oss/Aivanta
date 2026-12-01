@@ -1,5 +1,5 @@
 // A node on the canvas: type, name, problems (P10-04), live run status (P10-09), and its exits.
-import type { WorkflowNodeType } from '@triggerx/shared';
+import type { WorkflowNodeType } from '@aivanta/shared';
 import { Handle, type NodeProps, Position } from '@xyflow/react';
 import {
   ArrowLeftRightIcon,
@@ -102,7 +102,7 @@ function WorkflowNodeView({ data, selected }: NodeProps<FlowNode>) {
             aria-label="May run again after a crash"
             className="mt-0.5 size-3.5 shrink-0 text-muted-foreground"
           >
-            <title>Leaves TriggerX; it can run more than once after a crash or retry</title>
+            <title>Leaves Aivanta; it can run more than once after a crash or retry</title>
           </RotateCcwIcon>
         ) : null}
       </div>

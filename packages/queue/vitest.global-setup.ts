@@ -1,4 +1,4 @@
-import { startTestReplSet } from '@triggerx/db/testing';
+import { startTestReplSet } from '@aivanta/db/testing';
 import type { TestProject } from 'vitest/node';
 
 export default async function setup(project: TestProject) {

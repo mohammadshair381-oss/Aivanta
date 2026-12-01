@@ -1,13 +1,13 @@
 // JSON import/export of prompts (P5-09). Files carry a format name and schema version; connections
 // are referenced by name and type because IDs differ between installations.
-import type { Repositories } from '@triggerx/db';
+import type { Repositories } from '@aivanta/db';
 import {
   PROMPT_EXPORT_FORMAT,
   PROMPT_EXPORT_SCHEMA_VERSION,
   type PromptExportFile,
   type PromptImportResult,
   type PromptSnapshot,
-} from '@triggerx/shared';
+} from '@aivanta/shared';
 import type { Request } from 'express';
 import { NotFoundError, ValidationError } from '../../errors';
 import type { AuthContext } from '../../http/auth-context';

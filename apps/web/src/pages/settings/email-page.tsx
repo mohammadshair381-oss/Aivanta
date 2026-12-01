@@ -1,6 +1,6 @@
 // Settings → Email (P10-02, admins): the SMTP server workflow notify steps send email through.
 // The password is a stored secret, picked by name, so it is never shown or sent back.
-import type { EmailSettings } from '@triggerx/shared';
+import type { EmailSettings } from '@aivanta/shared';
 import { useId, useState } from 'react';
 import { toast } from 'sonner';
 import { ErrorState, PageSkeleton } from '@/components/common/states';
@@ -128,7 +128,7 @@ function EmailForm({ initial }: { initial: EmailSettings }) {
             <Input
               id={ids.from}
               value={value.from}
-              placeholder="TriggerX <bot@example.com>"
+              placeholder="Aivanta <bot@example.com>"
               onChange={(e) => set('from', e.target.value)}
             />
           </div>

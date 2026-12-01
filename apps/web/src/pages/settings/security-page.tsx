@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { PASSWORD_MIN_LENGTH, changePasswordRequestSchema } from '@triggerx/shared';
+import { PASSWORD_MIN_LENGTH, changePasswordRequestSchema } from '@aivanta/shared';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';

@@ -17,7 +17,7 @@ describe('cliConfigFromEnv', () => {
         MONGODB_URI: 'mongodb+srv://u:p@cluster0.example.mongodb.net',
         MONGODB_DB_NAME: 'tx',
       }),
-    ).toMatchObject({ dbName: 'tx', connectRetries: 1, appName: 'triggerx-cli' });
+    ).toMatchObject({ dbName: 'tx', connectRetries: 1, appName: 'aivanta-cli' });
   });
 });
 

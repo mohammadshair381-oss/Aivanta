@@ -1,7 +1,7 @@
 // `pnpm admin:bootstrap` (P12-04): see ./bootstrap.ts. Reads the same .env as the API.
 import { text } from 'node:stream/consumers';
-import { EnvValidationError } from '@triggerx/core';
-import { createDatabase, createRepositories } from '@triggerx/db';
+import { EnvValidationError } from '@aivanta/core';
+import { createDatabase, createRepositories } from '@aivanta/db';
 import { ZodError } from 'zod';
 import { bootstrapAdmin } from './bootstrap';
 import { configFromEnv } from './config';
@@ -32,7 +32,7 @@ async function main() {
   const db = createDatabase({
     uri: env.MONGODB_URI,
     dbName: env.MONGODB_DB_NAME,
-    appName: 'triggerx-bootstrap',
+    appName: 'aivanta-bootstrap',
     connectRetries: env.MONGODB_CONNECT_RETRIES,
     serverSelectionTimeoutMS: env.MONGODB_SERVER_SELECTION_TIMEOUT_MS,
   });

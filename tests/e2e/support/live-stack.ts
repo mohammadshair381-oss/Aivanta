@@ -1,12 +1,12 @@
-// Starts the real TriggerX stack for the "live" E2E project: an in-memory MongoDB replica set,
+// Starts the real Aivanta stack for the "live" E2E project: an in-memory MongoDB replica set,
 // the real API process (src/main.ts) and a live-mode production build of the web app.
 import { type ChildProcess, fork, spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { generateMasterKey } from '@triggerx/core';
-import { childProcessEnv, startTestReplSet } from '@triggerx/db/testing';
+import { generateMasterKey } from '@aivanta/core';
+import { childProcessEnv, startTestReplSet } from '@aivanta/db/testing';
 
 export const LIVE_API_PORT = 4010;
 export const LIVE_WEB_PORT = 5175;

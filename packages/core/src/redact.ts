@@ -9,7 +9,7 @@ export function redactConnectionString(uri: string): string {
 }
 
 /**
- * Well-known secret shapes (P11-09): bearer tokens, provider API keys, TriggerX API tokens and
+ * Well-known secret shapes (P11-09): bearer tokens, provider API keys, Aivanta API tokens and
  * session tokens, private keys and AWS access keys. Applied to everything that is stored or logged
  * as free text (run logs, error messages).
  */

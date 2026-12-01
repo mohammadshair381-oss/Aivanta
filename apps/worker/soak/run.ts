@@ -14,9 +14,9 @@ import { randomBytes } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { generateMasterKey } from '@triggerx/core';
-import { createDatabase } from '@triggerx/db';
-import { childProcessEnv, startTestReplSet } from '@triggerx/db/testing';
+import { generateMasterKey } from '@aivanta/core';
+import { createDatabase } from '@aivanta/db';
+import { childProcessEnv, startTestReplSet } from '@aivanta/db/testing';
 import { finalWorkloadChecks, setupFinalWorkload } from './final-workload';
 
 const FINAL = process.env.SOAK_FINAL === '1';

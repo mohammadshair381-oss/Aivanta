@@ -1,5 +1,5 @@
 // Step 5: name the trigger and check every choice before saving.
-import type { PromptVariable } from '@triggerx/shared';
+import type { PromptVariable } from '@aivanta/shared';
 import { type ReactNode, useMemo } from 'react';
 import { type UseFormReturn, useWatch } from 'react-hook-form';
 import { SwitchField, TextField } from '@/components/common/form-fields';

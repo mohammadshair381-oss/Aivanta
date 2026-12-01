@@ -37,10 +37,10 @@ export function createOpenAiAdapter(config: ProviderConfig): ProviderAdapter {
     // Local OpenAI-compatible servers often ignore the key, but the SDK requires a value.
     apiKey: config.apiKey || 'not-required',
     baseURL,
-    // Retries and timeouts are owned by TriggerX (deadline here, retry policy in the run engine).
+    // Retries and timeouts are owned by Aivanta (deadline here, retry policy in the run engine).
     maxRetries: 0,
     timeout: 10 * 60_000,
-    defaultHeaders: config.type === 'openrouter' ? { 'X-Title': 'TriggerX' } : undefined,
+    defaultHeaders: config.type === 'openrouter' ? { 'X-Title': 'Aivanta' } : undefined,
     ...(config.fetch && config.type !== 'openai' ? { fetch: config.fetch } : {}),
   });
   // The official API uses max_completion_tokens; compatible servers still expect max_tokens.

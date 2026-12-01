@@ -8,7 +8,7 @@ importers:
 
   .:
     devDependencies:
-      '@triggerx/config':
+      '@aivanta/config':
         specifier: workspace:*
         version: link:packages/config
       '@vitest/coverage-v8':
@@ -26,6 +26,21 @@ importers:
 
   apps/api:
     dependencies:
+      '@aivanta/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@aivanta/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@aivanta/providers':
+        specifier: workspace:*
+        version: link:../../packages/providers
+      '@aivanta/queue':
+        specifier: workspace:*
+        version: link:../../packages/queue
+      '@aivanta/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       '@anthropic-ai/sdk':
         specifier: 1.14.0
         version: 1.14.0(zod@4.6.7)
@@ -38,21 +53,6 @@ importers:
       '@node-rs/argon2':
         specifier: 2.2.2
         version: 2.2.2
-      '@triggerx/core':
-        specifier: workspace:*
-        version: link:../../packages/core
-      '@triggerx/db':
-        specifier: workspace:*
-        version: link:../../packages/db
-      '@triggerx/providers':
-        specifier: workspace:*
-        version: link:../../packages/providers
-      '@triggerx/queue':
-        specifier: workspace:*
-        version: link:../../packages/queue
-      '@triggerx/shared':
-        specifier: workspace:*
-        version: link:../../packages/shared
       ajv:
         specifier: 8.20.0
         version: 8.20.0
@@ -108,7 +108,7 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
-      '@triggerx/config':
+      '@aivanta/config':
         specifier: workspace:*
         version: link:../../packages/config
       '@types/cookie-parser':
@@ -153,6 +153,12 @@ importers:
 
   apps/web:
     dependencies:
+      '@aivanta/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@aivanta/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       '@codemirror/lang-json':
         specifier: 6.0.2
         version: 6.0.2
@@ -171,12 +177,6 @@ importers:
       '@tanstack/react-query':
         specifier: 5.108.4
         version: 5.108.4(@types/react@19.3.3)(react@19.3.1)
-      '@triggerx/core':
-        specifier: workspace:*
-        version: link:../../packages/core
-      '@triggerx/shared':
-        specifier: workspace:*
-        version: link:../../packages/shared
       '@uiw/react-codemirror':
         specifier: 4.25.13
         version: 4.25.13(@babel/runtime@7.29.16)(@codemirror/autocomplete@6.20.4)(@codemirror/language@6.13.1)(@codemirror/lint@6.9.8)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/theme-one-dark@6.1.3)(@codemirror/view@6.44.2)(codemirror@6.0.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -232,15 +232,15 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
+      '@aivanta/config':
+        specifier: workspace:*
+        version: link:../../packages/config
       '@testing-library/react':
         specifier: 16.3.3
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@testing-library/user-event':
         specifier: 14.6.13
         version: 14.6.13(@testing-library/dom@10.4.2)
-      '@triggerx/config':
-        specifier: workspace:*
-        version: link:../../packages/config
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
@@ -274,27 +274,27 @@ importers:
 
   apps/worker:
     dependencies:
+      '@aivanta/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@aivanta/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@aivanta/providers':
+        specifier: workspace:*
+        version: link:../../packages/providers
+      '@aivanta/queue':
+        specifier: workspace:*
+        version: link:../../packages/queue
+      '@aivanta/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       '@anthropic-ai/sdk':
         specifier: 1.14.0
         version: 1.14.0(zod@4.6.7)
       '@google/genai':
         specifier: 3.6.1
         version: 3.6.1
-      '@triggerx/core':
-        specifier: workspace:*
-        version: link:../../packages/core
-      '@triggerx/db':
-        specifier: workspace:*
-        version: link:../../packages/db
-      '@triggerx/providers':
-        specifier: workspace:*
-        version: link:../../packages/providers
-      '@triggerx/queue':
-        specifier: workspace:*
-        version: link:../../packages/queue
-      '@triggerx/shared':
-        specifier: workspace:*
-        version: link:../../packages/shared
       ajv:
         specifier: 8.20.0
         version: 8.20.0
@@ -335,7 +335,7 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
-      '@triggerx/config':
+      '@aivanta/config':
         specifier: workspace:*
         version: link:../../packages/config
       '@types/node':
@@ -427,7 +427,7 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
-      '@triggerx/config':
+      '@aivanta/config':
         specifier: workspace:*
         version: link:../config
       '@types/luxon':
@@ -448,7 +448,7 @@ importers:
 
   packages/db:
     dependencies:
-      '@triggerx/core':
+      '@aivanta/core':
         specifier: workspace:*
         version: link:../core
       mongoose:
@@ -458,7 +458,7 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
-      '@triggerx/config':
+      '@aivanta/config':
         specifier: workspace:*
         version: link:../config
       '@types/node':
@@ -492,7 +492,7 @@ importers:
         specifier: 7.65.0
         version: 7.65.0(google-auth-library@10.9.1)(undici@8.14.0)(ws@8.23.1)(zod@4.6.7)
     devDependencies:
-      '@triggerx/config':
+      '@aivanta/config':
         specifier: workspace:*
         version: link:../config
       '@types/node':
@@ -520,10 +520,10 @@ importers:
         specifier: 7.9.1
         version: 7.9.1(socks@2.8.11)
     devDependencies:
-      '@triggerx/config':
+      '@aivanta/config':
         specifier: workspace:*
         version: link:../config
-      '@triggerx/db':
+      '@aivanta/db':
         specifier: workspace:*
         version: link:../db
       '@types/node':
@@ -545,7 +545,7 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
-      '@triggerx/config':
+      '@aivanta/config':
         specifier: workspace:*
         version: link:../config
       '@types/node':
@@ -563,21 +563,21 @@ importers:
 
   tests/e2e:
     devDependencies:
+      '@aivanta/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@aivanta/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@aivanta/db':
+        specifier: workspace:*
+        version: link:../../packages/db
       '@axe-core/playwright':
         specifier: 4.14.1
         version: 4.14.1(playwright-core@1.65.1)
       '@playwright/test':
         specifier: 1.65.1
         version: 1.65.1
-      '@triggerx/config':
-        specifier: workspace:*
-        version: link:../../packages/config
-      '@triggerx/core':
-        specifier: workspace:*
-        version: link:../../packages/core
-      '@triggerx/db':
-        specifier: workspace:*
-        version: link:../../packages/db
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4

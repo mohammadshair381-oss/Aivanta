@@ -6,7 +6,7 @@ import {
   type PromptVariable,
   type SaveBrowserTask,
   browserStepSchema,
-} from '@triggerx/shared';
+} from '@aivanta/shared';
 import { z } from 'zod';
 
 const isInt = (text: string, min: number, max: number) => {

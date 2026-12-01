@@ -1,5 +1,5 @@
 import os from 'node:os';
-import { envHelpers, parseEnv, parseMasterKey } from '@triggerx/core';
+import { envHelpers, parseEnv, parseMasterKey } from '@aivanta/core';
 import { z } from 'zod';
 
 const masterKey = z.string().refine(
@@ -22,6 +22,7 @@ export const workerEnvSchema = z
     LOG_LEVEL: envHelpers.logLevel(),
     LOG_PRETTY: envHelpers.boolean(false),
     MONGODB_URI: envHelpers.mongoUri(),
+    // The default database name keeps the TriggerX name for compatibility (docs/REBRAND.md): existing development data lives there.
     MONGODB_DB_NAME: envHelpers.mongoDbName('triggerx_dev'),
     MONGODB_MAX_POOL_SIZE: envHelpers.positiveInt(20),
     MONGODB_SERVER_SELECTION_TIMEOUT_MS: envHelpers.positiveInt(10_000),
@@ -59,7 +60,7 @@ export const workerEnvSchema = z
     ALERT_EVALUATION_INTERVAL_MS: z.coerce.number().int().min(5_000).max(3_600_000).default(60_000),
     /** Bearer token for GET /metrics on the health port; without it /metrics relies on the localhost binding. */
     WORKER_METRICS_TOKEN: z.string().min(24, 'must be at least 24 characters').optional(),
-    /** Same keys as apps/api: needed to decrypt stored provider API keys. */
+    /** Same keys as apps/api: needed to decrypt stored provider API keys. The TRIGGERX_ prefix keeps the TriggerX name for compatibility (docs/REBRAND.md). */
     TRIGGERX_MASTER_KEY: masterKey.optional(),
     TRIGGERX_MASTER_KEY_PREVIOUS: z
       .string()

@@ -1,5 +1,5 @@
 // Error envelopes shared by every mock handler module.
-import type { ApiError, ErrorCode } from '@triggerx/shared';
+import type { ApiError, ErrorCode } from '@aivanta/shared';
 import { HttpResponse } from 'msw';
 import type { z } from 'zod';
 

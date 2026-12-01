@@ -1,4 +1,6 @@
-# TriggerX — Project Roadmap
+# Aivanta — Project Roadmap
+
+> Aivanta was built under the name TriggerX; the phases and acceptance criteria below are unchanged by the rename (2026-12-01, [REBRAND.md](REBRAND.md)).
 
 This document is the **source of truth for scope**. Each phase lists its goal, what is in and out of scope, deliverables, and numbered acceptance criteria (`P<phase>-<nn>`). `docs/PROGRESS.md` tracks the same criterion IDs. Development rules, the architecture, the delivery guarantees and approval boundaries are in `CLAUDE.md`.
 

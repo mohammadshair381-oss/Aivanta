@@ -1,7 +1,7 @@
 // The trigger wizard (P6-11): when → what → inputs → policies → review. New triggers walk the
 // steps in order; an existing trigger opens with every step reachable and can be saved from any.
 import { zodResolver } from '@hookform/resolvers/zod';
-import type { TriggerDetail } from '@triggerx/shared';
+import type { TriggerDetail } from '@aivanta/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { CheckIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';

@@ -4,8 +4,8 @@
 //
 //   BOOTSTRAP_ADMIN_EMAIL=… BOOTSTRAP_ADMIN_NAME=… pnpm admin:bootstrap   (password on stdin)
 //   or set BOOTSTRAP_ADMIN_PASSWORD (avoid: it ends up in shell history and process lists).
-import { PASSWORD_MIN_LENGTH, isValidTimezone } from '@triggerx/shared';
-import type { Repositories } from '@triggerx/db';
+import { PASSWORD_MIN_LENGTH, isValidTimezone } from '@aivanta/shared';
+import type { Repositories } from '@aivanta/db';
 import { z } from 'zod';
 import type { PasswordHasher } from './modules/auth/passwords';
 
@@ -54,7 +54,7 @@ export async function bootstrapAdmin(
       targetType: 'workspace',
       targetId: workspaceId,
       ip: null,
-      userAgent: 'triggerx admin:bootstrap',
+      userAgent: 'aivanta admin:bootstrap',
       metadata: { via: 'cli' },
     },
   );

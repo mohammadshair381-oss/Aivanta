@@ -1,6 +1,6 @@
 // Prometheus metrics for the worker (P11-02), served on the local health port.
-import { MetricsRegistry } from '@triggerx/core';
-import type { JobQueue } from '@triggerx/queue';
+import { MetricsRegistry } from '@aivanta/core';
+import type { JobQueue } from '@aivanta/queue';
 import type { Engine } from '../engine/engine';
 import type { Scheduler } from '../scheduler/scheduler';
 

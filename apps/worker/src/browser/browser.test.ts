@@ -3,12 +3,12 @@
 import { type ChildProcess, fork } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Keyring, createLocalArtifactStore, generateMasterKey } from '@triggerx/core';
-import { type BrowserTaskSnapshotDoc, type RunDoc, secretAad } from '@triggerx/db';
-import { type TestDatabase, createTestDatabase } from '@triggerx/db/testing';
-import { JOB_TYPES, runJob } from '@triggerx/queue';
-import type { BrowserStepInput } from '@triggerx/shared';
-import { browserStepSchema } from '@triggerx/shared';
+import { Keyring, createLocalArtifactStore, generateMasterKey } from '@aivanta/core';
+import { type BrowserTaskSnapshotDoc, type RunDoc, secretAad } from '@aivanta/db';
+import { type TestDatabase, createTestDatabase } from '@aivanta/db/testing';
+import { JOB_TYPES, runJob } from '@aivanta/queue';
+import type { BrowserStepInput } from '@aivanta/shared';
+import { browserStepSchema } from '@aivanta/shared';
 import { Types } from 'mongoose';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { createEngine, type Engine } from '../engine/engine';

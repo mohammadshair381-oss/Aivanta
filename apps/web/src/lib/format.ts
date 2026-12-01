@@ -1,4 +1,4 @@
-import type { RunStatus, RunSummary, TargetType, TriggerType } from '@triggerx/shared';
+import type { RunStatus, RunSummary, TargetType, TriggerType } from '@aivanta/shared';
 import { formatDistanceToNowStrict } from 'date-fns';
 
 export function formatDuration(ms: number | null | undefined): string {

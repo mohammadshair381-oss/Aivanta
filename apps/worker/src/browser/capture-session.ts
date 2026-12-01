@@ -5,9 +5,9 @@
 // It uses apps/worker/.env (database and TRIGGERX_MASTER_KEY) and the default workspace. It only
 // opens the URL you give it; nothing is automated on that site.
 import { parseArgs } from 'node:util';
-import type { Keyring } from '@triggerx/core';
-import { type Repositories, browserSessionAad } from '@triggerx/db';
-import type { StorageState } from '@triggerx/shared';
+import type { Keyring } from '@aivanta/core';
+import { type Repositories, browserSessionAad } from '@aivanta/db';
+import type { StorageState } from '@aivanta/shared';
 import { Types } from 'mongoose';
 import { type Browser, chromium } from 'playwright';
 

@@ -1,7 +1,7 @@
 // Decrypting stored secrets on the worker (browser tasks, Phase 9; workflows, Phase 10). Values
 // are bound to their workspace and name by the encryption's associated data.
-import type { Keyring } from '@triggerx/core';
-import { type Repositories, secretAad } from '@triggerx/db';
+import type { Keyring } from '@aivanta/core';
+import { type Repositories, secretAad } from '@aivanta/db';
 import { ExecutionError } from './executor';
 
 /** `{{ secrets.NAME }}` references in any text or JSON. */

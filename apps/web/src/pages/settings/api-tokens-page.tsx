@@ -1,6 +1,6 @@
 // Settings → API tokens (P11-06): personal tokens for scripts and CI. A token acts as you, limited
 // to its scopes; it is shown once, stored only as a hash, and can expire or be revoked.
-import { type ApiTokenInfo, createApiTokenSchema } from '@triggerx/shared';
+import { type ApiTokenInfo, createApiTokenSchema } from '@aivanta/shared';
 import { CopyIcon, KeyRoundIcon, PlusIcon } from 'lucide-react';
 import { useId, useState } from 'react';
 import { toast } from 'sonner';

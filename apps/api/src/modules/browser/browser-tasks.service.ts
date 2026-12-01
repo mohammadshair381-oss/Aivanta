@@ -1,7 +1,7 @@
 // Browser tasks (P9-02, P9-10, P9-11): versioned definitions, archive, and test runs. Test runs are
 // ordinary queued runs (the API never drives a browser itself); the worker executes them.
 import { randomUUID } from 'node:crypto';
-import { type ResolveHost, UnsafeUrlError, assertSafeUrl } from '@triggerx/core';
+import { type ResolveHost, UnsafeUrlError, assertSafeUrl } from '@aivanta/core';
 import {
   ArchivedError,
   type BrowserTaskDoc,
@@ -10,8 +10,8 @@ import {
   type Repositories,
   VersionConflictError,
   isObjectId,
-} from '@triggerx/db';
-import { type JobQueue, runJob } from '@triggerx/queue';
+} from '@aivanta/db';
+import { type JobQueue, runJob } from '@aivanta/queue';
 import {
   type BrowserTaskDetail,
   type BrowserTaskSummary,
@@ -19,7 +19,7 @@ import {
   type SaveBrowserTask,
   browserTestRunSchema,
   saveBrowserTaskSchema,
-} from '@triggerx/shared';
+} from '@aivanta/shared';
 import type { Request } from 'express';
 import { Types } from 'mongoose';
 import { ConflictError, NotFoundError, ValidationError } from '../../errors';
@@ -27,7 +27,7 @@ import type { AuthContext } from '../../http/auth-context';
 import type { AuditLog } from '../audit';
 import { toRunSummary } from '../triggers/mapping';
 
-import { BROWSER_NETWORK_SETTING } from '@triggerx/shared';
+import { BROWSER_NETWORK_SETTING } from '@aivanta/shared';
 
 interface Deps {
   repos: Repositories;

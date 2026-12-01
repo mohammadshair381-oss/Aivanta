@@ -75,8 +75,8 @@ export default defineConfig({
   ],
   webServer: {
     command:
-      'pnpm --filter @triggerx/web exec vite build --outDir dist-e2e --emptyOutDir && ' +
-      `pnpm --filter @triggerx/web exec vite preview --outDir dist-e2e --port ${PORT} --strictPort --bypass-lock`,
+      'pnpm --filter @aivanta/web exec vite build --outDir dist-e2e --emptyOutDir && ' +
+      `pnpm --filter @aivanta/web exec vite preview --outDir dist-e2e --port ${PORT} --strictPort --bypass-lock`,
     url: BASE_URL,
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,

@@ -13,9 +13,9 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { chromium } from '@playwright/test';
-import { generateMasterKey } from '@triggerx/core';
-import { createDatabase } from '@triggerx/db';
-import { childProcessEnv, startTestReplSet } from '@triggerx/db/testing';
+import { generateMasterKey } from '@aivanta/core';
+import { createDatabase } from '@aivanta/db';
+import { childProcessEnv, startTestReplSet } from '@aivanta/db/testing';
 
 const DURATION_S = Number(process.env.PERF_SECONDS ?? 60);
 const VUS = Number(process.env.PERF_VUS ?? 50);

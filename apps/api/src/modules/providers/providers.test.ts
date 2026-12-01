@@ -1,11 +1,11 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Writable } from 'node:stream';
-import type { ResolveHost } from '@triggerx/core';
-import { createLogger } from '@triggerx/core/logger';
-import { providerKeyAad } from '@triggerx/db';
-import type { TestDatabase } from '@triggerx/db/testing';
-import { apiRoutes, type ProviderConnection, type ProviderTestResult } from '@triggerx/shared';
+import type { ResolveHost } from '@aivanta/core';
+import { createLogger } from '@aivanta/core/logger';
+import { providerKeyAad } from '@aivanta/db';
+import type { TestDatabase } from '@aivanta/db/testing';
+import { apiRoutes, type ProviderConnection, type ProviderTestResult } from '@aivanta/shared';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 import { DEFAULT_PROVIDER_SETTINGS } from '../../config';
 import {

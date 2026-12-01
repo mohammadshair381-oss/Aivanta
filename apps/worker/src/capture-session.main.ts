@@ -1,8 +1,8 @@
 // Entry point of `pnpm browser:capture-session` (see src/browser/capture-session.ts).
 // Must come first: Playwright reads its browser location when it is first imported.
 import './playwright-path';
-import { Keyring } from '@triggerx/core';
-import { createDatabase, createRepositories } from '@triggerx/db';
+import { Keyring } from '@aivanta/core';
+import { createDatabase, createRepositories } from '@aivanta/db';
 import {
   captureState,
   parseCaptureArgs,

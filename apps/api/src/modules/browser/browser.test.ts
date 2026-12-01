@@ -1,16 +1,16 @@
 // Phase 9 API: browser tasks and versions, test runs on the browser lane, triggers that run them,
 // the secrets vault, session profiles, artifacts (authenticated, workspace-scoped) and the admin
 // network setting.
-import type { ResolveHost } from '@triggerx/core';
-import type { TestDatabase } from '@triggerx/db/testing';
-import type { JobQueue } from '@triggerx/queue';
+import type { ResolveHost } from '@aivanta/core';
+import type { TestDatabase } from '@aivanta/db/testing';
+import type { JobQueue } from '@aivanta/queue';
 import {
   type BrowserTaskDetail,
   type FiringResult,
   type RunDetail,
   type SaveBrowserTask,
   apiRoutes,
-} from '@triggerx/shared';
+} from '@aivanta/shared';
 import type { Express } from 'express';
 import { Types } from 'mongoose';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';

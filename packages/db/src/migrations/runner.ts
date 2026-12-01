@@ -1,4 +1,4 @@
-import { redactText } from '@triggerx/core';
+import { redactText } from '@aivanta/core';
 import type { Database } from '../connection';
 import { type DbLogger, silentLogger } from '../logger';
 

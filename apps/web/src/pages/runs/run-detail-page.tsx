@@ -1,4 +1,4 @@
-import type { RunDetail } from '@triggerx/shared';
+import type { RunDetail } from '@aivanta/shared';
 import { AlertTriangleIcon, CircleStopIcon, InboxIcon, RotateCwIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';

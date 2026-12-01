@@ -1,15 +1,9 @@
 // Phase 11 worker monitoring: alert rules (P11-03), notification sends (P11-04), /ready (P11-13)
 // and /metrics (P11-02).
-import {
-  type Repositories,
-  createRepositories,
-  ensureIndexes,
-  migrations,
-  runMigrations,
-} from '@triggerx/db';
-import { type TestDatabase, createTestDatabase } from '@triggerx/db/testing';
-import { type JobQueue, createMongoJobQueue, ensureQueueIndexes } from '@triggerx/queue';
-import { readinessSchema } from '@triggerx/shared';
+import { type Repositories, createRepositories, ensureIndexes, migrations, runMigrations } from '@aivanta/db';
+import { type TestDatabase, createTestDatabase } from '@aivanta/db/testing';
+import { type JobQueue, createMongoJobQueue, ensureQueueIndexes } from '@aivanta/queue';
+import { readinessSchema } from '@aivanta/shared';
 import type { Db } from 'mongodb';
 import { Types } from 'mongoose';
 import pino from 'pino';
@@ -348,7 +342,7 @@ describe('notifier (P11-04)', () => {
     });
     const { job } = await notification('email', { to: ['ops@example.com'] });
     await notifier.send(job);
-    expect(sent).toEqual([{ to: ['ops@example.com'], subject: '[TriggerX] Alert: X', text: 'It broke' }]);
+    expect(sent).toEqual([{ to: ['ops@example.com'], subject: '[Aivanta] Alert: X', text: 'It broke' }]);
   });
 });
 

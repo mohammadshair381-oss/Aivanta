@@ -8,7 +8,7 @@ import { parseWebEnv } from './src/env.ts';
 /** Production builds carry a Content-Security-Policy (P11-08); the dev server needs inline HMR code. */
 function cspPlugin(apiUrl: string): Plugin {
   return {
-    name: 'triggerx-csp',
+    name: 'aivanta-csp',
     apply: 'build',
     // Right after <meta charset>, so the policy applies before any script or style is read.
     transformIndexHtml: (html) =>

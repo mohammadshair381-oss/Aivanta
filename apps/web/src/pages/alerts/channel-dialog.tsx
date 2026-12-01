@@ -1,6 +1,6 @@
 // Add or edit a notification channel (P11-04): the in-app bell, a Slack/Discord/generic webhook,
 // or email through the workspace SMTP server.
-import { type Channel, type SaveChannel, saveChannelSchema } from '@triggerx/shared';
+import { type Channel, type SaveChannel, saveChannelSchema } from '@aivanta/shared';
 import { useId, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';

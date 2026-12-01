@@ -3,8 +3,8 @@
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createDatabase, createReadinessCheck, isReady } from '@triggerx/db';
-import { childProcessEnv, testDbName } from '@triggerx/db/testing';
+import { createDatabase, createReadinessCheck, isReady } from '@aivanta/db';
+import { childProcessEnv, testDbName } from '@aivanta/db/testing';
 import { afterAll, describe, expect, inject, it } from 'vitest';
 
 const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');

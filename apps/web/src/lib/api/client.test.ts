@@ -1,4 +1,4 @@
-import { apiRoutes, runListSchema } from '@triggerx/shared';
+import { apiRoutes, runListSchema } from '@aivanta/shared';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
@@ -30,7 +30,7 @@ describe('apiRequest', () => {
     server.use(http.get(apiUrl(apiRoutes.runs), () => HttpResponse.error()));
     const error = await apiRequest(apiRoutes.runs, runListSchema).catch((err: unknown) => err);
     expect(error).toMatchObject({ code: 'network_error' });
-    expect(describeError(error)).toMatch(/Could not reach the TriggerX API/);
+    expect(describeError(error)).toMatch(/Could not reach the Aivanta API/);
   });
 
   it('builds query strings without empty values', () => {

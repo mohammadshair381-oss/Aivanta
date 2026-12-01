@@ -1,8 +1,8 @@
 // The trigger wizard's form model: text-friendly fields (numbers, dates in the schedule's timezone,
 // header lines) converted to and from the API's trigger input.
-import { validateInputMapping } from '@triggerx/core/input-mapping';
-import { checkCron, isValidTimezone, utcToWallTime, wallTimeToUtc } from '@triggerx/core/schedule';
-import { coerceValue } from '@triggerx/core/template';
+import { validateInputMapping } from '@aivanta/core/input-mapping';
+import { checkCron, isValidTimezone, utcToWallTime, wallTimeToUtc } from '@aivanta/core/schedule';
+import { coerceValue } from '@aivanta/core/template';
 import {
   DEFAULT_RETRY_POLICY,
   DEFAULT_TIMEOUT_SECONDS,
@@ -17,7 +17,7 @@ import {
   misfirePolicySchema,
   scheduleKindSchema,
   triggerTypeSchema,
-} from '@triggerx/shared';
+} from '@aivanta/shared';
 import { z } from 'zod';
 
 export const INTERVAL_UNITS = { seconds: 1, minutes: 60, hours: 3_600, days: 86_400 } as const;

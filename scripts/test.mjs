@@ -13,9 +13,9 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const turbo = path.join(root, 'scripts', 'turbo.mjs');
 const extra = process.argv.slice(2);
 const groups = [
-  ['--concurrency=4', '--filter=!@triggerx/web', '--filter=!@triggerx/worker'],
-  ['--filter=@triggerx/web'],
-  ['--filter=@triggerx/worker'],
+  ['--concurrency=4', '--filter=!@aivanta/web', '--filter=!@aivanta/worker'],
+  ['--filter=@aivanta/web'],
+  ['--filter=@aivanta/worker'],
 ];
 for (const filters of groups) {
   const result = spawnSync(process.execPath, [turbo, 'run', 'test', ...filters, ...extra], {

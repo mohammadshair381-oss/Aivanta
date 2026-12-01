@@ -9,8 +9,8 @@ import {
   createGuardedFetch,
   renderPrompt,
   validateJsonOutput,
-} from '@triggerx/core';
-import { type Repositories, providerKeyAad } from '@triggerx/db';
+} from '@aivanta/core';
+import { type Repositories, providerKeyAad } from '@aivanta/db';
 import {
   DEFAULT_PRICING,
   type ModelPrice,
@@ -19,8 +19,8 @@ import {
   type ProviderConfig,
   createProvider,
   estimateCostMicroUsd,
-} from '@triggerx/providers';
-import { ALLOW_PRIVATE_PROVIDERS_SETTING } from '@triggerx/shared';
+} from '@aivanta/providers';
+import { ALLOW_PRIVATE_PROVIDERS_SETTING } from '@aivanta/shared';
 import {
   type ExecutionContext,
   ExecutionError,

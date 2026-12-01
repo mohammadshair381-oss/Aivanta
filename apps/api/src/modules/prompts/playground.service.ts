@@ -1,8 +1,8 @@
 // Render preview (P5-06) and playground (P5-07, P5-08). The playground is the API's second and
 // last interactive provider call (CLAUDE.md §2.3.6): user-initiated, rate-limited, 60 s hard timeout.
-import { renderPrompt, validateJsonOutput } from '@triggerx/core';
-import { type PlaygroundRunDoc, type Repositories, toObjectId } from '@triggerx/db';
-import { estimateCostMicroUsd, ProviderError, type GenerateResult } from '@triggerx/providers';
+import { renderPrompt, validateJsonOutput } from '@aivanta/core';
+import { type PlaygroundRunDoc, type Repositories, toObjectId } from '@aivanta/db';
+import { estimateCostMicroUsd, ProviderError, type GenerateResult } from '@aivanta/providers';
 import {
   PLAYGROUND_HISTORY_LIMIT,
   type PlaygroundRequest,
@@ -12,7 +12,7 @@ import {
   type RenderPreviewRequest,
   playgroundRequestSchema,
   renderPreviewRequestSchema,
-} from '@triggerx/shared';
+} from '@aivanta/shared';
 import type { ApiConfig } from '../../config';
 import { BadRequestError, ConflictError, ValidationError } from '../../errors';
 import type { AuthContext } from '../../http/auth-context';

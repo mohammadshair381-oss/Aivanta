@@ -1,5 +1,5 @@
-import type { TestDatabase } from '@triggerx/db/testing';
-import { apiErrorSchema, apiHealthSchema } from '@triggerx/shared';
+import type { TestDatabase } from '@aivanta/db/testing';
+import { apiErrorSchema, apiHealthSchema } from '@aivanta/shared';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { WEB_ORIGIN, buildTestApp, openTestDatabase } from './test-helpers';

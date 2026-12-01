@@ -14,7 +14,7 @@ import {
   type SessionInfo,
   type User,
   runStatusSchema,
-} from '@triggerx/shared';
+} from '@aivanta/shared';
 
 const iso = (ms: number) => new Date(ms).toISOString();
 const MIN = 60_000;
@@ -373,7 +373,7 @@ export function createSecurityFixtures(nowMs: number, users: User[], triggerIds:
         id: 'ntf_4',
         kind: 'test',
         title: 'Test notification for "In-app"',
-        message: `${eli?.name ?? 'Someone'} sent this test from TriggerX. If you can read it, the channel works.`,
+        message: `${eli?.name ?? 'Someone'} sent this test from Aivanta. If you can read it, the channel works.`,
         read: true,
         createdAt: iso(nowMs - 5 * DAY),
       },

@@ -1,4 +1,4 @@
-import { DuplicateEmailError, type Repositories, isObjectId } from '@triggerx/db';
+import { DuplicateEmailError, type Repositories, isObjectId } from '@aivanta/db';
 import type {
   CreateUserRequest,
   ResetPasswordRequest,
@@ -6,7 +6,7 @@ import type {
   UpdateUserRequest,
   User,
   WorkspaceSettings,
-} from '@triggerx/shared';
+} from '@aivanta/shared';
 import type { Request } from 'express';
 import { BadRequestError, ConflictError, NotFoundError } from '../../errors';
 import type { AuthContext } from '../../http/auth-context';

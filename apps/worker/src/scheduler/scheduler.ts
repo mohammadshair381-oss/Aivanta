@@ -3,12 +3,12 @@
 //  - Leadership is a lease in `locks` with a fencing token (P7-01). Every tick renews it; a
 //    standby takes it once it expires.
 //  - Each tick reads due triggers by `nextDueAt` (P7-02), plans the slots (misfires, max runs,
-//    completion — @triggerx/core `planSlots`) and then, per trigger, creates the slot runs and
+//    completion — @aivanta/core `planSlots`) and then, per trigger, creates the slot runs and
 //    advances `nextFireAt` with a compare-and-set.
 //  - With transactions (replica sets, Atlas) both writes and a lease check commit together.
 //    Without them the runs are created first and the advance follows; a crash in between is
 //    harmless because the unique slot index turns the retry into "already created" (P7-03).
-import { DEFAULT_MISFIRE_GRACE_SECONDS, type SlotPlan, dueAtFor, planSlots } from '@triggerx/core';
+import { DEFAULT_MISFIRE_GRACE_SECONDS, type SlotPlan, dueAtFor, planSlots } from '@aivanta/core';
 import {
   type Database,
   FiringError,
@@ -20,8 +20,8 @@ import {
   prepareRun,
   scheduleFromDoc,
   schedulePolicyFromDoc,
-} from '@triggerx/db';
-import { type JobQueue, runJob } from '@triggerx/queue';
+} from '@aivanta/db';
+import { type JobQueue, runJob } from '@aivanta/queue';
 import type { Logger } from 'pino';
 
 export const SCHEDULER_LEASE = 'scheduler';

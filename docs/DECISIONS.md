@@ -392,3 +392,20 @@ Nothing outside `packages/queue` would change.
 - One API process serves about 200 requests/s on the build laptop. A no-pause 50-user load therefore saturates it, while a realistic 50-user load (about 1 s between a user's requests) stays far under the 150 ms p95 budget (worst p95 24.6 ms). The owner decided (D6, 2026-11-30) that P12-10's virtual users pause about 1 s between requests; `pnpm perf` uses that model by default, and the no-pause numbers are reported as capacity (scale with more API instances and a dedicated database for heavier loads).
 - A change to "require 2FA" made on another API instance takes up to 5 s to apply.
 - Container images need a first real build before they are relied on (`docker compose build`).
+
+## ADR-029 — Rename the product from TriggerX to Aivanta
+
+**Status:** Accepted (2026-12-01)
+
+**Context.** The owner renamed the product to **Aivanta** ("Your AI. Your workflows. Your schedule. Automatically.") after the v1.0.0 release. The rename must not change behaviour, API routes, schemas or stored data, must keep Git history and the `v1.0.0` tag, and must not break existing installations or integrations.
+
+**Decision.**
+- Every name a person reads becomes Aivanta: the dashboard (with a new logo mark and favicon), documentation, the OpenAPI title, deployment files (Compose project and image names, PM2 process names), MongoDB `appName` labels, outbound User-Agents, email alert subjects, the OpenRouter app title, the 2FA issuer for new enrolments, and download file names.
+- The private workspace packages move from `@triggerx/*` to `@aivanta/*` (a mechanical rename of imports and filters; the lockfile differs only by the scope and key order).
+- Identifiers that something outside the code depends on keep the TriggerX name: `TRIGGERX_*` environment variables, the `triggerx_dev` default database, the `X-TriggerX-*` webhook signature headers, the `triggerx_` metric prefix, the `triggerx.prompts` / `triggerx.workflow` / `triggerx-backup/1` formats, `source: 'triggerx'` in notification bodies, the `tx_session` cookie and `tx_pat_` token prefix, browser storage keys, and the `systemInfo` value written by the applied migration 0001. `docs/REBRAND.md` lists each one with the reason and what a later migration would need; code comments at each definition point there.
+- Historical records keep the old name: phase evidence in PROGRESS.md, earlier ADRs (which refer to the packages as `@triggerx/*`), the reports' findings, earlier screenshot folders, Git history and the tag.
+
+**Consequences.**
+- Existing env files, data, exports, backups, webhook senders, sessions, API tokens and dashboards keep working with no migration.
+- A few visible traces of the old name remain by design: the webhook header names in the trigger's webhook panel, `TRIGGERX_*` in setup docs, and "TriggerX" in authenticator apps for 2FA enrolments made before the rename.
+- Mail filters on `[TriggerX]`, User-Agent allow-lists, PM2 process names and the Compose project name change for anyone who used them (upgrade notes in `docs/REBRAND.md` §3).

@@ -1,8 +1,8 @@
 import { timingSafeEqual } from 'node:crypto';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { PROMETHEUS_CONTENT_TYPE } from '@triggerx/core';
-import type { Readiness, WorkerHealth } from '@triggerx/shared';
+import { PROMETHEUS_CONTENT_TYPE } from '@aivanta/core';
+import type { Readiness, WorkerHealth } from '@aivanta/shared';
 
 export interface HealthServer {
   port: number;

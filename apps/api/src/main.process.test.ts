@@ -2,8 +2,8 @@
 import { type ChildProcess, fork } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { childProcessEnv, testDbName } from '@triggerx/db/testing';
-import { apiErrorSchema, apiHealthSchema } from '@triggerx/shared';
+import { childProcessEnv, testDbName } from '@aivanta/db/testing';
+import { apiErrorSchema, apiHealthSchema } from '@aivanta/shared';
 import { describe, expect, inject, it } from 'vitest';
 
 const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');

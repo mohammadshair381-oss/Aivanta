@@ -1,5 +1,5 @@
-import { InvalidIdError } from '@triggerx/db';
-import type { ApiError, ErrorCode } from '@triggerx/shared';
+import { InvalidIdError } from '@aivanta/db';
+import type { ApiError, ErrorCode } from '@aivanta/shared';
 import type { ErrorRequestHandler, RequestHandler } from 'express';
 import { ZodError } from 'zod';
 import { AppError, NotFoundError } from '../errors';

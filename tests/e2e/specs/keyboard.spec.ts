@@ -23,7 +23,7 @@ test.describe('keyboard access', () => {
     ['/triggers/new', 'New trigger'],
     ['/providers', 'Providers'],
     ['/settings/appearance', 'Settings'],
-    ['/login', 'Sign in to TriggerX'],
+    ['/login', 'Sign in to Aivanta'],
   ] as const) {
     test(`every focus stop is visible on ${path}`, async ({ page }) => {
       await open(page, path, heading);

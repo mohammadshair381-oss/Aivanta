@@ -1,4 +1,4 @@
-import { envHelpers, parseEnv, parseMasterKey } from '@triggerx/core';
+import { envHelpers, parseEnv, parseMasterKey } from '@aivanta/core';
 import { z } from 'zod';
 
 /** Validates a master key without ever echoing it in the error message. */
@@ -24,6 +24,7 @@ export const apiEnvSchema = z
     LOG_LEVEL: envHelpers.logLevel(),
     LOG_PRETTY: envHelpers.boolean(false),
     MONGODB_URI: envHelpers.mongoUri(),
+    // The default database name keeps the TriggerX name for compatibility (docs/REBRAND.md): existing development data lives there.
     MONGODB_DB_NAME: envHelpers.mongoDbName('triggerx_dev'),
     MONGODB_MAX_POOL_SIZE: envHelpers.positiveInt(20),
     MONGODB_SERVER_SELECTION_TIMEOUT_MS: envHelpers.positiveInt(10_000),
@@ -46,7 +47,10 @@ export const apiEnvSchema = z
     LOGIN_LOCKOUT_MINUTES: envHelpers.positiveInt(15),
     /** Browser run screenshots and HTML snapshots, shared with the worker (default: <project>/.data/artifacts). */
     ARTIFACTS_DIR: z.string().min(1).optional(),
-    /** Current key for encrypting secrets at rest (AES-256-GCM). Required in production. */
+    /**
+     * Current key for encrypting secrets at rest (AES-256-GCM). Required in production.
+     * The TRIGGERX_ prefix keeps the TriggerX name for compatibility (docs/REBRAND.md): existing env files and deployments set it.
+     */
     TRIGGERX_MASTER_KEY: masterKey.optional(),
     /** Older keys still needed to decrypt records not yet rotated (comma-separated). */
     TRIGGERX_MASTER_KEY_PREVIOUS: z

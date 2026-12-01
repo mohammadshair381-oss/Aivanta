@@ -93,7 +93,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       host,
       port,
     });
-    console.log(`TriggerX web on http://${host}:${bound}`);
+    console.log(`Aivanta web on http://${host}:${bound}`);
     const stop = () => void close().then(() => process.exit(0));
     process.on('SIGINT', stop);
     process.on('SIGTERM', stop);

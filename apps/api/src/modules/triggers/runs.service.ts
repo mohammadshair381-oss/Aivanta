@@ -1,10 +1,10 @@
 // Runs (Phases 6 and 8): list and detail, cancel and re-run. Execution itself happens in the
 // worker; the API only changes run state through the same compare-and-set transitions.
 import { randomUUID } from 'node:crypto';
-import { type Repositories, isObjectId } from '@triggerx/db';
-import { type JobQueue, runJob } from '@triggerx/queue';
+import { type Repositories, isObjectId } from '@aivanta/db';
+import { type JobQueue, runJob } from '@aivanta/queue';
 import type { Types } from 'mongoose';
-import type { RunDetail, RunListQuery, RunSummary, TriggerType } from '@triggerx/shared';
+import type { RunDetail, RunListQuery, RunSummary, TriggerType } from '@aivanta/shared';
 import type { Request } from 'express';
 import { ConflictError, NotFoundError } from '../../errors';
 import type { AuthContext } from '../../http/auth-context';

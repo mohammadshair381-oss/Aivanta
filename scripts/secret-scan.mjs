@@ -19,8 +19,8 @@ const RULES = [
   ['Google API key', /\bAIza[0-9A-Za-z_-]{35}\b/],
   ['Stripe key', /\b[rs]k_live_[0-9A-Za-z]{20,}/],
   ['MongoDB URI with credentials', /mongodb(?:\+srv)?:\/\/[^\s:@/"'`]+:[^\s@/"'`]+@[^\s"'`]+/],
-  ['TriggerX master key', /\b[a-z0-9-]{1,32}:[A-Za-z0-9+/]{43}=/],
-  ['TriggerX API token', /\btx_pat_[A-Za-z0-9_-]{40,}/],
+  ['Aivanta master key', /\b[a-z0-9-]{1,32}:[A-Za-z0-9+/]{43}=/],
+  ['Aivanta API token', /\btx_pat_[A-Za-z0-9_-]{40,}/],
 ];
 
 /** Placeholder credentials used in docs and examples. */

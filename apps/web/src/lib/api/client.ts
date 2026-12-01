@@ -1,4 +1,4 @@
-import { CSRF_HEADER, type ErrorCode, apiErrorSchema } from '@triggerx/shared';
+import { CSRF_HEADER, type ErrorCode, apiErrorSchema } from '@aivanta/shared';
 import type { z } from 'zod';
 import { config } from '@/config';
 import { getCsrfToken } from './session';
@@ -60,7 +60,7 @@ async function send(path: string, options: RequestOptions): Promise<Response> {
     throw new ApiRequestError(
       0,
       'network_error',
-      'Could not reach the TriggerX API. Check that it is running.',
+      'Could not reach the Aivanta API. Check that it is running.',
     );
   }
 }

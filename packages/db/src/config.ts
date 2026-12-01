@@ -4,7 +4,7 @@ import { z } from 'zod';
 export const dbConfigSchema = z.object({
   uri: z.string().min(1),
   dbName: z.string().min(1),
-  appName: z.string().min(1).default('triggerx'),
+  appName: z.string().min(1).default('aivanta'),
   maxPoolSize: z.number().int().positive().default(20),
   minPoolSize: z.number().int().nonnegative().default(0),
   serverSelectionTimeoutMS: z.number().int().positive().default(10_000),

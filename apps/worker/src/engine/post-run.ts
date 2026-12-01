@@ -11,9 +11,9 @@ import {
   createGuardedFetch,
   renderTemplate,
   unsafeUrlCause,
-} from '@triggerx/core';
-import { FiringError, type Repositories, type RunDoc, type TriggerDoc, fireTrigger } from '@triggerx/db';
-import { type ClaimedJob, JOB_TYPES, type JobQueue, runJob } from '@triggerx/queue';
+} from '@aivanta/core';
+import { FiringError, type Repositories, type RunDoc, type TriggerDoc, fireTrigger } from '@aivanta/db';
+import { type ClaimedJob, JOB_TYPES, type JobQueue, runJob } from '@aivanta/queue';
 import type { Logger } from 'pino';
 import type { EngineConfig } from './engine';
 
@@ -194,7 +194,7 @@ export function createPostRunHandlers(deps: PostRunDependencies) {
             'content-type': action?.bodyTemplate ? 'text/plain; charset=utf-8' : 'application/json',
             ...headers,
             'idempotency-key': delivery.idempotencyKey,
-            'user-agent': 'TriggerX-Webhook/1.0',
+            'user-agent': 'Aivanta-Webhook/1.0',
           },
           body,
         });

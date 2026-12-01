@@ -1,5 +1,5 @@
 // Step 1: what makes the trigger fire — and, for schedules, a live preview of when.
-import type { ScheduleKind, TriggerType } from '@triggerx/shared';
+import type { ScheduleKind, TriggerType } from '@aivanta/shared';
 import { CalendarClockIcon, HandIcon, LinkIcon, WebhookIcon } from 'lucide-react';
 import { useId, useMemo } from 'react';
 import { Controller, type UseFormReturn, useWatch } from 'react-hook-form';
@@ -28,7 +28,7 @@ export const TYPE_CHOICES = [
   {
     value: 'manual',
     label: 'Run by hand',
-    description: 'Start it from TriggerX or the API when you need it.',
+    description: 'Start it from Aivanta or the API when you need it.',
     icon: HandIcon,
   },
   {
@@ -183,7 +183,7 @@ function ScheduleFields({ form }: { form: UseFormReturn<TriggerFormValues> }) {
             label="If runs are missed"
             className="sm:col-span-2"
             options={MISFIRE_CHOICES}
-            description="For example while TriggerX was stopped."
+            description="For example while Aivanta was stopped."
           />
           {values.misfirePolicy === 'catch_up' ? (
             <TextField

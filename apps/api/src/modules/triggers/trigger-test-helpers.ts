@@ -1,6 +1,6 @@
 // Shared fixtures for the trigger API tests.
-import type { ResolveHost } from '@triggerx/core';
-import { type PromptDetail, type TriggerDetail, type TriggerInput, apiRoutes } from '@triggerx/shared';
+import type { ResolveHost } from '@aivanta/core';
+import { type PromptDetail, type TriggerDetail, type TriggerInput, apiRoutes } from '@aivanta/shared';
 import { expect } from 'vitest';
 import type { TestClient } from '../../test-helpers';
 

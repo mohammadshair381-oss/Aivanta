@@ -1,7 +1,7 @@
 // Validation and mapping of prompt content, shared by save, restore, import and the playground.
-import { analyzeVariables, checkJsonSchema, parseTemplate, variableUses } from '@triggerx/core';
-import type { PromptDoc, PromptSnapshotDoc, PromptVersionDoc, ProviderConnectionDoc } from '@triggerx/db';
-import { toObjectId } from '@triggerx/db';
+import { analyzeVariables, checkJsonSchema, parseTemplate, variableUses } from '@aivanta/core';
+import type { PromptDoc, PromptSnapshotDoc, PromptVersionDoc, ProviderConnectionDoc } from '@aivanta/db';
+import { toObjectId } from '@aivanta/db';
 import type {
   PromptContent,
   PromptDetail,
@@ -10,7 +10,7 @@ import type {
   PromptVersion,
   PromptVersionSummary,
   TemplateIssue,
-} from '@triggerx/shared';
+} from '@aivanta/shared';
 import { ValidationError } from '../../errors';
 
 export interface FieldIssue {

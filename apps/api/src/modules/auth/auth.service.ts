@@ -4,8 +4,8 @@ import {
   type Repositories,
   type UserDoc,
   totpAad,
-} from '@triggerx/db';
-import { hashRecoveryCode, verifyTotp } from '@triggerx/core';
+} from '@aivanta/db';
+import { hashRecoveryCode, verifyTotp } from '@aivanta/core';
 import {
   type ChangePasswordRequest,
   type LoginRequest,
@@ -15,7 +15,7 @@ import {
   type Role,
   SECURITY_SETTINGS_KEY,
   type UpdateProfileRequest,
-} from '@triggerx/shared';
+} from '@aivanta/shared';
 import type { Request, Response } from 'express';
 import type { ApiConfig } from '../../config';
 import {

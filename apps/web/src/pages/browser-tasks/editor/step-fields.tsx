@@ -1,5 +1,5 @@
 // The fields of one browser step (P9-03, P9-04), bound to `steps.<index>` of the editor form.
-import type { BrowserStep, Selector } from '@triggerx/shared';
+import type { BrowserStep, Selector } from '@aivanta/shared';
 import { useId } from 'react';
 import { Controller, type UseFormReturn, useWatch } from 'react-hook-form';
 import { FieldError } from '@/components/ui/field';

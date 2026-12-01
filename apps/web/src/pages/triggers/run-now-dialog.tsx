@@ -1,5 +1,5 @@
 // "Run now" (P6-08): fire a trigger by hand, optionally overriding its mapped inputs for this run.
-import type { TriggerSummary } from '@triggerx/shared';
+import type { TriggerSummary } from '@aivanta/shared';
 import { PlayIcon } from 'lucide-react';
 import { type ReactNode, useId, useState } from 'react';
 import { useNavigate } from 'react-router';

@@ -2,12 +2,12 @@
 import { PROJECT_ROOT } from './playwright-path';
 import os from 'node:os';
 import path from 'node:path';
-import { EnvValidationError, Keyring, createLocalArtifactStore } from '@triggerx/core';
-import { createLogger } from '@triggerx/core/logger';
-import { DatabaseConnectionError, createDatabase, createRepositories } from '@triggerx/db';
+import { EnvValidationError, Keyring, createLocalArtifactStore } from '@aivanta/core';
+import { createLogger } from '@aivanta/core/logger';
+import { DatabaseConnectionError, createDatabase, createRepositories } from '@aivanta/db';
 import { loadWorkerEnv } from './env';
 import { WORKER_VERSION } from './version';
-import { createMongoJobQueue, ensureQueueIndexes } from '@triggerx/queue';
+import { createMongoJobQueue, ensureQueueIndexes } from '@aivanta/queue';
 import type { Db } from 'mongodb';
 import { createEngine } from './engine/engine';
 import { createMaintenance } from './engine/maintenance';
@@ -46,7 +46,7 @@ const db = createDatabase(
   {
     uri: env.MONGODB_URI,
     dbName: env.MONGODB_DB_NAME,
-    appName: `triggerx-worker-${env.WORKER_ID}`,
+    appName: `aivanta-worker-${env.WORKER_ID}`,
     maxPoolSize: env.MONGODB_MAX_POOL_SIZE,
     serverSelectionTimeoutMS: env.MONGODB_SERVER_SELECTION_TIMEOUT_MS,
     connectRetries: env.MONGODB_CONNECT_RETRIES,

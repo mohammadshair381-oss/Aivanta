@@ -1,5 +1,5 @@
-import type { TestDatabase } from '@triggerx/db/testing';
-import { type RunDetail, type TriggerDetail, apiRoutes } from '@triggerx/shared';
+import type { TestDatabase } from '@aivanta/db/testing';
+import { type RunDetail, type TriggerDetail, apiRoutes } from '@aivanta/shared';
 import type { Express } from 'express';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 import {

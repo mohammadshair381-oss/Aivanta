@@ -2,9 +2,9 @@
 // generic JSON body, or an email through the workspace SMTP server. Each notification is its own
 // queued job: retried on network errors and 5xx/429 answers, recorded on the notification, and
 // (for test sends) on the channel. At-least-once: a crash after sending may send it again.
-import { type ResolveHost, createGuardedFetch, redactText, unsafeUrlCause } from '@triggerx/core';
-import type { NotificationChannelDoc, NotificationDoc, Repositories } from '@triggerx/db';
-import type { ClaimedJob, JobQueue } from '@triggerx/queue';
+import { type ResolveHost, createGuardedFetch, redactText, unsafeUrlCause } from '@aivanta/core';
+import type { NotificationChannelDoc, NotificationDoc, Repositories } from '@aivanta/db';
+import type { ClaimedJob, JobQueue } from '@aivanta/queue';
 import type { Logger } from 'pino';
 import type { Mailer } from '../workflows/nodes';
 
@@ -36,6 +36,7 @@ export function webhookBody(format: NotificationChannelDoc['config']['format'], 
   if (format === 'slack') return { text };
   if (format === 'discord') return { content: text.slice(0, 2_000) };
   return {
+    // Receivers may filter on this field; its value keeps the TriggerX name for compatibility (docs/REBRAND.md).
     source: 'triggerx',
     kind: n.kind,
     title: n.title,
@@ -60,7 +61,7 @@ export function createNotifier(deps: NotifierDependencies) {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
-          'user-agent': 'TriggerX-Notifier',
+          'user-agent': 'Aivanta-Notifier',
           'idempotency-key': n._id.toString(),
         },
         body: JSON.stringify(webhookBody(channel.config.format, n)),
@@ -87,7 +88,7 @@ export function createNotifier(deps: NotifierDependencies) {
     try {
       await deps.mailer.send(
         ctx,
-        { to, subject: `[TriggerX] ${n.title}`, text: n.message },
+        { to, subject: `[Aivanta] ${n.title}`, text: n.message },
         AbortSignal.timeout(60_000),
       );
     } catch (err) {

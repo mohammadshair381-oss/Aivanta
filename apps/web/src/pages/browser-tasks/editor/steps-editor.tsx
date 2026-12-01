@@ -1,6 +1,6 @@
 // The step list (P9-11): drag a step by its handle to reorder (or use the move buttons from the
 // keyboard), expand a step to edit it, add steps of any type.
-import { BROWSER_STEP_TYPES, type BrowserStep } from '@triggerx/shared';
+import { BROWSER_STEP_TYPES, type BrowserStep } from '@aivanta/shared';
 import {
   ArrowDownIcon,
   ArrowUpIcon,

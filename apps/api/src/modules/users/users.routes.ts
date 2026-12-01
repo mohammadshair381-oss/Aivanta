@@ -8,7 +8,7 @@ import {
   userListSchema,
   userSchema,
   workspaceSettingsSchema,
-} from '@triggerx/shared';
+} from '@aivanta/shared';
 import { z } from 'zod';
 import { type AnyRoute, defineRoute, mustAuth } from '../../http/route';
 import type { UsersService } from './users.service';

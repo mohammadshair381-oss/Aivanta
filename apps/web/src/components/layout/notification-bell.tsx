@@ -1,5 +1,5 @@
 // The in-app notification center (P11-04): alert and recovery notices for the workspace.
-import type { Notification } from '@triggerx/shared';
+import type { Notification } from '@aivanta/shared';
 import { BellIcon, CheckCheckIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';

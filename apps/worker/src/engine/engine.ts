@@ -8,9 +8,9 @@
 //
 // A job whose lease is lost (stall, crash) is recovered by the maintenance loop and executed
 // again by any worker: at-least-once delivery, with every attempt recorded (CLAUDE.md §2.6).
-import { type ResolveHost, isTerminalRunState, retryDelayMs } from '@triggerx/core';
-import type { Repositories, RunDoc } from '@triggerx/db';
-import { type ClaimedJob, JOB_TYPES, type JobQueue } from '@triggerx/queue';
+import { type ResolveHost, isTerminalRunState, retryDelayMs } from '@aivanta/core';
+import type { Repositories, RunDoc } from '@aivanta/db';
+import { type ClaimedJob, JOB_TYPES, type JobQueue } from '@aivanta/queue';
 import type { Logger } from 'pino';
 import { type ExecutionLog, ExecutionError, type Executor, RetryLaterError } from './executor';
 import { createPostRunHandlers } from './post-run';

@@ -1,4 +1,4 @@
-// Parser for TriggerX prompt templates (P5-02). The language is deliberately tiny and data-only:
+// Parser for Aivanta prompt templates (P5-02). The language is deliberately tiny and data-only:
 //
 //   text {{ path }} text {{ path | filter | filter("arg") }}   \{{ is a literal "{{"
 //

@@ -1,7 +1,7 @@
 // Phase 10 API: workflows with versions and save-time validation, duplicate, JSON import/export,
 // templates, test runs, triggers that run workflows, RBAC, audit, and the admin email setting.
-import type { TestDatabase } from '@triggerx/db/testing';
-import type { JobQueue } from '@triggerx/queue';
+import type { TestDatabase } from '@aivanta/db/testing';
+import type { JobQueue } from '@aivanta/queue';
 import {
   type FiringResult,
   type RunDetail,
@@ -9,7 +9,7 @@ import {
   type WorkflowDetail,
   type WorkflowNodeType,
   apiRoutes,
-} from '@triggerx/shared';
+} from '@aivanta/shared';
 import type { Express } from 'express';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 import {

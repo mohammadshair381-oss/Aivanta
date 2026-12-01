@@ -1,7 +1,7 @@
 // Settings → Pricing (P4-08): the editable price table behind cost estimates. Prices are USD per
 // million tokens; costs are estimates, and models without a price show an unknown cost (never $0).
 import { zodResolver } from '@hookform/resolvers/zod';
-import { PROVIDER_LABELS, type ProviderType, providerTypeSchema } from '@triggerx/shared';
+import { PROVIDER_LABELS, type ProviderType, providerTypeSchema } from '@aivanta/shared';
 import { PlusIcon, Trash2Icon } from 'lucide-react';
 import { useEffect } from 'react';
 import { Controller, type UseFormReturn, useFieldArray, useForm } from 'react-hook-form';

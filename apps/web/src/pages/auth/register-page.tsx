@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { PASSWORD_MIN_LENGTH, registerRequestSchema } from '@triggerx/shared';
+import { PASSWORD_MIN_LENGTH, registerRequestSchema } from '@aivanta/shared';
 import { LockIcon } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router';
@@ -40,7 +40,7 @@ export function RegisterPage() {
     }
   });
 
-  const heading = <h1 className="sr-only">Create a TriggerX account</h1>;
+  const heading = <h1 className="sr-only">Create an Aivanta account</h1>;
 
   if (status.isPending) return <PageSkeleton />;
   if (status.error) {
@@ -79,7 +79,7 @@ export function RegisterPage() {
       <CardHeader>
         {heading}
         <CardTitle className="text-xl">
-          {status.data.bootstrap ? 'Set up TriggerX' : 'Create an account'}
+          {status.data.bootstrap ? 'Set up Aivanta' : 'Create an account'}
         </CardTitle>
         <CardDescription>
           {status.data.bootstrap

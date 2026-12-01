@@ -6,7 +6,7 @@ import {
   type PromptVariable,
   outputFormatSchema,
   promptVariableSchema,
-} from '@triggerx/shared';
+} from '@aivanta/shared';
 import { z } from 'zod';
 
 const optionalNumber = (label: string, max: number, integer = false) =>

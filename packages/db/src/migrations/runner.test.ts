@@ -33,6 +33,7 @@ describe('runMigrations', () => {
     expect(first).toEqual({ applied: ids, alreadyApplied: [] });
 
     const info = await db.models.SystemInfo.findById(SYSTEM_INFO_ID).lean();
+    // Migration 0001 was applied under the former name and applied migrations are never edited.
     expect(info?.product).toBe('TriggerX');
 
     const second = await runMigrations(db, migrations);

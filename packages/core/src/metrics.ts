@@ -98,6 +98,7 @@ export class Histogram extends Metric {
   }
 }
 
+/** Series are prefixed `triggerx_`; the prefix keeps the TriggerX name for compatibility (docs/REBRAND.md): dashboards and alert rules query it. */
 export class MetricsRegistry {
   private metrics: Metric[] = [];
   constructor(private readonly prefix = 'triggerx_') {}

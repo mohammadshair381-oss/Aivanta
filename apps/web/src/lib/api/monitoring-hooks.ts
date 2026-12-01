@@ -13,7 +13,7 @@ import {
   channelSchema,
   monitoringOverviewSchema,
   notificationListSchema,
-} from '@triggerx/shared';
+} from '@aivanta/shared';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiRequest, apiRequestVoid, withQuery } from './client';
 

@@ -1,5 +1,5 @@
 // Plain-language names and descriptions for alert rule types and channels.
-import type { AlertParams, AlertType, Channel } from '@triggerx/shared';
+import type { AlertParams, AlertType, Channel } from '@aivanta/shared';
 import { formatCost } from '@/lib/format';
 
 export const ALERT_TYPE_INFO: Record<AlertType, { label: string; help: string }> = {
@@ -66,7 +66,7 @@ export const WEBHOOK_FORMAT_LABELS = { slack: 'Slack', discord: 'Discord', gener
 /** Where a channel sends, without exposing secret path segments of webhook URLs. */
 export function channelTarget(channel: Channel): string {
   const c = channel.config;
-  if (c.type === 'in_app') return 'The bell in TriggerX';
+  if (c.type === 'in_app') return 'The bell in Aivanta';
   if (c.type === 'email') return c.to.join(', ');
   try {
     return `${WEBHOOK_FORMAT_LABELS[c.format]} · ${new URL(c.url).host}`;

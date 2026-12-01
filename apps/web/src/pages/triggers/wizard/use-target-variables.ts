@@ -1,6 +1,6 @@
 // The variables of what a trigger runs: a prompt version (the latest, or the pinned one), a
 // browser task or a workflow (their latest inputs).
-import type { PromptVariable } from '@triggerx/shared';
+import type { PromptVariable } from '@aivanta/shared';
 import { useBrowserTask, usePrompt, useWorkflow } from '@/lib/api/hooks';
 import { usePromptVersion } from '@/lib/api/prompt-hooks';
 

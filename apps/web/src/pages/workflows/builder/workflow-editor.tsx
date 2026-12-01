@@ -1,7 +1,7 @@
 // The workflow builder (P10-04, P10-08): palette, canvas, settings panel and toolbar, with undo/redo,
 // copy/paste, auto-layout, keyboard shortcuts, problems shown on the canvas while editing, and an
 // unsaved-changes guard.
-import type { GraphIssueDto, WorkflowDetail, WorkflowNodeType } from '@triggerx/shared';
+import type { GraphIssueDto, WorkflowDetail, WorkflowNodeType } from '@aivanta/shared';
 import {
   ClipboardPasteIcon,
   CopyIcon,

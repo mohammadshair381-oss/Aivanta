@@ -1,6 +1,6 @@
-import { ZapIcon } from 'lucide-react';
 import { Suspense } from 'react';
 import { Outlet } from 'react-router';
+import { BRAND_NAME, BRAND_TAGLINE, BrandTile } from '@/components/brand/brand';
 import { PageSkeleton } from '@/components/common/states';
 import { ThemeToggle } from './theme-toggle';
 
@@ -8,11 +8,9 @@ export function AuthLayout() {
   return (
     <div className="flex min-h-svh flex-col bg-muted/40">
       <header className="flex items-center justify-between p-4">
-        <div className="flex items-center gap-2 font-semibold">
-          <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-            <ZapIcon className="size-4" aria-hidden="true" />
-          </span>
-          TriggerX
+        <div className="flex items-center gap-2 font-semibold tracking-tight">
+          <BrandTile />
+          {BRAND_NAME}
         </div>
         <ThemeToggle />
       </header>
@@ -23,6 +21,7 @@ export function AuthLayout() {
           </Suspense>
         </div>
       </main>
+      <footer className="px-4 pb-6 text-center text-xs text-muted-foreground">{BRAND_TAGLINE}</footer>
     </div>
   );
 }

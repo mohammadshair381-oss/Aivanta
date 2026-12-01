@@ -16,7 +16,7 @@ import {
   promptTagsSchema,
   promptVersionSchema,
   renderPreviewSchema,
-} from '@triggerx/shared';
+} from '@aivanta/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiRequest, withQuery } from './client';
 

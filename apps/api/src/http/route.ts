@@ -1,6 +1,6 @@
 // Declarative route registry. One table drives routing, authorization, CSRF, validation,
 // response shaping (unknown fields are stripped), the OpenAPI document and the authz-matrix test.
-import type { Role } from '@triggerx/shared';
+import type { Role } from '@aivanta/shared';
 import type { Request, RequestHandler, Response, Router } from 'express';
 import { ZodError, type z } from 'zod';
 import { ForbiddenError, TwoFactorRequiredError, UnauthorizedError, ValidationError } from '../errors';

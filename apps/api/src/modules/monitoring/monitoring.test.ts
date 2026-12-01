@@ -1,9 +1,9 @@
 // Phase 11: the monitoring overview and dashboard (P11-01), alert rules, channels and the
 // notification center (P11-03/04), the audit log (P11-05), /metrics (P11-02) and /ready (P11-13).
-import { migrations, runMigrations } from '@triggerx/db';
-import { createMongoJobQueue } from '@triggerx/queue';
+import { migrations, runMigrations } from '@aivanta/db';
+import { createMongoJobQueue } from '@aivanta/queue';
 import type { Db } from 'mongodb';
-import type { TestDatabase } from '@triggerx/db/testing';
+import type { TestDatabase } from '@aivanta/db/testing';
 import {
   alertRuleSchema,
   apiRoutes,
@@ -13,7 +13,7 @@ import {
   monitoringOverviewSchema,
   notificationListSchema,
   readinessSchema,
-} from '@triggerx/shared';
+} from '@aivanta/shared';
 import { Types } from 'mongoose';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
