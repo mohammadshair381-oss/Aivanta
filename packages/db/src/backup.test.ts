@@ -1,10 +1,10 @@
-// Backup and restore (P11-12): export every collection with its indexes and the artifacts folder,
-// restore into a fresh database, and compare document counts and checksums.
+// Backup and restore (P11-12): export every collection with its indexes and the artifacts (through
+// the ArtifactStore, local or S3), restore into a fresh database, and compare counts and checksums.
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { findWorkspaceRoot } from '@aivanta/core';
+import { createLocalArtifactStore, findWorkspaceRoot } from '@aivanta/core';
 import mongoose, { Types } from 'mongoose';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { backupDatabase, readManifest, restoreDatabase } from './backup';
@@ -57,10 +57,11 @@ describe('backup and restore (P11-12)', () => {
     const artifacts = path.join(root, 'artifacts-src');
     await fs.mkdir(path.join(artifacts, 'ws', 'run'), { recursive: true });
     await fs.writeFile(path.join(artifacts, 'ws', 'run', 'shot.png'), Buffer.from([137, 80, 78, 71]));
+    await fs.writeFile(path.join(artifacts, 'ws', 'run', 'page.html'), '<p>snapshot</p>');
 
     const dir = path.join(root, 'backup');
-    const manifest = await backupDatabase(source, { dir, artifactsDir: artifacts });
-    expect(manifest.artifacts).toEqual({ included: true, files: 1 });
+    const manifest = await backupDatabase(source, { dir, artifacts: createLocalArtifactStore(artifacts) });
+    expect(manifest.artifacts).toEqual({ included: true, files: 2 });
     const runs = manifest.collections.find((c) => c.name === 'runs');
     expect(runs?.count).toBe(1_203);
     expect(runs?.indexes.map((i) => i.name)).toEqual(
@@ -71,13 +72,15 @@ describe('backup and restore (P11-12)', () => {
     await expect(backupDatabase(source, { dir })).rejects.toThrow(/not empty/);
 
     const restoredArtifacts = path.join(root, 'artifacts-dst');
-    const report = await restoreDatabase(target, { dir, artifactsDir: restoredArtifacts, batchSize: 100 });
+    // An object already in the target store is kept, never overwritten.
+    const restoredStore = createLocalArtifactStore(restoredArtifacts);
+    await restoredStore.put('ws/run/shot.png', Buffer.from('keep'));
+    const report = await restoreDatabase(target, { dir, artifacts: restoredStore, batchSize: 100 });
     expect(report.collections.every((c) => c.verified)).toBe(true);
     expect(report.collections.find((c) => c.name === 'runs')?.count).toBe(1_203);
-    expect(report.artifacts).toBe(1);
-    expect(await fs.readFile(path.join(restoredArtifacts, 'ws', 'run', 'shot.png'))).toEqual(
-      Buffer.from([137, 80, 78, 71]),
-    );
+    expect(report.artifacts).toBe(2);
+    expect(await restoredStore.get('ws/run/shot.png')).toEqual(Buffer.from('keep'));
+    expect((await restoredStore.get('ws/run/page.html'))?.toString()).toBe('<p>snapshot</p>');
 
     const restored = await target.connection.db!.collection('runs').findOne({ idempotencyKey: 'k42' });
     expect(restored?.createdAt).toBeInstanceOf(Date);

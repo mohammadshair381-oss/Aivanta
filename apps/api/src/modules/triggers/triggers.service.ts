@@ -85,7 +85,7 @@ export function createTriggersService({
   function keyring() {
     if (!config.keyring) {
       throw new ServiceUnavailableError(
-        'Secret encryption is not configured. Set TRIGGERX_MASTER_KEY (see apps/api/.env.example) to use webhook triggers.',
+        'Secret encryption is not configured. Set TRIGGERX_MASTER_KEY (see .env.example) to use webhook triggers.',
       );
     }
     return config.keyring;

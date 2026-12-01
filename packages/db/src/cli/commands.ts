@@ -1,6 +1,14 @@
 // Database maintenance commands. The thin entry points in this folder (ping.ts, indexes.ts,
 // migrate.ts) are executables: they are the only files in this package that read process.env.
-import { envHelpers, Keyring, parseEnv } from '@aivanta/core';
+import {
+  type ArtifactStore,
+  artifactStorageEnvShape,
+  checkArtifactStorageEnv,
+  createArtifactStoreFromEnv,
+  envHelpers,
+  Keyring,
+  parseEnv,
+} from '@aivanta/core';
 import { z } from 'zod';
 import type { DbConfigInput } from '../config';
 import { createDatabase } from '../connection';
@@ -13,13 +21,14 @@ const cliEnvSchema = z.object({
   MONGODB_URI: envHelpers.mongoUri(),
   // Same default as the apps; keeps the TriggerX name for compatibility (docs/REBRAND.md).
   MONGODB_DB_NAME: envHelpers.mongoDbName('triggerx_dev'),
+  MONGODB_DNS_SERVERS: envHelpers.dnsServers(),
   MONGODB_SERVER_SELECTION_TIMEOUT_MS: envHelpers.positiveInt(10_000),
 });
 
 export const MISSING_URI_HELP = [
   'MONGODB_URI is not configured.',
-  'Database commands read apps/api/.env (or the process environment).',
-  'Copy apps/api/.env.example to apps/api/.env and set MONGODB_URI to your MongoDB Atlas connection string.',
+  'Database commands read the repository root .env (or the process environment).',
+  'Copy .env.example to .env and set MONGODB_URI to your MongoDB Atlas connection string.',
 ].join('\n');
 
 export function cliConfigFromEnv(env: Record<string, string | undefined>): DbConfigInput {
@@ -28,10 +37,23 @@ export function cliConfigFromEnv(env: Record<string, string | undefined>): DbCon
   return {
     uri: parsed.MONGODB_URI,
     dbName: parsed.MONGODB_DB_NAME,
+    dnsServers: parsed.MONGODB_DNS_SERVERS,
     appName: 'aivanta-cli',
     serverSelectionTimeoutMS: parsed.MONGODB_SERVER_SELECTION_TIMEOUT_MS,
     connectRetries: 1,
   };
+}
+
+const artifactEnvSchema = z
+  .object({ NODE_ENV: envHelpers.nodeEnv(), ...artifactStorageEnvShape })
+  .superRefine(checkArtifactStorageEnv);
+
+/** The artifact store the apps use (ARTIFACTS_STORE, ARTIFACTS_DIR, ARTIFACTS_S3_*), for backup and restore. */
+export function artifactStoreFromEnv(
+  env: Record<string, string | undefined>,
+  defaultDir: string,
+): { store: ArtifactStore; description: string } {
+  return createArtifactStoreFromEnv(parseEnv('database CLI', artifactEnvSchema, env), defaultDir);
 }
 
 export const consoleLogger: DbLogger = {
@@ -89,7 +111,7 @@ export async function runMigrate(
 
 export const MISSING_MASTER_KEY_HELP = [
   'TRIGGERX_MASTER_KEY is not configured.',
-  'Generate one with `pnpm secrets:generate-key` and add it to apps/api/.env and apps/worker/.env.',
+  'Generate one with `pnpm secrets:generate-key` and add it to .env.',
 ].join('\n');
 
 /**

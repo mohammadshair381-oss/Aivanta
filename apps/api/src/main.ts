@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { EnvValidationError, createLocalArtifactStore, findWorkspaceRoot } from '@aivanta/core';
+import { EnvValidationError, createArtifactStoreFromEnv, findWorkspaceRoot } from '@aivanta/core';
 import { createLogger } from '@aivanta/core/logger';
 import {
   DatabaseConnectionError,
@@ -45,6 +45,7 @@ const db = createDatabase(
   {
     uri: env.MONGODB_URI,
     dbName: env.MONGODB_DB_NAME,
+    dnsServers: env.MONGODB_DNS_SERVERS,
     appName: 'aivanta-api',
     maxPoolSize: env.MONGODB_MAX_POOL_SIZE,
     serverSelectionTimeoutMS: env.MONGODB_SERVER_SELECTION_TIMEOUT_MS,
@@ -96,15 +97,17 @@ try {
     logger.info({ applied: result.applied }, 'database migrations and indexes up to date');
   }
   const runEvents = createRunEvents({ db, logger });
+  const artifacts = createArtifactStoreFromEnv(
+    env,
+    path.join(findWorkspaceRoot(path.dirname(fileURLToPath(import.meta.url))), '.data', 'artifacts'),
+  );
+  logger.info({ store: artifacts.description }, 'artifact storage');
   const { app } = createApp({
     logger,
     db,
     queue: createMongoJobQueue(() => db.connection.db as unknown as Db, { changeStreams: false }),
     runEvents,
-    artifacts: createLocalArtifactStore(
-      env.ARTIFACTS_DIR ??
-        path.join(findWorkspaceRoot(path.dirname(fileURLToPath(import.meta.url))), '.data', 'artifacts'),
-    ),
+    artifacts: artifacts.store,
     repos: createRepositories(db),
     passwords: await createPasswordHasher(config.password),
     config,

@@ -137,6 +137,13 @@ Every request Aivanta makes for a user passes one guard (`packages/core`):
 - **Redaction:** logs (pino redaction list), stored run logs, run errors and audit details mask API
   keys, bearer tokens, password fields, private keys and credentials in URIs, including MongoDB
   URIs.
+- **Artifact storage credentials** (`ARTIFACTS_S3_ACCESS_KEY_ID`, `ARTIFACTS_S3_SECRET_ACCESS_KEY`,
+  hosted deployments only) live in the environment like the master key. Use a key limited to the
+  one bucket, keep the bucket private (no public access, no public bucket domain), and never
+  hand out object URLs: the API reads objects with its own credentials and serves them only to
+  signed-in members, after the same workspace check as before. Objects are stored with
+  `Content-Disposition: attachment`, so even a bucket opened by mistake does not render HTML
+  snapshots. Storage errors name the operation and key, never the credentials.
 - **Key rotation:** set the new key as `TRIGGERX_MASTER_KEY`, list the old one in
   `TRIGGERX_MASTER_KEY_PREVIOUS`, and run `pnpm secrets:rotate` until it reports nothing left to
   rotate; then remove the old key. Rotation covers every encrypted field and is safe to interrupt.
@@ -167,10 +174,13 @@ cells that a spreadsheet would treat as formulas are neutralised.
 
 ### Environment
 
-- Generate a master key with `pnpm secrets:generate-key` and set the same value in
-  `apps/api/.env` and `apps/worker/.env`. Keep a copy offline: without it, stored secrets are lost.
+- Generate a master key with `pnpm secrets:generate-key` and give the API and the worker the same
+  value (the root `.env` locally, the `aivanta-shared` group on Render, both `deploy/env` files
+  with Docker). Keep a copy offline: without it, stored secrets are lost.
   The API refuses to start in production without it.
-- Never commit `.env` files. Give each environment its own master key, database and `METRICS_TOKEN`.
+- Never commit `.env` files (Git, Docker builds and Vercel CLI uploads all exclude them). Vercel
+  receives only the public `VITE_API_URL` and `VITE_API_MODE`. Give each environment its own
+  master key, database and `METRICS_TOKEN`.
 - Set `NODE_ENV=production`, `WEB_ORIGINS` to your web app's exact origin(s),
   `PUBLIC_API_URL` to the public API URL, and `TRUST_PROXY_HOPS` to the number of reverse proxies
   in front of the API (so rate limits see the real client address).
@@ -186,6 +196,10 @@ cells that a spreadsheet would treat as formulas are neutralised.
 
 ### MongoDB Atlas
 
+- **DNS for SRV lookups:** with `MONGODB_DNS_SERVERS` set, the listed servers decide which hosts a
+  `mongodb+srv://` URI expands to. Use resolvers you trust. The driver still accepts only hosts
+  under the cluster's own domain, and TLS verifies each host's certificate. Unset, the system's
+  DNS servers are used.
 - **Network access:** allow only the public IP addresses of the machines that run the API and the
   worker. Do not use `0.0.0.0/0`. Prefer private endpoints or VPC peering where your plan offers
   them.
@@ -216,7 +230,7 @@ cells that a spreadsheet would treat as formulas are neutralised.
     each collection's indexes, a manifest with document counts and SHA-256 checksums, and a copy
     of `.data/artifacts` (screenshots and HTML snapshots). The default folder is
     `.data/backups/<database>-<time>`. It only reads from the database.
-  - `pnpm db:restore <folder>` restores into the database configured in `apps/api/.env`. It
+  - `pnpm db:restore <folder>` restores into the database configured in `.env`. It
     refuses to run if any target collection already has data (it never overwrites or drops), checks
     every file against its checksum before writing, recreates indexes, and verifies the restored
     data against the checksums. Restore into a new, empty database, then point the apps at it.

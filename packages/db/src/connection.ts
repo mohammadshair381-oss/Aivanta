@@ -1,6 +1,7 @@
 import { describeMongoHost, redactText } from '@aivanta/core';
 import mongoose, { type Connection, type ConnectOptions, type Mongoose } from 'mongoose';
 import { type DbConfig, type DbConfigInput, dbConfigSchema } from './config';
+import { applyMongoDnsServers } from './dns';
 import { type DbLogger, silentLogger } from './logger';
 import { type Models, registerModels } from './models';
 
@@ -100,6 +101,19 @@ export function createDatabase(input: DbConfigInput, logger: DbLogger = silentLo
 
     async connect() {
       closing = false;
+      // Before the driver resolves a mongodb+srv:// URI (it does so inside openUri).
+      const dnsChange = applyMongoDnsServers(config.uri, config.dnsServers);
+      if (dnsChange === 'applied') {
+        logger.info(
+          { host, dnsServers: config.dnsServers },
+          'MongoDB SRV lookups use the configured DNS servers',
+        );
+      } else if (dnsChange === 'ignored-not-srv') {
+        logger.warn(
+          { host },
+          'MONGODB_DNS_SERVERS is ignored: the connection string does not use mongodb+srv://',
+        );
+      }
       let lastError: unknown;
       for (let attempt = 1; attempt <= config.connectRetries; attempt += 1) {
         try {

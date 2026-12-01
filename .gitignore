@@ -18,11 +18,13 @@ test-results/
 playwright-report/
 blob-report/
 
-# Environment files (never commit secrets) — templates are allowed
+# Environment files (never commit secrets) — templates are allowed. The one local file is the
+# repository root .env (template: .env.example).
 .env
 .env.*
 !.env.example
-# Production env files for Docker Compose / PM2 (templates end in .example)
+# Production env files: Docker Compose / PM2 (api.env, worker.env) and Render's shared group
+# (render-api.env). Only the templates (*.env.example) are committed.
 deploy/env/*.env
 
 # Logs

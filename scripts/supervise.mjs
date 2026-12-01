@@ -7,7 +7,7 @@
 //  - forwards Ctrl+C / SIGTERM as a graceful IPC shutdown (SIGTERM is unreliable on Windows).
 // It installs no OS service: run it under your platform's service manager if you need one (Phase 12).
 //
-// The worker reads apps/worker/.env. It runs from apps/worker/dist (after `pnpm build`) when present,
+// The worker reads the repository root .env. It runs from apps/worker/dist (after `pnpm build`) when present,
 // otherwise from source through tsx. SUPERVISOR_ENTRY overrides the script (used by tests).
 import { fork } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -21,7 +21,7 @@ const built = path.join(workerDir, 'dist', 'main.js');
 const entry =
   process.env.SUPERVISOR_ENTRY ?? (existsSync(built) ? built : path.join(workerDir, 'src', 'main.ts'));
 const viaTsx = entry.endsWith('.ts');
-const envFile = path.join(workerDir, '.env');
+const envFile = path.join(root, '.env');
 
 const MAX_RSS_MB = Number(process.env.SUPERVISOR_MAX_RSS_MB ?? 512);
 const MIN_BACKOFF_MS = Number(process.env.SUPERVISOR_MIN_BACKOFF_MS ?? 1_000);

@@ -1,4 +1,10 @@
-import { envHelpers, parseEnv, parseMasterKey } from '@aivanta/core';
+import {
+  artifactStorageEnvShape,
+  checkArtifactStorageEnv,
+  envHelpers,
+  parseEnv,
+  parseMasterKey,
+} from '@aivanta/core';
 import { z } from 'zod';
 
 /** Validates a master key without ever echoing it in the error message. */
@@ -21,11 +27,15 @@ export const apiEnvSchema = z
     NODE_ENV: envHelpers.nodeEnv(),
     API_HOST: z.string().min(1).default('127.0.0.1'),
     API_PORT: envHelpers.port(4000),
+    /** Port chosen by the hosting platform (e.g. Render). Used when API_PORT is not set. */
+    PORT: z.coerce.number().int().min(1).max(65_535).optional(),
     LOG_LEVEL: envHelpers.logLevel(),
     LOG_PRETTY: envHelpers.boolean(false),
     MONGODB_URI: envHelpers.mongoUri(),
     // The default database name keeps the TriggerX name for compatibility (docs/REBRAND.md): existing development data lives there.
     MONGODB_DB_NAME: envHelpers.mongoDbName('triggerx_dev'),
+    /** DNS servers for mongodb+srv:// lookups when the system's cannot be reached from Node (opt-in). */
+    MONGODB_DNS_SERVERS: envHelpers.dnsServers(),
     MONGODB_MAX_POOL_SIZE: envHelpers.positiveInt(20),
     MONGODB_SERVER_SELECTION_TIMEOUT_MS: envHelpers.positiveInt(10_000),
     MONGODB_CONNECT_RETRIES: envHelpers.positiveInt(5),
@@ -45,8 +55,8 @@ export const apiEnvSchema = z
     API_RATE_LIMIT_PER_MINUTE: envHelpers.positiveInt(600),
     LOGIN_MAX_FAILURES: envHelpers.positiveInt(5),
     LOGIN_LOCKOUT_MINUTES: envHelpers.positiveInt(15),
-    /** Browser run screenshots and HTML snapshots, shared with the worker (default: <project>/.data/artifacts). */
-    ARTIFACTS_DIR: z.string().min(1).optional(),
+    /** Browser run screenshots and HTML snapshots: the same store as the worker (ARTIFACTS_STORE, ARTIFACTS_DIR, ARTIFACTS_S3_*). */
+    ...artifactStorageEnvShape,
     /**
      * Current key for encrypting secrets at rest (AES-256-GCM). Required in production.
      * The TRIGGERX_ prefix keeps the TriggerX name for compatibility (docs/REBRAND.md): existing env files and deployments set it.
@@ -87,10 +97,14 @@ export const apiEnvSchema = z
         message: 'is required in production (generate one with `pnpm secrets:generate-key`)',
       });
     }
+    checkArtifactStorageEnv(env, ctx);
   });
 
 export type ApiEnv = z.infer<typeof apiEnvSchema>;
 
 export function loadApiEnv(source: Record<string, string | undefined>): ApiEnv {
-  return parseEnv('apps/api', apiEnvSchema, source);
+  const env = parseEnv('apps/api', apiEnvSchema, source);
+  // Platforms such as Render assign the port in PORT; an explicit API_PORT always wins.
+  const apiPortSet = (source.API_PORT ?? '').trim() !== '';
+  return !apiPortSet && env.PORT !== undefined ? { ...env, API_PORT: env.PORT } : env;
 }

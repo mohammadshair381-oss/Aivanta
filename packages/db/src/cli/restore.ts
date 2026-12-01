@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { findWorkspaceRoot } from '@aivanta/core';
 import { restoreDatabase } from '../backup';
 import { createDatabase } from '../connection';
-import { cliConfigFromEnv, consoleLogger, runCli } from './commands';
+import { artifactStoreFromEnv, cliConfigFromEnv, consoleLogger, runCli } from './commands';
 
 const root = findWorkspaceRoot(path.dirname(fileURLToPath(import.meta.url)));
 
@@ -18,7 +18,7 @@ await runCli(async () => {
     await db.connect();
     const report = await restoreDatabase(db, {
       dir: path.resolve(folder),
-      artifactsDir: process.env.ARTIFACTS_DIR ?? path.join(root, '.data', 'artifacts'),
+      artifacts: artifactStoreFromEnv(process.env, path.join(root, '.data', 'artifacts')).store,
     });
     const bad = report.collections.filter((c) => !c.verified);
     for (const c of report.collections) console.log(`${c.verified ? '•' : '✖'} ${c.name}: ${c.count}`);

@@ -1,0 +1,97 @@
+# Render Blueprint for the Aivanta API and worker (docs/VERCEL_RENDER_DEPLOYMENT.md). The dashboard
+# (apps/web) runs on Vercel; MongoDB Atlas and the S3-compatible artifact bucket are external.
+#
+# Shared settings and secrets (database, master key, web/API addresses, bucket, and optional ones
+# such as an S3 prefix or old master keys) live in the environment group `aivanta-shared`, which
+# both services use. Create that group in the Render Dashboard BEFORE applying this Blueprint and
+# fill it with "Import from .env" from deploy/env/render-api.env (template:
+# deploy/env/render-api.env.example). The group is not defined here because Render ignores
+# `sync: false` secrets in Blueprint-defined groups, and no secret belongs in this file.
+# This file sets only the fixed values that differ between the two services.
+#
+# Before applying: pick the region closest to your Atlas cluster (both services must share it).
+services:
+  # REST API (Express 5) on Render's native Node.js runtime.
+  - type: web
+    name: aivanta-api
+    runtime: node
+    region: oregon
+    # A paid plan: pre-deploy commands need one, and free services sleep (delaying webhooks).
+    plan: starter
+    numInstances: 1
+    autoDeployTrigger: checksPass
+    buildFilter:
+      paths:
+        - apps/api/**
+        - packages/**
+        - scripts/check-dist.mjs
+        - package.json
+        - pnpm-lock.yaml
+        - pnpm-workspace.yaml
+        - .npmrc
+        - .nvmrc
+        - render.yaml
+    # devDependencies (tsup, TypeScript) are needed to build, even though NODE_ENV is production.
+    buildCommand: corepack enable && NODE_ENV=development pnpm install --frozen-lockfile --filter "@aivanta/api..." && pnpm --filter @aivanta/api run build
+    # Migrations and indexes (idempotent), before the new version receives any traffic.
+    preDeployCommand: node apps/api/dist/db-tool.main.js deploy
+    startCommand: node apps/api/dist/main.js
+    # 200 only when the database is reachable and migrations and indexes are current.
+    healthCheckPath: /ready
+    envVars:
+      - fromGroup: aivanta-shared
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: 24.22.3
+      - key: COREPACK_ENABLE_DOWNLOAD_PROMPT
+        value: '0'
+      # Listen on all interfaces; the port comes from Render's PORT variable.
+      - key: API_HOST
+        value: 0.0.0.0
+      # Exactly one proxy (Render's) sits in front of the API; its X-Forwarded-For entry is trusted,
+      # anything a client adds before it is not.
+      - key: TRUST_PROXY_HOPS
+        value: '1'
+
+  # 24/7 worker (scheduler, job consumer, executors, Chromium) from the existing Dockerfile. Render
+  # builds its last stage, `worker`; APP is passed to the build as an argument. Only the Dockerfile's
+  # declared arguments (APP, NODE_IMAGE) are used at build time, so the group's secrets never enter
+  # the image.
+  - type: worker
+    name: aivanta-worker
+    runtime: docker
+    region: oregon
+    # Chromium needs memory: 2 GB for BROWSER_CONCURRENCY=2 (see the deployment guide).
+    plan: standard
+    numInstances: 1
+    autoDeployTrigger: checksPass
+    dockerfilePath: ./deploy/docker/node-app.Dockerfile
+    dockerContext: .
+    buildFilter:
+      paths:
+        - apps/worker/**
+        - packages/**
+        - deploy/docker/node-app.Dockerfile
+        - scripts/check-dist.mjs
+        - package.json
+        - pnpm-lock.yaml
+        - pnpm-workspace.yaml
+        - .npmrc
+        - .dockerignore
+        - render.yaml
+    # Time to finish or hand back in-flight jobs after SIGTERM (worker grace period: 30 s).
+    maxShutdownDelaySeconds: 60
+    envVars:
+      - fromGroup: aivanta-shared
+      - key: APP
+        value: worker
+      - key: NODE_ENV
+        value: production
+      # Health and metrics stay on the container's loopback interface.
+      - key: WORKER_HEALTH_HOST
+        value: 127.0.0.1
+      - key: WORKER_CONCURRENCY
+        value: '4'
+      - key: BROWSER_CONCURRENCY
+        value: '2'

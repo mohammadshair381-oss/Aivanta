@@ -110,7 +110,7 @@ export function createProvidersService({ repos, config, audit, now = () => new D
   function encrypt(workspaceId: string, id: Types.ObjectId, apiKey: string): string {
     if (!config.keyring) {
       throw new ServiceUnavailableError(
-        'Secret encryption is not configured. Set TRIGGERX_MASTER_KEY (see apps/api/.env.example) to store API keys.',
+        'Secret encryption is not configured. Set TRIGGERX_MASTER_KEY (see .env.example) to store API keys.',
       );
     }
     return config.keyring.encrypt(apiKey, providerKeyAad(workspaceId, id));

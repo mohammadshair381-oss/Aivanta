@@ -37,15 +37,13 @@ pnpm install
 
 ### 2. Configure
 
-Copy the example env files and set `MONGODB_URI` in both (same Atlas database):
+One file configures everything locally: copy the root `.env.example` to `.env` (in the repository root) and set `MONGODB_URI` to your Atlas development database. The API, the worker and the database commands all read it; each app still validates only its own settings. The web app reads only its public `VITE_*` values from it.
 
 ```bash
-cp apps/api/.env.example apps/api/.env
-cp apps/worker/.env.example apps/worker/.env
-# optional: cp apps/web/.env.example apps/web/.env
+cp .env.example .env        # PowerShell: Copy-Item .env.example .env
 ```
 
-Then generate a master key for encrypting provider API keys and put it in `apps/api/.env` as `TRIGGERX_MASTER_KEY` (required in production; without it the API refuses to store keys). Keep a copy somewhere safe: stored keys cannot be recovered without it.
+Then generate a master key for encrypting provider API keys and put it in `.env` as `TRIGGERX_MASTER_KEY` (required in production; without it the API refuses to store keys). Keep a copy somewhere safe: stored keys cannot be recovered without it.
 
 ```bash
 pnpm secrets:generate-key
@@ -54,10 +52,12 @@ pnpm secrets:generate-key
 ### 3. Prepare the database
 
 ```bash
-pnpm db:ping      # checks connectivity (reads apps/api/.env)
+pnpm db:ping      # checks connectivity (reads .env)
 pnpm db:migrate   # applies data migrations
 pnpm db:indexes   # creates declared indexes
 ```
+
+If `db:ping` fails with `querySrv ECONNREFUSED _mongodb._tcp...` although `nslookup -type=SRV _mongodb._tcp.<your cluster host>` works, Node.js cannot reach your network's DNS server for the Atlas SRV lookup. Set `MONGODB_DNS_SERVERS` in `.env` to DNS servers that work for you (for example `8.8.8.8,1.1.1.1`); only the `mongodb+srv://` lookup uses them.
 
 ### 4. Run
 
@@ -72,13 +72,13 @@ pnpm dev          # web + api + worker
 
 In development the API applies database migrations and indexes at startup (`DB_AUTO_MIGRATE`); production deployments run `pnpm db:migrate` and `pnpm db:indexes` explicitly.
 
-Webhook triggers receive requests at `<PUBLIC_API_URL>/hooks/<token>`. Set `PUBLIC_API_URL` in `apps/api/.env` to the address other systems use to reach the API (default `http://localhost:4000`). Related limits: `WEBHOOK_MAX_BODY_KB` (default 256), `WEBHOOK_RATE_LIMIT_PER_MINUTE` per webhook URL (default 60) and `SCHEDULE_MIN_INTERVAL_SECONDS` (default 30).
+Webhook triggers receive requests at `<PUBLIC_API_URL>/hooks/<token>`. Set `PUBLIC_API_URL` in `.env` to the address other systems use to reach the API (default `http://localhost:4000`). Related limits: `WEBHOOK_MAX_BODY_KB` (default 256), `WEBHOOK_RATE_LIMIT_PER_MINUTE` per webhook URL (default 60) and `SCHEDULE_MIN_INTERVAL_SECONDS` (default 30).
 
-Schedules fire from the worker: one worker at a time is the scheduler leader (others stand by and take over within about 11 seconds). Its settings are in `apps/worker/.env` (`SCHEDULER_*`: tick, lease length, misfire grace period, transactions). **Triggers → Upcoming runs** lists the next 7 days and warns when no worker is running the scheduler. Daylight-saving rules and misfire handling are described in ADR-023 (`docs/DECISIONS.md`).
+Schedules fire from the worker: one worker at a time is the scheduler leader (others stand by and take over within about 11 seconds). Its settings are in `.env` (`SCHEDULER_*`: tick, lease length, misfire grace period, transactions). **Triggers → Upcoming runs** lists the next 7 days and warns when no worker is running the scheduler. Daylight-saving rules and misfire handling are described in ADR-023 (`docs/DECISIONS.md`).
 
-Runs execute on the worker: each worker claims up to `WORKER_CONCURRENCY` jobs from the MongoDB job queue, retries failures by the trigger's policy and recovers runs from workers that stopped. Set `TRIGGERX_MASTER_KEY` in `apps/worker/.env` too (same value as the API) so the worker can use stored provider keys. Run as many workers as you like; for a single long-running worker, `pnpm worker:supervise` restarts it after a crash and recycles it when memory grows. What Aivanta guarantees (and what it does not) is described in [docs/RELIABILITY.md](docs/RELIABILITY.md).
+Runs execute on the worker: each worker claims up to `WORKER_CONCURRENCY` jobs from the MongoDB job queue, retries failures by the trigger's policy and recovers runs from workers that stopped. The worker reads the same `TRIGGERX_MASTER_KEY` from `.env`, so it can use stored provider keys. Run as many workers as you like; for a single long-running worker, `pnpm worker:supervise` restarts it after a crash and recycles it when memory grows. What Aivanta guarantees (and what it does not) is described in [docs/RELIABILITY.md](docs/RELIABILITY.md).
 
-Browser tasks (**Browser Tasks** in the dashboard) run headless Chromium on the worker. Install it once with `pnpm browsers:install` (it goes into `.cache/ms-playwright` inside the project; nothing is installed system-wide). Each task gets an isolated browser context; requests are limited to the task's allowed sites and pass the SSRF guard, so private and local addresses are refused unless an admin lists the host under **Settings → Network** (cloud-metadata and link-local addresses are always refused, including through redirects). Steps can use stored secrets as `{{ secrets.NAME }}` (**Settings → Secrets**; values are encrypted and masked in run records) and a saved sign-in (**Settings → Browser sessions**): import a Playwright storage-state JSON there, or sign in by hand in a local window with `pnpm browser:capture-session -- --name "Shop admin" --url https://example.com/login`. Screenshots and HTML snapshots are kept in `ARTIFACTS_DIR` (default `.data/artifacts`, the same folder for API and worker) and are only served to signed-in members; retention removes them with the run payloads.
+Browser tasks (**Browser Tasks** in the dashboard) run headless Chromium on the worker. Install it once with `pnpm browsers:install` (it goes into `.cache/ms-playwright` inside the project; nothing is installed system-wide). Each task gets an isolated browser context; requests are limited to the task's allowed sites and pass the SSRF guard, so private and local addresses are refused unless an admin lists the host under **Settings → Network** (cloud-metadata and link-local addresses are always refused, including through redirects). Steps can use stored secrets as `{{ secrets.NAME }}` (**Settings → Secrets**; values are encrypted and masked in run records) and a saved sign-in (**Settings → Browser sessions**): import a Playwright storage-state JSON there, or sign in by hand in a local window with `pnpm browser:capture-session -- --name "Shop admin" --url https://example.com/login`. Screenshots and HTML snapshots are kept in `ARTIFACTS_DIR` (default `.data/artifacts`, the same folder for API and worker) or, with `ARTIFACTS_STORE=s3`, in a private S3-compatible bucket shared by API and worker; either way they are only served to signed-in members, and retention removes them with the run payloads.
 
 Workflows (**Workflows** in the dashboard) chain steps on a canvas: prompts, browser tasks, HTTP requests, conditions and switches, loops over lists, parallel paths and joins, delays, variables and notifications (webhook, or email through the SMTP server an admin sets under **Settings → Email**). Start blank, from one of the starter templates, or import an exported JSON file. A test run takes sample input, and the run page draws the workflow with each step's status, input and output. Steps are saved as they finish, so a run that a stopped worker leaves behind continues on another worker from the last finished step (see [docs/RELIABILITY.md](docs/RELIABILITY.md)); long delays wait without keeping a worker busy. Triggers can run workflows like prompts and browser tasks.
 
@@ -102,6 +102,8 @@ pnpm start:api; pnpm worker:supervise; pnpm start:web
 ```
 
 With Docker: `docker-compose.yml` and `deploy/docker/` (API, worker with Chromium, nginx web), connecting to MongoDB Atlas through `deploy/env/*.env`. A PM2 process file is in `deploy/pm2/`.
+
+On managed platforms: the dashboard on Vercel (`apps/web/vercel.json`), the API and worker on Render (`render.yaml`), MongoDB Atlas, and screenshots in a private S3-compatible bucket (`ARTIFACTS_STORE=s3`). Step by step in [docs/VERCEL_RENDER_DEPLOYMENT.md](docs/VERCEL_RENDER_DEPLOYMENT.md); both Render services share one environment group, filled from `deploy/env/render-api.env` (template `deploy/env/render-api.env.example`). Vercel gets only `VITE_API_URL` and `VITE_API_MODE`.
 
 ## Commands
 
@@ -146,5 +148,6 @@ The first `pnpm test` run downloads the MongoDB 8.0 test binary (~770 MB) into `
 - [docs/REBRAND.md](docs/REBRAND.md) — the TriggerX → Aivanta rename: identifiers kept for compatibility and upgrade notes
 - [docs/SECURITY.md](docs/SECURITY.md) — threat model, controls, API tokens, secure configuration, backup and restore
 - [docs/USER_GUIDE.md](docs/USER_GUIDE.md), [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), [docs/OPERATIONS.md](docs/OPERATIONS.md) — using, deploying and running Aivanta
+- [docs/VERCEL_RENDER_DEPLOYMENT.md](docs/VERCEL_RENDER_DEPLOYMENT.md) — hosted setup: Vercel (dashboard), Render (API and worker), MongoDB Atlas, S3-compatible artifact storage
 - [docs/api/openapi.json](docs/api/openapi.json) — the REST API reference
 - [docs/reports/](docs/reports/) — soak, performance and QA reports

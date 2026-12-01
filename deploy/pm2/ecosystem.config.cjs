@@ -1,7 +1,8 @@
 // PM2 process file for a non-container host (P12-03). Nothing installs PM2 for you; see
 // docs/DEPLOYMENT.md ("Without containers"). From the repository root, after `pnpm build`:
 //   pm2 start deploy/pm2/ecosystem.config.cjs
-// Each app reads its own .env (apps/api/.env, apps/worker/.env); the web server reads WEB_* below.
+// The API and the worker read the repository root .env (copy .env.example); the web server reads
+// WEB_* below.
 const path = require('node:path');
 
 const root = path.resolve(__dirname, '..', '..');
@@ -9,7 +10,8 @@ const app = (name, dir, script, extra = {}) => ({
   name,
   cwd: path.join(root, dir),
   script,
-  node_args: '--env-file-if-exists=.env',
+  // cwd is the app folder, so this is the repository root .env.
+  node_args: '--env-file-if-exists=../../.env',
   exec_mode: 'fork',
   autorestart: true,
   // Exponential back-off between crash restarts (100 ms doubling up to 15 s).

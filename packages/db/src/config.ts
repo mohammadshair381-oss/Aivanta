@@ -14,6 +14,11 @@ export const dbConfigSchema = z.object({
   connectRetries: z.number().int().min(1).default(5),
   /** Base delay between startup attempts; doubles each attempt, capped at 30 s. */
   connectRetryDelayMs: z.number().int().nonnegative().default(2_000),
+  /**
+   * DNS servers for the SRV and TXT lookups of a mongodb+srv:// URI (MONGODB_DNS_SERVERS).
+   * Empty: the system's DNS servers, as before. See dns.ts for the scope of this setting.
+   */
+  dnsServers: z.array(z.string().min(1)).default([]),
   /** Build indexes automatically when models initialise. Off outside tests — use `db:indexes`. */
   autoIndex: z.boolean().default(false),
 });

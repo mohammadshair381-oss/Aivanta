@@ -4,7 +4,9 @@ This guide is for the person who installs Aivanta on a server. It covers the Mon
 production setup, a single server with Docker Compose, a Windows or Linux server without containers,
 TLS, and what to run on every deploy. Day-to-day operation (backups, upgrades, key rotation,
 scaling, troubleshooting) is in [OPERATIONS.md](OPERATIONS.md); security settings are explained in
-[SECURITY.md](SECURITY.md).
+[SECURITY.md](SECURITY.md). For managed platforms instead of your own server (Vercel for the
+dashboard, Render for the API and worker, an S3-compatible bucket for artifacts), see
+[VERCEL_RENDER_DEPLOYMENT.md](VERCEL_RENDER_DEPLOYMENT.md).
 
 ## 1. What you are deploying
 
@@ -74,8 +76,12 @@ Production settings are documented setting by setting in the templates:
 
 | Template | Copy to | Used by |
 |---|---|---|
-| `deploy/env/api.env.example` | `deploy/env/api.env` (Docker) or `apps/api/.env` | API |
-| `deploy/env/worker.env.example` | `deploy/env/worker.env` (Docker) or `apps/worker/.env` | Worker |
+| `deploy/env/api.env.example` | `deploy/env/api.env` (Docker) | API |
+| `deploy/env/worker.env.example` | `deploy/env/worker.env` (Docker) | Worker |
+
+Without containers (PM2, Windows services, systemd), the API and the worker read **one** file, the
+repository root `.env`: put the settings of both templates into it (each app ignores the other's
+keys). Never commit it; Git, Docker builds and the Vercel CLI ignore it.
 
 Fill in at least:
 

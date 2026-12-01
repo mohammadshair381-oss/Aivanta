@@ -2,7 +2,7 @@
 import { PROJECT_ROOT } from './playwright-path';
 import os from 'node:os';
 import path from 'node:path';
-import { EnvValidationError, Keyring, createLocalArtifactStore } from '@aivanta/core';
+import { EnvValidationError, Keyring, createArtifactStoreFromEnv } from '@aivanta/core';
 import { createLogger } from '@aivanta/core/logger';
 import { DatabaseConnectionError, createDatabase, createRepositories } from '@aivanta/db';
 import { loadWorkerEnv } from './env';
@@ -46,6 +46,7 @@ const db = createDatabase(
   {
     uri: env.MONGODB_URI,
     dbName: env.MONGODB_DB_NAME,
+    dnsServers: env.MONGODB_DNS_SERVERS,
     appName: `aivanta-worker-${env.WORKER_ID}`,
     maxPoolSize: env.MONGODB_MAX_POOL_SIZE,
     serverSelectionTimeoutMS: env.MONGODB_SERVER_SELECTION_TIMEOUT_MS,
@@ -62,7 +63,9 @@ const keyring = env.TRIGGERX_MASTER_KEY
   : null;
 const startedAt = new Date();
 const WORKER_RECORD_TTL_MS = 24 * 60 * 60_000;
-const store = createLocalArtifactStore(env.ARTIFACTS_DIR ?? path.join(PROJECT_ROOT, '.data', 'artifacts'));
+const artifacts = createArtifactStoreFromEnv(env, path.join(PROJECT_ROOT, '.data', 'artifacts'));
+const store = artifacts.store;
+logger.info({ store: artifacts.description }, 'artifact storage');
 const pool = createBrowserPool({
   recycleAfterRuns: env.BROWSER_RECYCLE_AFTER_RUNS,
   maxHeapMb: env.BROWSER_MAX_HEAP_MB,

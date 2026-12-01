@@ -7,6 +7,26 @@ export const webEnvSchema = z.object({
 
 export type WebEnv = z.infer<typeof webEnvSchema>;
 
+/**
+ * Hosted builds (Vercel sets VERCEL=1) must name the API explicitly and use https: the address is
+ * compiled into the bundle and its Content-Security-Policy, so a forgotten setting would silently
+ * point the dashboard at localhost. Mock-mode builds (e.g. preview deployments) need no API.
+ */
+export function assertHostedBuildEnv(source: Record<string, string | undefined>): void {
+  if (!source.VERCEL) return;
+  if (parseWebEnv(source).VITE_API_MODE === 'mock') return;
+  const apiUrl = source.VITE_API_URL?.trim();
+  if (!apiUrl) {
+    throw new Error(
+      'VITE_API_URL must be set for Vercel builds (the API address, e.g. https://api.example.com). ' +
+        'Preview deployments without an API can set VITE_API_MODE=mock instead.',
+    );
+  }
+  if (new URL(apiUrl).protocol !== 'https:') {
+    throw new Error('VITE_API_URL must use https for Vercel builds.');
+  }
+}
+
 /** Validate `VITE_*` variables. Runs at build/dev-server start (vite.config.ts) and in the browser. */
 export function parseWebEnv(source: Record<string, unknown>): WebEnv {
   const cleaned = Object.fromEntries(Object.entries(source).filter(([, v]) => v !== undefined && v !== ''));
@@ -19,7 +39,7 @@ export function parseWebEnv(source: Record<string, unknown>): WebEnv {
     [
       `Invalid environment configuration for apps/web (${lines.length} problem(s)):`,
       ...lines,
-      'See apps/web/.env.example.',
+      'See .env.example in the repository root.',
     ].join('\n'),
   );
 }

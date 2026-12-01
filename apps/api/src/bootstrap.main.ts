@@ -32,6 +32,7 @@ async function main() {
   const db = createDatabase({
     uri: env.MONGODB_URI,
     dbName: env.MONGODB_DB_NAME,
+    dnsServers: env.MONGODB_DNS_SERVERS,
     appName: 'aivanta-bootstrap',
     connectRetries: env.MONGODB_CONNECT_RETRIES,
     serverSelectionTimeoutMS: env.MONGODB_SERVER_SELECTION_TIMEOUT_MS,

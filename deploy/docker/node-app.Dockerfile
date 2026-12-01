@@ -4,8 +4,11 @@
 #   docker build -f deploy/docker/node-app.Dockerfile --build-arg APP=worker -t aivanta-worker .
 # The worker target adds Chromium for browser tasks (Playwright, same version as the worker).
 # No database runs in a container: MONGODB_URI points at MongoDB Atlas (see docs/DEPLOYMENT.md).
+# The worker is the last stage, so a build without --target (as on Render, which builds the final
+# stage and passes the service's APP variable as a build argument) produces the worker image.
 
 ARG NODE_IMAGE=node:24.22.3-bookworm-slim
+ARG APP=worker
 
 FROM ${NODE_IMAGE} AS build
 ARG APP
@@ -41,6 +44,8 @@ COPY --from=build --chown=node:node /out/dist ./dist
 RUN mkdir -p /data/artifacts && chown -R node:node /data
 
 FROM runtime-base AS api
+ARG APP
+RUN [ "$APP" = "api" ] || { echo "The api target needs --build-arg APP=api (got APP=$APP)" >&2; exit 1; }
 ENV API_HOST=0.0.0.0 API_PORT=4000 ARTIFACTS_DIR=/data/artifacts
 USER node
 EXPOSE 4000
@@ -49,6 +54,8 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
 CMD ["node", "dist/main.js"]
 
 FROM runtime-base AS worker
+ARG APP
+RUN [ "$APP" = "worker" ] || { echo "The worker target needs APP=worker (got APP=$APP)" >&2; exit 1; }
 ENV WORKER_HEALTH_HOST=0.0.0.0 WORKER_HEALTH_PORT=4100 ARTIFACTS_DIR=/data/artifacts \
     PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 # Chromium and the system libraries it needs, at the Playwright version the worker uses.

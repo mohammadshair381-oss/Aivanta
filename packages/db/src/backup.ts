@@ -1,12 +1,14 @@
 // Backup and restore (P11-12): a driver-level export of every collection as Extended JSON (one
 // document per line, sorted by _id), each collection's index definitions, an optional copy of the
-// artifacts folder, and a manifest with document counts and SHA-256 checksums. Restoring goes
+// artifacts (from the configured store: local folder or S3 bucket, kept as files under
+// artifacts/<key>), and a manifest with document counts and SHA-256 checksums. Restoring goes
 // into an empty database only (it never overwrites or drops data) and verifies every checksum.
 import { createHash } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
+import type { ArtifactStore } from '@aivanta/core';
 import mongoose from 'mongoose';
 import type { Database } from './connection';
 
@@ -49,12 +51,13 @@ const INDEX_OPTIONS = [
 
 const fileFor = (dir: string, name: string) => path.join(dir, 'collections', `${name}.ejson`);
 
-async function countFiles(dir: string): Promise<number> {
-  let n = 0;
+/** Files under `dir` as artifact keys ("a/b/c.png"), for restore. */
+async function* filesUnder(dir: string, prefix = ''): AsyncGenerator<string> {
   for (const entry of await fs.readdir(dir, { withFileTypes: true }).catch(() => [])) {
-    n += entry.isDirectory() ? await countFiles(path.join(dir, entry.name)) : 1;
+    const key = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) yield* filesUnder(path.join(dir, entry.name), key);
+    else if (entry.isFile()) yield key;
   }
-  return n;
 }
 
 function nativeDb(db: Database) {
@@ -65,7 +68,7 @@ function nativeDb(db: Database) {
 
 export async function backupDatabase(
   db: Database,
-  options: { dir: string; artifactsDir?: string | null; now?: () => Date },
+  options: { dir: string; artifacts?: ArtifactStore | null; now?: () => Date },
 ): Promise<BackupManifest> {
   const native = nativeDb(db);
   await fs.mkdir(path.join(options.dir, 'collections'), { recursive: true });
@@ -107,14 +110,16 @@ export async function backupDatabase(
   }
 
   let artifacts = { included: false, files: 0 };
-  if (options.artifactsDir) {
-    const exists = await fs
-      .stat(options.artifactsDir)
-      .then((s) => s.isDirectory())
-      .catch(() => false);
-    if (exists) {
-      await fs.cp(options.artifactsDir, path.join(options.dir, 'artifacts'), { recursive: true });
-      artifacts = { included: true, files: await countFiles(path.join(options.dir, 'artifacts')) };
+  if (options.artifacts) {
+    artifacts = { included: true, files: 0 };
+    for await (const key of options.artifacts.list()) {
+      // Removed between listing and reading (e.g. by retention): nothing to keep.
+      const data = await options.artifacts.get(key);
+      if (!data) continue;
+      const file = path.join(options.dir, 'artifacts', ...key.split('/'));
+      await fs.mkdir(path.dirname(file), { recursive: true });
+      await fs.writeFile(file, data);
+      artifacts.files += 1;
     }
   }
 
@@ -144,7 +149,7 @@ export async function readManifest(dir: string): Promise<BackupManifest> {
 /** Restore a backup into a database whose collections are all empty or absent. */
 export async function restoreDatabase(
   db: Database,
-  options: { dir: string; artifactsDir?: string | null; batchSize?: number },
+  options: { dir: string; artifacts?: ArtifactStore | null; batchSize?: number },
 ): Promise<RestoreReport> {
   const native = nativeDb(db);
   const manifest = await readManifest(options.dir);
@@ -201,14 +206,15 @@ export async function restoreDatabase(
     });
   }
 
-  if (manifest.artifacts.included && options.artifactsDir) {
-    await fs.mkdir(options.artifactsDir, { recursive: true });
-    await fs.cp(path.join(options.dir, 'artifacts'), options.artifactsDir, {
-      recursive: true,
-      force: false,
-      errorOnExist: false,
-    });
-    report.artifacts = manifest.artifacts.files;
+  if (manifest.artifacts.included && options.artifacts) {
+    const source = path.join(options.dir, 'artifacts');
+    for await (const key of filesUnder(source)) {
+      // Never overwrite: an object already in the store is left as it is.
+      if ((await options.artifacts.get(key)) === null) {
+        await options.artifacts.put(key, await fs.readFile(path.join(source, ...key.split('/'))));
+      }
+      report.artifacts += 1;
+    }
   }
   return report;
 }

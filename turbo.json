@@ -43,6 +43,11 @@
     "screenshots": {
       "cache": false,
       "outputs": []
+    },
+    "@aivanta/web#build": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.test.ts", "!**/*.test.tsx", "!.env*", "$TURBO_ROOT$/.env"],
+      "outputs": ["dist/**"]
     }
   }
 }

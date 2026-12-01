@@ -7,6 +7,8 @@ export * from './template';
 export * from './triggers';
 export * from './runs/state';
 export * from './storage';
+export * from './storage-s3';
+export * from './storage-config';
 export * from './workflows/graph';
 export * from './workflows/planner';
 export * from './workflows/expressions';

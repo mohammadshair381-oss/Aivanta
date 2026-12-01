@@ -7,7 +7,8 @@ import { MISSING_URI_HELP, cliConfigFromEnv, runEnsureIndexes, runMigrate, runPi
 describe('cliConfigFromEnv', () => {
   it('explains how to configure Atlas when MONGODB_URI is missing', () => {
     expect(() => cliConfigFromEnv({})).toThrow(MISSING_URI_HELP);
-    expect(() => cliConfigFromEnv({ MONGODB_URI: '  ' })).toThrow(/apps\/api\/\.env/);
+    // Database commands read the one local .env in the repository root.
+    expect(() => cliConfigFromEnv({ MONGODB_URI: '  ' })).toThrow(/Copy \.env\.example to \.env/);
   });
 
   it('validates and maps env to connection config', () => {
@@ -18,6 +19,13 @@ describe('cliConfigFromEnv', () => {
         MONGODB_DB_NAME: 'tx',
       }),
     ).toMatchObject({ dbName: 'tx', connectRetries: 1, appName: 'aivanta-cli' });
+    expect(
+      cliConfigFromEnv({
+        MONGODB_URI: 'mongodb+srv://u:p@cluster0.example.mongodb.net',
+        MONGODB_DNS_SERVERS: '8.8.8.8,1.1.1.1',
+      }).dnsServers,
+    ).toEqual(['8.8.8.8', '1.1.1.1']);
+    expect(cliConfigFromEnv({ MONGODB_URI: 'mongodb://127.0.0.1:1' }).dnsServers).toBeUndefined();
   });
 });
 

@@ -5,22 +5,23 @@
   "description": "Aivanta 24/7 worker: scheduler, job consumer and executors",
   "type": "module",
   "scripts": {
-    "dev": "tsx watch --clear-screen=false --env-file-if-exists=.env src/main.ts",
+    "dev": "tsx watch --clear-screen=false --env-file-if-exists=../../.env src/main.ts",
     "build": "tsup && node ../../scripts/check-dist.mjs worker",
-    "start": "node --env-file-if-exists=.env dist/main.js",
+    "start": "node --env-file-if-exists=../../.env dist/main.js",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
-    "capture-session": "tsx --env-file-if-exists=.env src/capture-session.main.ts"
+    "capture-session": "tsx --env-file-if-exists=../../.env src/capture-session.main.ts"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "1.14.0",
-    "@google/genai": "3.6.1",
     "@aivanta/core": "workspace:*",
     "@aivanta/db": "workspace:*",
     "@aivanta/providers": "workspace:*",
     "@aivanta/queue": "workspace:*",
     "@aivanta/shared": "workspace:*",
+    "@anthropic-ai/sdk": "1.14.0",
+    "@aws-sdk/client-s3": "3.1182.0",
+    "@google/genai": "3.6.1",
     "ajv": "8.20.0",
     "cron-parser": "5.10.7",
     "cronstrue": "3.51.0",

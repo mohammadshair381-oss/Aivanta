@@ -1,3 +1,4 @@
+import { isIPv4, isIPv6 } from 'node:net';
 import { z } from 'zod';
 
 export interface EnvIssue {
@@ -21,7 +22,7 @@ export function formatEnvIssues(serviceName: string, issues: EnvIssue[]): string
   return [
     `Invalid environment configuration for ${serviceName} (${issues.length} problem${issues.length === 1 ? '' : 's'}):`,
     ...lines,
-    `See the .env.example file for ${serviceName} for the expected variables.`,
+    `See .env.example in the repository root for the expected variables.`,
   ].join('\n');
 }
 
@@ -52,6 +53,21 @@ export function parseEnv<TSchema extends z.ZodType>(
   throw new EnvValidationError(serviceName, issues);
 }
 
+/**
+ * A DNS server for Node's resolver: an IPv4 or IPv6 address, optionally with a port
+ * ("8.8.8.8", "1.1.1.1:53", "2001:4860:4860::8888", "[2606:4700:4700::1111]:53").
+ * Host names are refused: a resolver cannot look up its own server.
+ */
+export function isDnsServerAddress(value: string): boolean {
+  const validPort = (port: string | undefined) =>
+    port === undefined || (/^\d{1,5}$/.test(port) && Number(port) >= 1 && Number(port) <= 65_535);
+  const bracketed = /^\[([^\]]+)\](?::(\d+))?$/.exec(value);
+  if (bracketed) return isIPv6(bracketed[1] ?? '') && validPort(bracketed[2]);
+  if (isIPv6(value) || isIPv4(value)) return true;
+  const ipv4WithPort = /^([\d.]+):(\d+)$/.exec(value);
+  return ipv4WithPort !== null && isIPv4(ipv4WithPort[1] ?? '') && validPort(ipv4WithPort[2]);
+}
+
 /** Common env helpers shared by app schemas. */
 export const envHelpers = {
   port: (fallback: number) => z.coerce.number().int().min(0).max(65_535).default(fallback),
@@ -68,6 +84,26 @@ export const envHelpers = {
       .string()
       .regex(/^[A-Za-z0-9_-]{1,63}$/, 'must be 1-63 characters: letters, digits, "_" or "-"')
       .default(fallback),
+  /** Optional comma-separated DNS servers (see isDnsServerAddress); unset means the system's. */
+  dnsServers: () =>
+    z
+      .string()
+      .transform((value) =>
+        value
+          .split(',')
+          .map((part) => part.trim())
+          .filter(Boolean),
+      )
+      .pipe(
+        z
+          .array(
+            z.string().refine(isDnsServerAddress, {
+              message: 'must be IP addresses, optionally with a port (e.g. 8.8.8.8,1.1.1.1)',
+            }),
+          )
+          .min(1),
+      )
+      .optional(),
   csvUrls: (fallback: string) =>
     z
       .string()

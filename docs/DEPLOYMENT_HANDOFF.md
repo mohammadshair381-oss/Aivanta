@@ -11,6 +11,7 @@ costs money or touches an external account happens only after the owner approves
 | **A. One Linux VPS + Docker Compose** (recommended) | API, worker(s) and web app in containers on one server; MongoDB Atlas | A team using Aivanta daily; simplest upgrades and restarts | Low: `docker compose` (docs/DEPLOYMENT.md §5) |
 | **B. One Windows server, no containers** | Node.js processes under PM2 or Windows services; Atlas | An existing Windows host | Medium: service wrappers, Chromium already bundled by `pnpm browsers:install` (§6) |
 | **C. One Linux server, no containers** | PM2 or systemd units; Atlas | Hosts where Docker is not allowed | Medium (§7) |
+| **D. Managed platforms** | Dashboard on Vercel, API and worker on Render, Atlas, private S3-compatible bucket (R2/S3) for screenshots | No server to maintain; separate scaling of API and worker | Low–medium: [VERCEL_RENDER_DEPLOYMENT.md](VERCEL_RENDER_DEPLOYMENT.md). Needs a domain you own for both apps, paid Render plans and a bucket; check current pricing |
 
 Sizing: 2 vCPU / 4 GB RAM is the minimum for API + one worker + web app; 4 vCPU / 8 GB leaves room
 for browser tasks (Chromium) and a second worker. Add workers (same or another machine) for more

@@ -21,8 +21,9 @@ a container (`docker compose run --rm api node dist/db-tool.main.js …`).
 with point-in-time restore and restore through the Atlas UI into a new cluster, then point
 `MONGODB_URI` at it.
 
-**`pnpm db:backup`** writes a portable copy of the database plus the artifacts folder (which Atlas
-does not hold):
+**`pnpm db:backup`** writes a portable copy of the database plus the artifacts (which Atlas does
+not hold), read from the configured store: the artifacts folder, or the bucket when
+`ARTIFACTS_STORE=s3` (run it with the same `ARTIFACTS_*` settings as the apps):
 
 ```bash
 pnpm db:backup                       # → .data/backups/<database>-<time>/
@@ -30,7 +31,8 @@ pnpm db:backup /mnt/backups/aivanta-2026-12-01
 ```
 
 - Every collection as canonical Extended JSON (types preserved), each collection's indexes, a
-  manifest with document counts and SHA-256 checksums, and the artifacts folder.
+  manifest with document counts and SHA-256 checksums, and every artifact as a file under
+  `artifacts/`.
 - It only reads from the database. Run it daily (Task Scheduler, cron) and copy the folder off
   the machine. Backups contain encrypted secrets, so they are useless without the master key — back
   the key up separately and never next to the backups.
@@ -38,13 +40,14 @@ pnpm db:backup /mnt/backups/aivanta-2026-12-01
 **Restore** into a new, **empty** database:
 
 ```bash
-# point apps/api/.env at the new database (MONGODB_DB_NAME=aivanta_restored, for example)
+# point .env at the new database (MONGODB_DB_NAME=aivanta_restored, for example)
 pnpm db:restore .data/backups/aivanta-2026-12-01T03-00-00-000Z
 ```
 
 It refuses to run if any target collection has data, checks every file against its checksum before
-writing, recreates the indexes, and verifies the restored documents against the checksums. Then
-start the API and workers against the restored database.
+writing, recreates the indexes, and verifies the restored documents against the checksums. Artifacts
+go into the configured store (folder or bucket); objects that already exist there are left as they
+are. Then start the API and workers against the restored database.
 
 ## 3. Upgrades
 
@@ -134,6 +137,7 @@ The full description is in [RELIABILITY.md](RELIABILITY.md). In short:
 |---|---|---|
 | API or worker exits at start with a list of settings | Missing or invalid env values | Fix the named settings; compare with `deploy/env/*.env.example` |
 | "database unavailable" at start | Atlas IP access list, wrong URI or credentials, DNS | `pnpm db:ping`; check Atlas → Network Access and the database user |
+| `querySrv ECONNREFUSED _mongodb._tcp...` (or `ETIMEOUT`), while `nslookup -type=SRV` works | Node.js cannot reach the system's DNS server for the SRV lookup | Set `MONGODB_DNS_SERVERS` (e.g. `8.8.8.8,1.1.1.1`) for the API, worker and database commands. Only `mongodb+srv://` lookups use them; everything else keeps the operating system's resolver |
 | `/ready` returns 503 with `migrations: pending` | A deploy skipped the migration step | `pnpm db:migrate && pnpm db:indexes` |
 | Schedules do not fire | No worker running, or none with the scheduler enabled | Monitoring → scheduler "Not ticking"; start a worker; Triggers → Upcoming runs warns too |
 | Runs stay *queued* | No worker, or all workers busy | Monitoring → queue depth and age, workers; add workers or raise `WORKER_CONCURRENCY` |

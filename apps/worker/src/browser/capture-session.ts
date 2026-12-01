@@ -2,7 +2,7 @@
 // by hand, and saves the resulting cookies and local storage as an encrypted session profile when
 // the window is closed. Run it with `pnpm browser:capture-session -- --name "Shop" --url https://…`.
 //
-// It uses apps/worker/.env (database and TRIGGERX_MASTER_KEY) and the default workspace. It only
+// It uses the root .env (database and TRIGGERX_MASTER_KEY) and the default workspace. It only
 // opens the URL you give it; nothing is automated on that site.
 import { parseArgs } from 'node:util';
 import type { Keyring } from '@aivanta/core';

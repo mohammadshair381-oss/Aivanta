@@ -14,11 +14,15 @@ import { loadWorkerEnv } from './env';
 const args = parseCaptureArgs(process.argv.slice(2).filter((a) => a !== '--'));
 const env = loadWorkerEnv(process.env);
 if (!env.TRIGGERX_MASTER_KEY) {
-  console.error('Set TRIGGERX_MASTER_KEY in apps/worker/.env first (the same key as apps/api).');
+  console.error('Set TRIGGERX_MASTER_KEY in .env (repository root) first.');
   process.exit(1);
 }
 const keyring = Keyring.fromStrings(env.TRIGGERX_MASTER_KEY, env.TRIGGERX_MASTER_KEY_PREVIOUS);
-const db = createDatabase({ uri: env.MONGODB_URI, dbName: env.MONGODB_DB_NAME });
+const db = createDatabase({
+  uri: env.MONGODB_URI,
+  dbName: env.MONGODB_DB_NAME,
+  dnsServers: env.MONGODB_DNS_SERVERS,
+});
 await db.connect();
 try {
   const workspace = await db.models.Workspace.findOne({}).sort({ createdAt: 1 }).lean();

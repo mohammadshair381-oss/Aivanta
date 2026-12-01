@@ -1,5 +1,11 @@
 import os from 'node:os';
-import { envHelpers, parseEnv, parseMasterKey } from '@aivanta/core';
+import {
+  artifactStorageEnvShape,
+  checkArtifactStorageEnv,
+  envHelpers,
+  parseEnv,
+  parseMasterKey,
+} from '@aivanta/core';
 import { z } from 'zod';
 
 const masterKey = z.string().refine(
@@ -24,6 +30,8 @@ export const workerEnvSchema = z
     MONGODB_URI: envHelpers.mongoUri(),
     // The default database name keeps the TriggerX name for compatibility (docs/REBRAND.md): existing development data lives there.
     MONGODB_DB_NAME: envHelpers.mongoDbName('triggerx_dev'),
+    /** DNS servers for mongodb+srv:// lookups when the system's cannot be reached from Node (opt-in). */
+    MONGODB_DNS_SERVERS: envHelpers.dnsServers(),
     MONGODB_MAX_POOL_SIZE: envHelpers.positiveInt(20),
     MONGODB_SERVER_SELECTION_TIMEOUT_MS: envHelpers.positiveInt(10_000),
     MONGODB_CONNECT_RETRIES: envHelpers.positiveInt(5),
@@ -53,8 +61,8 @@ export const workerEnvSchema = z
     BROWSER_CONCURRENCY: z.coerce.number().int().min(0).max(16).default(2),
     BROWSER_RECYCLE_AFTER_RUNS: z.coerce.number().int().min(1).max(10_000).default(50),
     BROWSER_MAX_HEAP_MB: z.coerce.number().int().min(64).max(8_192).default(512),
-    /** Screenshots and HTML snapshots (default: <project>/.data/artifacts). */
-    ARTIFACTS_DIR: z.string().min(1).optional(),
+    /** Screenshots and HTML snapshots: the same store as the API (ARTIFACTS_STORE, ARTIFACTS_DIR, ARTIFACTS_S3_*). */
+    ...artifactStorageEnvShape,
     /** Alert rule evaluation (P11-03): one worker at a time evaluates, under a lease. */
     ALERTS_ENABLED: envHelpers.boolean(true),
     ALERT_EVALUATION_INTERVAL_MS: z.coerce.number().int().min(5_000).max(3_600_000).default(60_000),
@@ -82,6 +90,7 @@ export const workerEnvSchema = z
         message: 'is required in production (the same value as apps/api)',
       });
     }
+    checkArtifactStorageEnv(env, ctx);
   });
 
 export type WorkerEnv = z.infer<typeof workerEnvSchema> & { WORKER_ID: string };

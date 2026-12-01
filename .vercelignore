@@ -1,0 +1,15 @@
+# Files the Vercel CLI must never upload (`vercel deploy` from a local checkout). Git-connected
+# deployments never see Git-ignored files; for CLI uploads this list does not rely on .gitignore
+# or on the CLI's built-in exclusions. The dashboard build needs only the workspace sources.
+
+# Environment files and secrets: the root .env, any .env.* and *.env, and every production file.
+.env
+.env.*
+*.env
+deploy/env/
+
+# Local data (databases backups, artifacts), caches and package stores.
+.data/
+.cache/
+.pnpm-store/
+.turbo/

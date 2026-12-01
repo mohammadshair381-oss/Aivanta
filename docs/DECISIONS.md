@@ -409,3 +409,58 @@ Nothing outside `packages/queue` would change.
 - Existing env files, data, exports, backups, webhook senders, sessions, API tokens and dashboards keep working with no migration.
 - A few visible traces of the old name remain by design: the webhook header names in the trigger's webhook panel, `TRIGGERX_*` in setup docs, and "TriggerX" in authenticator apps for 2FA enrolments made before the rename.
 - Mail filters on `[TriggerX]`, User-Agent allow-lists, PM2 process names and the Compose project name change for anyone who used them (upgrade notes in `docs/REBRAND.md` §3).
+
+## ADR-030 — Hosted deployment on Vercel and Render with S3-compatible artifact storage
+
+**Status:** Accepted (2026-12-01); how Render shares settings between the services is superseded by ADR-031
+
+**Context.** The owner chose a hosted topology: the dashboard on Vercel, the API on a Render web service (native Node.js), the worker on a Render background worker (Docker), MongoDB Atlas, and S3-compatible object storage. The deployment audit found four blockers: browser artifacts were kept on a local disk shared by the API and worker (Render services share no disk); Render builds only the last stage of a Dockerfile; Vercel ignores the build's `security-headers.json` and needs SPA routing; and the `SameSite=Lax`, host-only session cookie does not work between `*.vercel.app` and `*.onrender.com`.
+
+**Decision.**
+- **Artifacts:** `createS3ArtifactStore` in `packages/core` implements the existing `ArtifactStore` interface with `@aws-sdk/client-s3` 3.1182.0 (pinned; declared by the API and worker too, so their bundles keep it external). `ARTIFACTS_STORE=local|s3` selects the store (default `local`, so development and single-host deployments are unchanged); `ARTIFACTS_S3_*` configure bucket, region, optional endpoint (R2, MinIO), keys, prefix and path-style addressing. The bucket stays private; the API reads objects and serves them through its existing authorized route; no public or presigned URLs. Checksums are calculated only when an operation requires them (several S3-compatible services reject the newer defaults); objects carry their content type and `Content-Disposition: attachment`; errors name the operation and key, never credentials. The interface gained `list()`, and backup/restore now copy artifacts through the store (same `artifacts/<key>` layout; restore never overwrites an existing object).
+- **API on Render (native runtime):** the API listens on `PORT` when `API_PORT` is not set; `API_HOST=0.0.0.0`, `TRUST_PROXY_HOPS=1` (Render's proxy appends to `X-Forwarded-For` without filtering it), migrations and indexes in the pre-deploy command (`db-tool deploy`), and `/ready` as the health check, so traffic reaches a new version only when its schema is current.
+- **Worker on Render (Docker):** the existing Dockerfile; `APP` defaults to `worker` (the last stage, which Render builds), and the `api` and `worker` stages refuse a mismatched `APP`. Health and metrics stay on loopback.
+- **`render.yaml`:** both services; secrets are `sync: false` (entered in Render, never committed); the worker takes the database URI, master key and bucket settings from the API service (`fromService`), so they cannot drift.
+- **`apps/web/vercel.json`:** SPA fallback (except `/assets/`), the same security headers as `serve.mjs`/nginx, and a CSP split between the header (API-independent directives plus `frame-ancestors`) and the build's `<meta>` policy (the API origin); together they enforce exactly the existing policy (tested). A Vercel build stops unless `VITE_API_URL` is set and https, or the build is in mock mode.
+- **Sessions:** unchanged. The dashboard and API must use one domain (`app.<domain>`, `api.<domain>`); `SameSite=None` was rejected (weaker CSRF protection, blocked as a third-party cookie by several browsers).
+
+**Consequences.**
+- A new runtime dependency family (AWS SDK v3) in the API and worker.
+- Hosted deployments need a domain the owner controls; Vercel previews use mock mode or a staging API under that domain.
+- `pnpm db:backup` and `db:restore` include bucket artifacts when run with the apps' `ARTIFACTS_*` settings.
+- The configuration is validated locally (schemas, tests, builds), not against the real services; `docs/VERCEL_RENDER_DEPLOYMENT.md` §8 lists the checks to run after setup.
+
+## ADR-031 — One local `.env`, one Render environment group, public-only Vercel settings
+
+**Status:** Accepted (2026-12-01, owner decision)
+
+**Context.** Configuration had grown to three local files (`apps/api/.env`, `apps/worker/.env`, `apps/web/.env`) and seven templates. On Render, the worker linked seven values from the API (`fromService`) but not `MONGODB_DB_NAME` and `ARTIFACTS_STORE` (typed twice), `TRIGGERX_MASTER_KEY_PREVIOUS` (needed by the worker during a key rotation) or the optional `ARTIFACTS_S3_PREFIX` / `ARTIFACTS_S3_FORCE_PATH_STYLE` (a prefix set on the API only would make screenshots unreadable). Render ignores `sync: false` secrets inside Blueprint-defined environment groups; its documented pattern is a group created in the dashboard and referenced with `fromGroup`.
+
+**Decision.**
+- **Local development: one root `.env`** (template: root `.env.example`, every existing name once). The API, worker, database commands, worker supervisor and PM2 load it with `--env-file-if-exists`; Vite loads it as its `envDir` and exposes only `VITE_*` values. Each app keeps its own zod schema, validates at startup and runs alone (CLAUDE.md §2.3 rule 5 amended). `NODE_ENV` stays unset in the template, because Vite reads it from the same file and `NODE_ENV=development` would make `vite build` a development build. Turborepo hashes the root `.env` for the web build only, so a changed `VITE_API_URL` rebuilds.
+- **Render: one production file, `deploy/env/render-api.env`**, imported into the dashboard-created group `aivanta-shared`; both services reference it (`fromGroup`). `render.yaml` sets only the fixed values that differ per service. Every shared setting, including optional ones added later, therefore reaches both services identically. The separate worker template is removed. This supersedes ADR-030's `sync: false` / `fromService` handling.
+- **Vercel: public values only** (`VITE_API_URL`, `VITE_API_MODE`, plus the build flag `ENABLE_EXPERIMENTAL_COREPACK`), set in its dashboard. A root `.vercelignore` keeps `.env`, `.env.*`, `*.env`, `deploy/env/` and local data out of CLI uploads.
+- **Docker Compose / PM2 templates kept** (`deploy/env/api.env.example`, `worker.env.example`); Compose still reads `deploy/env/api.env` and `worker.env`.
+- No variable is renamed; the same values reach the same code.
+
+**Consequences.**
+- Real env files: the root `.env` (local) and `deploy/env/render-api.env` (Render), plus `deploy/env/api.env` / `worker.env` only for Compose. All are ignored by Git, Docker builds and Vercel CLI uploads, and refused by `pnpm secrets:scan`.
+- One manual step before applying the Blueprint: create `aivanta-shared` and import the file.
+- An existing per-app `.env` (none existed in this checkout) must be merged into the root `.env`.
+- Tests check that the root template documents every API, worker and web setting (and never sets `NODE_ENV`), that the group file plus `render.yaml` supply every required value for both services without overlap, and that `.vercelignore` excludes the env files.
+
+## ADR-032 — Opt-in DNS servers for MongoDB SRV lookups (`MONGODB_DNS_SERVERS`)
+
+**Status:** Accepted (2026-12-01)
+
+**Context.** On some networks Node.js cannot reach the system DNS server (`dns.resolveSrv` fails with `ECONNREFUSED`) although the operating system can (`nslookup -type=SRV` works), so `mongodb+srv://` connection strings fail before any host is contacted. The MongoDB driver (7.5) resolves SRV and TXT records with Node's built-in resolver (`dns.promises.resolve`) and offers no option to pass another resolver.
+
+**Decision.**
+- New optional setting `MONGODB_DNS_SERVERS` (comma-separated IP addresses, optional port) for the API, the worker and the database commands. When it is set and the URI uses `mongodb+srv://`, the connection manager (`packages/db`) points Node's built-in resolver at those servers immediately before connecting, so the driver's SRV and TXT lookups use them. Unset, nothing changes. No public resolver is hard-coded.
+- Rejected: resolving the SRV record ourselves and handing the driver a plain host list. It would re-implement the driver's parent-domain check, TXT option rules, TLS default and SRV polling, and drift from them on driver upgrades.
+- Scope: the built-in resolver (`dns.resolve*`) is process-wide, and in Aivanta only the MongoDB driver uses it. `dns.lookup` (the operating system's resolver), used by every socket, HTTP client, AI provider, S3, webhooks, the SSRF guard and the mail sender (which receives guard-resolved IP addresses), is unaffected.
+
+**Consequences.**
+- A local network with this DNS problem needs one line in `.env`; Render and other hosts normally need nothing.
+- The configured servers decide which hosts the SRV record expands to. The driver still accepts only hosts under the cluster's domain, and TLS verifies them.
+- A future dependency that uses `dns.resolve*` would also use these servers while the setting is present; the tests check that `dns.lookup` stays on the operating system's resolver.

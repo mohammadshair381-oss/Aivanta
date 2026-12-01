@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { EnvValidationError, envHelpers, parseEnv } from './env';
+import { EnvValidationError, envHelpers, isDnsServerAddress, parseEnv } from './env';
 
 const schema = z.object({
   NODE_ENV: envHelpers.nodeEnv(),
@@ -65,5 +65,47 @@ describe('parseEnv', () => {
     expect(() => parseEnv('api', schema, { MONGODB_URI: 'postgres://localhost/db' })).toThrowError(
       /must start with mongodb/,
     );
+  });
+});
+
+describe('MONGODB_DNS_SERVERS parsing', () => {
+  const dnsSchema = z.object({ MONGODB_DNS_SERVERS: envHelpers.dnsServers() });
+  const parse = (value?: string) =>
+    parseEnv('test', dnsSchema, value === undefined ? {} : { MONGODB_DNS_SERVERS: value })
+      .MONGODB_DNS_SERVERS;
+
+  it('accepts IPv4 and IPv6 addresses, with or without a port', () => {
+    for (const ok of [
+      '8.8.8.8',
+      '1.1.1.1:53',
+      '2001:4860:4860::8888',
+      '[2606:4700:4700::1111]:53',
+      '[::1]',
+    ]) {
+      expect(isDnsServerAddress(ok), ok).toBe(true);
+    }
+    expect(parse(' 8.8.8.8 , 1.1.1.1:53 ,')).toEqual(['8.8.8.8', '1.1.1.1:53']);
+  });
+
+  it('is unset (system DNS) when absent or empty', () => {
+    expect(parse()).toBeUndefined();
+    expect(parse('')).toBeUndefined();
+    expect(parse('  ')).toBeUndefined();
+  });
+
+  it('refuses host names, bad ports and malformed lists', () => {
+    for (const bad of [
+      'dns.google',
+      '8.8.8',
+      '8.8.8.8:0',
+      '8.8.8.8:70000',
+      '[::1]:x',
+      '2001:db8::1:53x',
+      'localhost:53',
+    ]) {
+      expect(isDnsServerAddress(bad), bad).toBe(false);
+    }
+    expect(() => parse('8.8.8.8,dns.google')).toThrow(EnvValidationError);
+    expect(() => parse(',')).toThrow(/MONGODB_DNS_SERVERS/);
   });
 });

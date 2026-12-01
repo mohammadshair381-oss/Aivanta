@@ -59,6 +59,7 @@ TriggerX/                     ← repository folder (keeps its original name; th
 ├─ CLAUDE.md                  ← this file
 ├─ README.md                  ← quick start (Phase 1, completed in Phase 12)
 ├─ turbo.json                 ← Turborepo task pipeline
+├─ render.yaml                ← Render Blueprint: API (native Node) + worker (Docker); apps/web/vercel.json for Vercel
 ├─ docs/
 │  ├─ PROJECT_ROADMAP.md      ← phase scope + acceptance criteria (source of truth)
 │  ├─ PROGRESS.md             ← live status, evidence, blockers
@@ -90,7 +91,7 @@ TriggerX/                     ← repository folder (keeps its original name; th
 2. **web ↔ api only over HTTP** (REST + Server-Sent Events) using contracts from `packages/shared`. The web app never touches the database or holds secrets.
 3. **api ↔ worker only through MongoDB**: documents, the job queue (`packages/queue`) and change streams (with a polling fallback). They never call each other over HTTP and share no in-process state.
 4. **Packages are libraries.** No side effects on import, no direct `process.env` reads (config is passed in), and no knowledge of which app uses them.
-5. **Each app stands alone.** It has its own `package.json`, env schema, `.env.example`, build, start and test commands, and can be started, tested and deployed alone.
+5. **Each app stands alone.** It has its own `package.json`, env schema (validated at startup), build, start and test commands, and can be started, tested and deployed alone. Local settings for all apps live in **one** root `.env` (template: root `.env.example`, approved 2026-12-01, ADR-031); each app reads only the keys its own schema defines, and the web app exposes only `VITE_*` values to the browser.
 6. **The API never does background work.** All triggered, scheduled or long-running execution happens in the worker. The *only* exception is interactive, user-initiated provider calls with a hard timeout (≤ 60 s): "test connection" (Phase 4) and the prompt playground (Phase 5).
 7. **The worker has no user-facing API.** It exposes only a local health/metrics endpoint.
 8. **Queue access goes through `JobQueue`.** No code outside `packages/queue` reads or writes the `jobs` collection directly, so the backend can be swapped (e.g. BullMQ) without touching the apps.
@@ -162,7 +163,7 @@ TriggerX/                     ← repository folder (keeps its original name; th
 - Connection events (connected, disconnected, reconnected, error) are logged; the URI is always **redacted** (credentials never appear in logs or errors).
 - Readiness (`/ready`) reflects live connection state. Shutdown closes the connection only after in-flight work drains.
 - `autoIndex` is off outside tests. Indexes are applied explicitly with `pnpm db:indexes`, and the deploy process runs it with migrations.
-- **Environments:** development uses the Atlas database named in each app's `.env`. Automated tests use the in-memory replica set only. Production uses a separate Atlas cluster or database that the user configures.
+- **Environments:** development uses the Atlas database named in the root `.env`. Automated tests use the in-memory replica set only. Production uses a separate Atlas cluster or database that the user configures.
 
 ### 2.8 Local runtime
 
@@ -223,7 +224,7 @@ When stopping, add the blocker to PROGRESS.md → "Blockers & pending approvals"
 - API contracts live in `packages/shared` and are imported by both web and api. Never duplicate a contract by hand.
 - **Express 5:** async handlers rely on Express 5's native promise-rejection handling. A single error middleware produces the envelope `{ "error": { "code", "message", "details?", "requestId" } }`. Use typed error classes; never leak stack traces or internal messages outside development.
 - **Logging:** pino JSON with `requestId` / `runId` / `jobId` / `workerId` correlation. Never log passwords, API keys, session tokens, cookies, secret values, decrypted credentials or the MongoDB URI; a redaction list is enforced in the logger config.
-- **Configuration** comes only from each app's validated env schema. Keep `.env.example` in sync. Never commit `.env` files or secrets.
+- **Configuration** comes only from each app's validated env schema. Keep the root `.env.example`, `deploy/env/*.env.example` and `render.yaml` in sync (tests check them). Never commit `.env` files or secrets.
 - **Database:** models and indexes are declared in `packages/db`. Data changes that existing documents need go through versioned migration scripts (`migrations` collection). Never edit a migration that has already been applied. Use transactions only where multi-document atomicity is truly required; design for idempotency first.
 - **Time:** store UTC. Use the user's timezone for display and schedules. Time-dependent logic takes an injectable clock.
 - **Security by default:** every outbound HTTP or browser request from user configuration passes through the shared SSRF guard in `packages/core`. Encrypt secrets at rest with AES-256-GCM.
@@ -355,8 +356,9 @@ Full scope, out-of-scope lists and numbered acceptance criteria are in **`docs/P
 | `docs/PROGRESS.md` | At the start and end of every phase, when a criterion is verified, and when a blocker appears |
 | `docs/DECISIONS.md` | Whenever a significant technical decision is made (ADR format: context, decision, consequences) |
 | `README.md` | Whenever setup or commands change |
-| `apps/*/.env.example` | Whenever an env var is added or changed |
+| `.env.example`, `deploy/env/*.env.example` | Whenever an env var is added or changed |
 | `docs/RELIABILITY.md` | Phase 8 onward, whenever delivery behavior changes |
 | `docs/SECURITY.md` | Phase 11 onward |
+| `docs/VERCEL_RENDER_DEPLOYMENT.md` | Whenever `render.yaml`, `apps/web/vercel.json` or the hosted deployment settings change |
 | `docs/REBRAND.md` | Whenever an identifier that keeps the TriggerX name is added, migrated or retired |
 | `docs/reports/*` | Soak tests (Phases 8 and 12) and the final QA report (Phase 12) |
