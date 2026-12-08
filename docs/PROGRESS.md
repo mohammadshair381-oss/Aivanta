@@ -14,7 +14,7 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 |---|---|
 | **Current phase** | Complete — v1.0.0 release-ready |
 | **State** | All 12 phases ✅ complete (2026-11-30). v1.0.0 tagged locally. Renamed TriggerX → **Aivanta** and re-verified (2026-12-01). Not deployed. |
-| **Next action** | Owner: deployment readiness review (2026-12-08, section below) — approve pushing the CI fix, then create the Atlas readWrite user, Network Access, Render and Vercel services per `docs/VERCEL_RENDER_DEPLOYMENT.md` (accounts, paid plans and a domain need approval). |
+| **Next action** | Owner: deployment readiness review (2026-12-08, section below) — CI passes (`0a6223e`, run `48083339323`); decide the production migration policy, then create the Atlas readWrite user, Network Access, Render and Vercel services per `docs/VERCEL_RENDER_DEPLOYMENT.md` (accounts, paid plans and a domain need approval). |
 | **Last updated** | 2026-12-08 |
 
 ## Phase summary
@@ -449,7 +449,7 @@ Owner request: audit and prepare deployment from checkpoint `4ee9c2b`. No deploy
 
 | Item | Status | Evidence |
 |---|---|---|
-| GitHub CI on `4ee9c2b` | ❌ → fix ready, not pushed | GitHub check `verify` failed: `website-mcp.test.ts` (2 tests). Cause: "Chromium sandboxing failed!" — Ubuntu 24.04 runners block unprivileged user namespaces, and website tasks start Chromium with `--sandbox` (ADR-046). Fix: `ci.yml` step "Allow the Chromium sandbox" (`sysctl kernel.apparmor_restrict_unprivileged_userns=0` on the runner); the sandbox flag and the test are unchanged. Not verifiable locally (Windows); confirmed by the next CI run after a push. Render's `checksPass` deploys nothing while CI fails |
+| GitHub CI | ✅ passed on `0a6223e` | GitHub run `48083339323` on commit `0a6223e` (2026-12-08): every step passed — install, Chromium setup, "Allow the Chromium sandbox", Verify (phase gate, including E2E), Coverage targets, Dependency audit. The first passing CI for this repository. History: `4ee9c2b` failed in `website-mcp.test.ts` ("Chromium sandboxing failed!": Ubuntu 24.04 runners block unprivileged user namespaces, and website tasks start Chromium with `--sandbox`, ADR-046) → `e2bc277` added the `ci.yml` step "Allow the Chromium sandbox" (`sysctl kernel.apparmor_restrict_unprivileged_userns=0` on the runner; the sandbox flag and the test are unchanged) and the audit fix; `e2bc277` then failed in 3 `responsive.spec.ts` tests at 768px (4 px and 1 px page overflow from Linux text metrics) → fixed in `0a6223e` (`grid-cols-1` on the Monitoring grids, 4 summary columns from `lg` on the automation page) |
 | Dependency audit | ✅ fixed | `pnpm audit --audit-level high` found 1 critical, 2 high (`cross-spawn` < 7.1.1) and 1 low (`minimatch` 11.0.9), all via ESLint (lint only, never in the deployed bundles) — but the CI audit step would fail. `pnpm-workspace.yaml` overrides `cross-spawn@^7 → 7.1.2`, `minimatch@^11 → 11.0.11` (inside ESLint's ranges); after: "No known vulnerabilities found" |
 | Vercel build | ✅ local | `VERCEL=1 VITE_API_URL=https://api.example.com VITE_API_MODE=live pnpm run build`: initial JS 225.8 KB gzipped (budget 300 KB); CSP `<meta>` carries the API origin in `connect-src`/`img-src`. Each `localhost` string in the bundle checked: router internals, the schema default (overridden by `VITE_API_URL`), the address-guard block lists, mock-mode data (lazy MSW chunk) and the Ollama placeholder text — none is used as an address in live mode |
 | Render API + worker, production mode | ✅ local | Built `dist` run exactly as Render starts it (no `.env`, `NODE_ENV=production`, `PORT=10456`, `API_HOST=0.0.0.0`, `TRUST_PROXY_HOPS=1`, S3 store settings) against an in-memory replica set: 20/20 checks — pre-deploy `db-tool deploy` (4 migrations, 102 indexes on 36 collections; second run 0/0), `/ready` 200 (database up, migrations current, indexes in sync), `/health` 200, CORS allows only `WEB_ORIGINS` with credentials, 404 error envelope without stack, HSTS and helmet headers, `/metrics` closed behind the proxy without a token, two workers heartbeat without the `agent` capability, one holder per lease (scheduler, alert evaluator), graceful shutdown of all three (exit 0, heartbeat records removed), no URI, master key or S3 secret in any log. Script: session scratchpad `render-smoke.cjs` |
@@ -459,13 +459,13 @@ Owner request: audit and prepare deployment from checkpoint `4ee9c2b`. No deploy
 
 **Open items by priority**
 - **Critical**
-  - Push the CI fix and see CI pass. Until then nothing deploys automatically. The push needs owner approval.
+  - None open. Resolved: the CI fixes were pushed (`e2bc277`, `0a6223e`), and CI passed on `0a6223e` (GitHub run `48083339323`).
 - **High**
   - Database user for Render with only `readWrite` on the target database. The current user has `atlasAdmin`.
   - Atlas Network Access: Render's outbound IP ranges only, without `0.0.0.0/0`.
   - The owner's pending Mac-revocation steps (D9), if Render uses `aivanta-cluster`.
   - Use the existing master key if Render uses `aivanta` (guide §2.1).
-  - Decide whether deploys may apply migrations automatically (`checksPass` plus pre-deploy) or go manual (`autoDeployTrigger: off`). Guide §4.4, ADR-043.
+  - **Awaiting the owner's decision:** production migration policy — whether deploys may apply migrations automatically (`checksPass` plus pre-deploy) or go manual (`autoDeployTrigger: off`). Guide §4.4, ADR-043. Unchanged in `render.yaml` until decided.
   - The failed soak result (lost attempts not yet explained by a root cause). Fix: a soak that keeps per-attempt worker logs.
 - **Medium**
   - Accounts and paid plans: Render `starter` (API) and `standard` (worker), Vercel, Atlas tier, bucket.

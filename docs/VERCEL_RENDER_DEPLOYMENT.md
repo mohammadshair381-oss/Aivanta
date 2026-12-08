@@ -17,9 +17,11 @@ Atlas, a domain registrar and a storage provider. Render and Vercel deploy from 
 (branch `main`). None of the accounts or services has been created; each step is yours to approve.
 Nothing here is verified against the real services until you complete §8.
 
-**Readiness on 2026-12-08** (local checks only, no real service):
+**Deployment readiness — local checks and GitHub CI verified; no production services deployed** (2026-12-08):
 - The builds work, and a production-mode run of the built API and worker passed.
-- The CI fix and the dependency-audit fix are in the working tree, not pushed yet.
+- GitHub CI passes on commit `0a6223e` (run `48083339323`): verify (including E2E), coverage and
+  the dependency audit.
+- Whether deploys may apply migrations automatically is awaiting the owner's decision (§4.4).
 - The 2026-12-08 four-hour soak is reported as **failed**
   ([reports/final-soak.md](reports/final-soak.md)): 3 attempts were lost on live workers, and no
   run was lost, stuck or duplicated.
