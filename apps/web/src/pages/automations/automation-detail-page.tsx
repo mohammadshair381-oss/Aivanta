@@ -219,7 +219,7 @@ export function AutomationDetailPage() {
         </div>
       ) : null}
 
-      <dl className="grid grid-cols-2 gap-4 rounded-lg border p-4 md:grid-cols-4">
+      <dl className="grid grid-cols-2 gap-4 rounded-lg border p-4 lg:grid-cols-4">
         <Fact label="Days and times">{automation.schedule.description.replace(` (${zone})`, '')}</Fact>
         <Fact label="Timezone">{zone}</Fact>
         <Fact label="Next post">
