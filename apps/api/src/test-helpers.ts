@@ -110,6 +110,7 @@ export async function buildTestApp(
     ...(options.random ? { random: options.random } : {}),
     ...(options.createProviderAdapter ? { createProviderAdapter: options.createProviderAdapter } : {}),
     ...(options.jsonBodyLimit ? { jsonBodyLimit: options.jsonBodyLimit } : {}),
+    ...(options.facebook ? { facebook: options.facebook } : {}),
   });
   return { app, routes, repos, db, queue };
 }

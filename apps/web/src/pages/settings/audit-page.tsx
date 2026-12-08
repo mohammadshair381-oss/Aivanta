@@ -5,12 +5,12 @@ import { DownloadIcon, FilterXIcon, ShieldIcon } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { toast } from 'sonner';
+import { DatePicker } from '@/components/common/date-picker';
 import { JsonViewer } from '@/components/common/json-viewer';
 import { EmptyState, ErrorState, TableSkeleton } from '@/components/common/states';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
@@ -27,6 +27,7 @@ import { useUsers } from '@/lib/api/hooks';
 import { type AuditFilters, auditQueryParams, useAuditLog } from '@/lib/api/monitoring-hooks';
 import { formatDateTime } from '@/lib/format';
 import { usePermissions } from '@/lib/permissions';
+import { toDateKey } from '@/lib/time';
 
 const ANY = '__any__';
 const RESOURCES = [
@@ -72,6 +73,7 @@ export function AuditPage() {
   const [params, setParams] = useSearchParams();
   const users = useUsers(isAdmin);
   const [exporting, setExporting] = useState(false);
+  const today = toDateKey(new Date());
   const fromDay = params.get('from') ?? '';
   const toDay = params.get('to') ?? '';
   const filters: AuditFilters = {
@@ -199,22 +201,31 @@ export function AuditPage() {
           </div>
           <div className="space-y-1">
             <Label htmlFor={`${id}-from`}>From</Label>
-            <Input
+            <DatePicker
               id={`${id}-from`}
-              type="date"
               value={fromDay}
-              max={toDay || undefined}
-              onChange={(e) => set('from', e.target.value)}
+              today={today}
+              max={toDay || today}
+              shortcuts="past"
+              optional
+              placeholder="Any date"
+              onChange={(day) => set('from', day || undefined)}
+              className="w-full"
             />
           </div>
           <div className="space-y-1">
             <Label htmlFor={`${id}-to`}>To</Label>
-            <Input
+            <DatePicker
               id={`${id}-to`}
-              type="date"
               value={toDay}
+              today={today}
               min={fromDay || undefined}
-              onChange={(e) => set('to', e.target.value)}
+              max={today}
+              shortcuts="past"
+              optional
+              placeholder="Any date"
+              onChange={(day) => set('to', day || undefined)}
+              className="w-full"
             />
           </div>
         </div>

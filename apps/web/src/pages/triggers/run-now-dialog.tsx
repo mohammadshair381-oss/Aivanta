@@ -39,6 +39,12 @@ function OverrideFields({
     trigger.target.type,
   );
   if (isLoading) return <Skeleton className="h-20 w-full" />;
+  if (trigger.target.type === 'social_post')
+    return (
+      <p className="text-sm text-muted-foreground">
+        One extra post is written and published now. The schedule is not changed.
+      </p>
+    );
   if (!variables?.length)
     return <p className="text-sm text-muted-foreground">The prompt has no variables.</p>;
   return (

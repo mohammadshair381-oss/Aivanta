@@ -145,6 +145,53 @@ export function describeJobQueueContract(name: string, setup: () => Promise<Cont
       expect(await queue.recoverExpired()).toEqual([]);
     });
 
+    it('revives a job that ended for good: same job, attempts reset, once under concurrency', async () => {
+      const { queue, clock } = await setup();
+      await queue.enqueue(job('post', { maxAttempts: 1 }));
+      const claimed = await queue.claim({ workerId: 'w', leaseMs: 1_000 });
+      await queue.fail('post', claimed!.leaseToken, { error: 'boom', retryAt: clock.now() });
+      expect((await queue.get('post'))?.status).toBe('dead_lettered');
+
+      const at = new Date(clock.now().getTime() + 5_000);
+      const revived = await Promise.all([1, 2, 3, 4].map(() => queue.revive('post', at)));
+      expect(revived.filter(Boolean)).toHaveLength(1);
+      expect(await queue.get('post')).toMatchObject({
+        status: 'queued',
+        attempt: 0,
+        revivals: 1,
+        availableAt: at,
+        leaseToken: null,
+        lastError: 'boom',
+      });
+      // Ready only at `availableAt`, then claimed as usual.
+      expect(await queue.claim({ workerId: 'w', leaseMs: 1_000 })).toBeNull();
+      clock.advance(5_000);
+      const again = await queue.claim({ workerId: 'w2', leaseMs: 1_000 });
+      expect(again).toMatchObject({ id: 'post', attempt: 1, revivals: 1 });
+      expect(await queue.complete('post', again!.leaseToken)).toBe(true);
+
+      // A failed (not dead-lettered) job can be revived too.
+      await queue.enqueue(job('f', { maxAttempts: 2 }));
+      const f = await queue.claim({ workerId: 'w', leaseMs: 1_000 });
+      await queue.fail('f', f!.leaseToken, { error: 'no', retryAt: null });
+      expect((await queue.revive('f', clock.now()))?.status).toBe('queued');
+    });
+
+    it('never revives a job that is queued, running, succeeded, cancelled or unknown', async () => {
+      const { queue, clock } = await setup();
+      await queue.enqueue(job('queued'));
+      await queue.enqueue(job('done'));
+      await queue.enqueue(job('stop'));
+      const done = await queue.claim({ workerId: 'w', leaseMs: 1_000 });
+      await queue.complete(done!.id, done!.leaseToken);
+      const running = await queue.claim({ workerId: 'w', leaseMs: 60_000 });
+      await queue.cancel('stop');
+      for (const id of ['queued', done!.id, running!.id, 'stop', 'missing'])
+        expect(await queue.revive(id, clock.now()), id).toBeNull();
+      expect((await queue.get(running!.id))?.status).toBe('running');
+      expect((await queue.get(done!.id))?.revivals).toBe(0);
+    });
+
     it('reports counts by status', async () => {
       const { queue } = await setup();
       await queue.enqueue(job('a'));

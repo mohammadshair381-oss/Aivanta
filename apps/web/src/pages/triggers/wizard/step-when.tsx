@@ -1,220 +1,314 @@
-// Step 1: what makes the trigger fire — and, for schedules, a live preview of when.
-import type { ScheduleKind, TriggerType } from '@aivanta/shared';
-import { CalendarClockIcon, HandIcon, LinkIcon, WebhookIcon } from 'lucide-react';
-import { useId, useMemo } from 'react';
-import { Controller, type UseFormReturn, useWatch } from 'react-hook-form';
+// Step 1: what makes the trigger run. "Once" and "Again and again" are both schedules; the
+// right-hand panel shows exactly when they will run, worked out by the server.
+import type { TriggerType } from '@aivanta/shared';
+import { AlarmClockIcon, HandIcon, LinkIcon, RepeatIcon, WebhookIcon } from 'lucide-react';
+import { useMemo } from 'react';
+import { Controller, type UseFormReturn, useFormState, useWatch } from 'react-hook-form';
 import { SelectField, SwitchField, TextField } from '@/components/common/form-fields';
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
+import { MoreOptions } from '@/components/common/more-options';
+import { ScheduleBuilder } from '@/components/common/schedule-builder';
+import { DateTimeField, DurationField, TimezoneField } from '@/components/common/time-fields';
+import { FieldGroup } from '@/components/ui/field';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useTriggers } from '@/lib/api/hooks';
+import { EVERY_DAY, formatDateKey } from '@/lib/time';
 import { ChoiceCards } from './choice-cards';
 import { SchedulePreview } from './schedule-preview';
-import { INTERVAL_UNITS, type IntervalUnit, type TriggerFormValues, scheduleFromForm } from './trigger-form';
+import {
+  INTERVAL_UNITS,
+  type IntervalUnit,
+  type TriggerFormValues,
+  scheduleFromForm,
+  tomorrowMorning,
+} from './trigger-form';
+
+type WhenChoice = 'once' | TriggerType;
 
 export const TYPE_CHOICES = [
   {
+    value: 'once',
+    label: 'Once',
+    description: 'On a date and time you pick',
+    icon: AlarmClockIcon,
+  },
+  {
     value: 'schedule',
-    label: 'On a schedule',
-    description: 'Every weekday at 09:00, every 15 minutes, or once.',
-    icon: CalendarClockIcon,
+    label: 'Again and again',
+    description: 'Every day, on certain days, or every few minutes or hours',
+    icon: RepeatIcon,
   },
   {
     value: 'webhook',
-    label: 'When a URL is called',
-    description: 'Another system sends a request with data.',
+    label: 'When a web address is called',
+    description: 'Another app sends data to a private link',
     icon: WebhookIcon,
   },
   {
     value: 'manual',
-    label: 'Run by hand',
-    description: 'Start it from Aivanta or the API when you need it.',
+    label: 'Only when I press Run',
+    description: 'Start it yourself, from Aivanta or from another app',
     icon: HandIcon,
   },
   {
     value: 'event',
     label: 'After another trigger',
-    description: 'Runs when another trigger’s run finishes.',
+    description: 'When another trigger’s run finishes',
     icon: LinkIcon,
   },
-] as const satisfies readonly { value: TriggerType; label: string; description: string; icon: unknown }[];
+] as const satisfies readonly { value: WhenChoice; label: string; description: string; icon: unknown }[];
 
-const KIND_CHOICES = [
-  { value: 'cron', label: 'Cron expression', description: 'Calendar-based, e.g. weekdays at 09:00.' },
-  { value: 'interval', label: 'Fixed interval', description: 'Every N minutes, hours or days.' },
-  { value: 'once', label: 'One time', description: 'A single run at a set date and time.' },
-] as const satisfies readonly { value: ScheduleKind; label: string; description: string }[];
+type HowOften = 'daily' | 'days' | 'interval' | 'cron';
 
-const timezones = (() => {
-  try {
-    return Intl.supportedValuesOf('timeZone');
-  } catch {
-    return ['UTC'];
-  }
-})();
-
-function TimezoneField({ form }: { form: UseFormReturn<TriggerFormValues> }) {
-  const id = useId();
-  return (
-    <Controller
-      control={form.control}
-      name="timezone"
-      render={({ field, fieldState }) => (
-        <Field data-invalid={fieldState.invalid || undefined}>
-          <FieldLabel htmlFor={id}>Timezone</FieldLabel>
-          <Input
-            {...field}
-            id={id}
-            list={`${id}-zones`}
-            autoComplete="off"
-            spellCheck={false}
-            aria-invalid={fieldState.invalid || undefined}
-          />
-          <datalist id={`${id}-zones`}>
-            {timezones.map((zone) => (
-              <option key={zone} value={zone} />
-            ))}
-          </datalist>
-          <FieldDescription>
-            Times are read in this timezone, including daylight-saving changes.
-          </FieldDescription>
-          <FieldError errors={[fieldState.error]} />
-        </Field>
-      )}
-    />
-  );
-}
-
-function ScheduleFields({ form }: { form: UseFormReturn<TriggerFormValues> }) {
-  const { control } = form;
-  const unitId = useId();
-  const values = useWatch({ control }) as TriggerFormValues;
-  const kind = values.scheduleKind;
-  const schedule = useMemo(() => scheduleFromForm(values), [values]);
-
-  return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
-      <FieldGroup>
-        <Controller
-          control={control}
-          name="scheduleKind"
-          render={({ field }) => (
-            <ChoiceCards
-              legend="Repeat"
-              value={field.value}
-              onChange={field.onChange}
-              choices={KIND_CHOICES}
-              columns={3}
-            />
-          )}
-        />
-        {kind === 'cron' ? (
-          <TextField
-            control={control}
-            name="cron"
-            label="Cron expression"
-            placeholder="0 9 * * 1-5"
-            description="Minute, hour, day of month, month, day of week. @daily and @hourly also work."
-          />
-        ) : null}
-        {kind === 'interval' ? (
-          <div className="flex items-end gap-2">
-            <TextField
-              control={control}
-              name="intervalValue"
-              label="Run every"
-              inputMode="numeric"
-              className="max-w-32"
-            />
-            <Controller
-              control={control}
-              name="intervalUnit"
-              render={({ field }) => (
-                <Select value={field.value} onValueChange={(v) => field.onChange(v as IntervalUnit)}>
-                  <SelectTrigger id={unitId} aria-label="Interval unit" className="w-32">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {(Object.keys(INTERVAL_UNITS) as IntervalUnit[]).map((unit) => (
-                      <SelectItem key={unit} value={unit}>
-                        {unit}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-            />
-          </div>
-        ) : null}
-        {kind === 'once' ? (
-          <TextField control={control} name="runAt" label="Run at" type="datetime-local" />
-        ) : null}
-        <TimezoneField form={form} />
-        {kind !== 'once' ? (
-          <div className="grid gap-4 sm:grid-cols-3">
-            <TextField
-              control={control}
-              name="startAt"
-              label="Starts"
-              type="datetime-local"
-              description="Optional."
-            />
-            <TextField
-              control={control}
-              name="endAt"
-              label="Ends"
-              type="datetime-local"
-              description="Optional."
-            />
-            <TextField
-              control={control}
-              name="maxRuns"
-              label="At most"
-              inputMode="numeric"
-              placeholder="No limit"
-              description="Runs in total."
-            />
-          </div>
-        ) : null}
-        <div className="grid gap-4 sm:grid-cols-3">
-          <SelectField
-            control={control}
-            name="misfirePolicy"
-            label="If runs are missed"
-            className="sm:col-span-2"
-            options={MISFIRE_CHOICES}
-            description="For example while Aivanta was stopped."
-          />
-          {values.misfirePolicy === 'catch_up' ? (
-            <TextField
-              control={control}
-              name="catchUpLimit"
-              label="Catch up at most"
-              inputMode="numeric"
-              description="Missed runs."
-            />
-          ) : null}
-        </div>
-        <TextField
-          control={control}
-          name="jitterSeconds"
-          label="Random delay"
-          inputMode="numeric"
-          placeholder="None"
-          className="max-w-xs"
-          description="Up to this many seconds after each time, to spread load across many triggers."
-        />
-      </FieldGroup>
-      <SchedulePreview schedule={schedule} />
-    </div>
-  );
-}
+const HOW_OFTEN_CHOICES = [
+  { value: 'daily', label: 'Every day', description: 'At one or more times each day' },
+  { value: 'days', label: 'On certain days', description: 'Pick the weekdays and the times' },
+  { value: 'interval', label: 'Every few minutes or hours', description: 'For example every 15 minutes' },
+  { value: 'cron', label: 'Custom', description: 'A cron expression, for experts' },
+] as const satisfies readonly { value: HowOften; label: string; description: string }[];
 
 export const MISFIRE_CHOICES = [
   { value: 'fire_once', label: 'Run once to catch up' },
   { value: 'catch_up', label: 'Run each missed time' },
   { value: 'skip', label: 'Skip them' },
 ] as const;
+
+const ONCE_MISFIRE_CHOICES = [
+  { value: 'fire_once', label: 'Run it as soon as Aivanta is back' },
+  { value: 'skip', label: 'Skip it' },
+] as const;
+
+const ONCE_MISFIRE_SUMMARY: Record<string, string> = {
+  fire_once: 'If Aivanta is off at that time, it runs as soon as Aivanta is back',
+  skip: 'If Aivanta is off at that time, the run is skipped',
+};
+
+const UNIT_LABELS: Record<IntervalUnit, string> = {
+  seconds: 'seconds',
+  minutes: 'minutes',
+  hours: 'hours',
+  days: 'days',
+};
+
+/** The one line shown on the closed "More options" of a repeating schedule. */
+function repeatSummary(v: TriggerFormValues): string {
+  const parts = [
+    v.startAt ? `starts ${formatDateKey(v.startAt.slice(0, 10))}` : null,
+    v.endAt ? `ends ${formatDateKey(v.endAt.slice(0, 10))}` : 'no end date',
+    v.maxRuns.trim() ? `at most ${v.maxRuns.trim()} runs` : null,
+    `missed runs: ${MISFIRE_CHOICES.find((c) => c.value === v.misfirePolicy)?.label.toLowerCase()}`,
+  ].filter(Boolean);
+  const text = parts.join(', ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function OnceFields({ form }: { form: UseFormReturn<TriggerFormValues> }) {
+  const { control } = form;
+  const [timezone, misfirePolicy] = useWatch({ control, name: ['timezone', 'misfirePolicy'] });
+  return (
+    <>
+      <DateTimeField control={control} name="runAt" label="Run on" timezone={timezone} />
+      <TimezoneField
+        control={control}
+        name="timezone"
+        label="Timezone"
+        description="The date and time above are in this timezone"
+      />
+      <MoreOptions summary={ONCE_MISFIRE_SUMMARY[misfirePolicy] ?? ONCE_MISFIRE_SUMMARY.fire_once}>
+        <SelectField
+          control={control}
+          name="misfirePolicy"
+          label="If Aivanta is off at that time"
+          options={ONCE_MISFIRE_CHOICES}
+          description="For example while the server is restarting"
+        />
+      </MoreOptions>
+    </>
+  );
+}
+
+function RepeatFields({ form }: { form: UseFormReturn<TriggerFormValues> }) {
+  const { control, setValue } = form;
+  const values = useWatch({ control }) as TriggerFormValues;
+  const { errors } = useFormState({ control });
+  const howOften: HowOften =
+    values.scheduleKind === 'weekly'
+      ? values.weeklyMode
+      : values.scheduleKind === 'interval'
+        ? 'interval'
+        : 'cron';
+
+  const chooseHowOften = (next: HowOften) => {
+    const dirty = { shouldDirty: true } as const;
+    if (next === 'interval' || next === 'cron') {
+      setValue('scheduleKind', next, dirty);
+      return;
+    }
+    setValue('scheduleKind', 'weekly', dirty);
+    setValue('weeklyMode', next, dirty);
+    // "Every day" runs each time on all seven days.
+    if (next === 'daily')
+      setValue(
+        'slots',
+        values.slots.map((slot) => ({ ...slot, weekdays: [...EVERY_DAY] })),
+        dirty,
+      );
+  };
+
+  const hiddenError = Boolean(
+    errors.startAt || errors.endAt || errors.maxRuns || errors.catchUpLimit || errors.jitterSeconds,
+  );
+  const changed = Boolean(
+    values.startAt || values.endAt || values.maxRuns.trim() || values.jitterSeconds.trim(),
+  );
+
+  return (
+    <>
+      <ChoiceCards
+        legend="How often"
+        value={howOften}
+        onChange={chooseHowOften}
+        choices={HOW_OFTEN_CHOICES}
+      />
+      {howOften === 'daily' || howOften === 'days' ? (
+        <div className="space-y-2">
+          <Controller
+            control={control}
+            name="slots"
+            render={({ field }) => (
+              <ScheduleBuilder
+                slots={field.value}
+                onChange={(next) => field.onChange(next)}
+                label="Run times"
+                showDays={howOften === 'days'}
+              />
+            )}
+          />
+          {errors.slots?.message ? (
+            <p role="alert" className="text-sm text-destructive">
+              {errors.slots.message}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+      {howOften === 'interval' ? (
+        <div className="flex items-end gap-2">
+          <TextField
+            control={control}
+            name="intervalValue"
+            label="Run every"
+            inputMode="numeric"
+            className="max-w-32"
+          />
+          <Controller
+            control={control}
+            name="intervalUnit"
+            render={({ field }) => (
+              <Select value={field.value} onValueChange={(v) => field.onChange(v as IntervalUnit)}>
+                <SelectTrigger aria-label="Interval unit" className="w-32">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {(Object.keys(INTERVAL_UNITS) as IntervalUnit[]).map((unit) => (
+                    <SelectItem key={unit} value={unit}>
+                      {UNIT_LABELS[unit]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          />
+        </div>
+      ) : null}
+      {howOften === 'cron' ? (
+        <TextField
+          control={control}
+          name="cron"
+          label="Cron expression"
+          placeholder="0 9 * * 1-5"
+          description="Minute, hour, day of month, month, day of week. For example, 0 9 * * 1-5 runs on weekdays at 09:00."
+        />
+      ) : null}
+      <TimezoneField
+        control={control}
+        name="timezone"
+        label="Timezone"
+        description="The times above are in this timezone. Daylight-saving changes are handled for you."
+      />
+      <MoreOptions summary={repeatSummary(values)} defaultOpen={changed} forceOpen={hiddenError}>
+        <FieldGroup>
+          <div className="grid gap-4 md:grid-cols-2">
+            <DateTimeField
+              control={control}
+              name="startAt"
+              label="Start on"
+              timezone={values.timezone}
+              optional
+              description="Leave empty to start now"
+            />
+            <DateTimeField
+              control={control}
+              name="endAt"
+              label="Stop after"
+              timezone={values.timezone}
+              optional
+              defaultTime="23:45"
+              description="Leave empty to keep running"
+            />
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <TextField
+              control={control}
+              name="maxRuns"
+              label="Run at most"
+              inputMode="numeric"
+              placeholder="No limit"
+              description="Times in total"
+            />
+            <DurationField
+              control={control}
+              name="jitterSeconds"
+              label="Random delay"
+              units={['seconds', 'minutes']}
+              placeholder="None"
+              description="Wait up to this long after each time, so many triggers don’t start together"
+            />
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <SelectField
+              control={control}
+              name="misfirePolicy"
+              label="If Aivanta was off at a run time"
+              options={MISFIRE_CHOICES}
+              description="For example while the server was restarting"
+            />
+            {values.misfirePolicy === 'catch_up' ? (
+              <TextField
+                control={control}
+                name="catchUpLimit"
+                label="Catch up at most"
+                inputMode="numeric"
+                description="Missed runs"
+              />
+            ) : null}
+          </div>
+        </FieldGroup>
+      </MoreOptions>
+    </>
+  );
+}
+
+function ScheduleFields({ form }: { form: UseFormReturn<TriggerFormValues> }) {
+  const values = useWatch({ control: form.control }) as TriggerFormValues;
+  const schedule = useMemo(() => scheduleFromForm(values), [values]);
+  return (
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <FieldGroup>
+        {values.scheduleKind === 'once' ? <OnceFields form={form} /> : <RepeatFields form={form} />}
+      </FieldGroup>
+      <SchedulePreview schedule={schedule} />
+    </div>
+  );
+}
 
 export function StepWhen({
   form,
@@ -225,32 +319,46 @@ export function StepWhen({
   triggerId?: string;
   isNew: boolean;
 }) {
-  const { control } = form;
-  const type = useWatch({ control, name: 'type' });
+  const { control, getValues, setValue } = form;
+  const [type, scheduleKind] = useWatch({ control, name: ['type', 'scheduleKind'] });
   const triggers = useTriggers();
   const sources = (triggers.data?.items ?? [])
     .filter((t) => t.id !== triggerId)
     .map((t) => ({ value: t.id, label: t.name }));
+  const when: WhenChoice = type === 'schedule' && scheduleKind === 'once' ? 'once' : type;
+
+  const chooseWhen = (next: WhenChoice) => {
+    const dirty = { shouldDirty: true } as const;
+    if (next === 'once') {
+      setValue('type', 'schedule', dirty);
+      setValue('scheduleKind', 'once', dirty);
+      if (!getValues('runAt')) setValue('runAt', tomorrowMorning(getValues('timezone')), dirty);
+      if (getValues('misfirePolicy') === 'catch_up') setValue('misfirePolicy', 'fire_once', dirty);
+    } else if (next === 'schedule') {
+      setValue('type', 'schedule', dirty);
+      if (getValues('scheduleKind') === 'once') setValue('scheduleKind', 'weekly', dirty);
+    } else {
+      setValue('type', next, dirty);
+    }
+  };
+  // The kind of trigger is fixed once saved; a schedule can still switch between once and repeating.
+  const choices = TYPE_CHOICES.map((choice) => ({
+    ...choice,
+    disabled: !isNew && (choice.value === 'once' ? 'schedule' : choice.value) !== type,
+  }));
 
   return (
     <FieldGroup>
-      <Controller
-        control={control}
-        name="type"
-        render={({ field }) => (
-          <ChoiceCards
-            legend="Run this trigger"
-            value={field.value}
-            onChange={field.onChange}
-            choices={TYPE_CHOICES}
-            columns={4}
-            disabled={!isNew}
-          />
-        )}
+      <ChoiceCards
+        legend="When should it run?"
+        value={when}
+        onChange={chooseWhen}
+        choices={choices}
+        columns={3}
       />
       {!isNew ? (
         <p className="-mt-4 text-xs text-muted-foreground">
-          The type can’t be changed after creation. Duplicate the trigger to start from a copy.
+          The kind of trigger can’t change after it is created. Duplicate it to start from a copy.
         </p>
       ) : null}
 
@@ -261,11 +369,11 @@ export function StepWhen({
           <SwitchField
             control={control}
             name="requireSignature"
-            label="Require a signature"
-            description="Only accept requests signed with the trigger’s secret (HMAC-SHA256). Recommended for anything public."
+            label="Only accept signed requests"
+            description="The other app signs each request with this trigger’s secret (HMAC-SHA256). Recommended when the address is public."
           />
           <p className="text-sm text-muted-foreground">
-            A private URL and secret are created when you save. You can replace either one later.
+            A private web address and a secret are created when you save. You can replace either one later.
           </p>
         </FieldGroup>
       ) : null}
@@ -294,8 +402,8 @@ export function StepWhen({
 
       {type === 'manual' ? (
         <p className="text-sm text-muted-foreground">
-          This trigger runs only when someone presses Run now or calls the API. You can fill in inputs each
-          time.
+          This trigger runs only when someone presses Run now, or when another app calls Aivanta’s API. You
+          can fill in the values each time.
         </p>
       ) : null}
     </FieldGroup>

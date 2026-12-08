@@ -18,12 +18,14 @@ import { http, HttpResponse, delay } from 'msw';
 import { type MockFixtures, createFixtures } from './fixtures';
 import { promptHandlers } from './prompt-handlers';
 import { providerHandlers } from './provider-handlers';
+import { agentHandlers } from './agent-handlers';
 import { browserHandlers } from './browser-handlers';
 import { workflowHandlers } from './workflow-handlers';
 import { runSummaryOf, triggerHandlers } from './trigger-handlers';
 import { errorResponse, validationError } from './responses';
 import { monitoringHandlers } from './monitoring-handlers';
 import { securityHandlers } from './security-handlers';
+import { automationHandlers } from './automation-handlers';
 
 /**
  * Session flag that forces list endpoints to fail or return nothing (used by E2E state tests).
@@ -114,6 +116,14 @@ export function createHandlers(options: MockOptions) {
         timestamp: new Date().toISOString(),
       }),
     ),
+    http.get(at('/ready'), () =>
+      HttpResponse.json({
+        service: 'api',
+        ready: true,
+        checks: { database: 'up', migrations: 'current', indexes: 'in_sync' },
+        timestamp: new Date().toISOString(),
+      }),
+    ),
 
     // --- auth -------------------------------------------------------------------------------
     http.get(at(apiRoutes.auth.me), async () => {
@@ -183,12 +193,14 @@ export function createHandlers(options: MockOptions) {
       const url = new URL(request.url);
       const status = url.searchParams.get('status');
       const triggerId = url.searchParams.get('triggerId');
+      const targetType = url.searchParams.get('targetType');
       const items =
         mode === 'empty'
           ? []
           : data.runs
               .filter((r) => !status || r.status === status)
               .filter((r) => !triggerId || r.trigger?.id === triggerId)
+              .filter((r) => !targetType || r.target.type === targetType)
               .filter((r) => matchesSearch(url, r.id, r.trigger?.name, r.target.name))
               .filter((r) => {
                 const dead = url.searchParams.get('deadLettered');
@@ -246,9 +258,11 @@ export function createHandlers(options: MockOptions) {
     ...securityHandlers({ data, at, wait, session }),
     ...monitoringHandlers({ data, at, wait, scenario, session }),
     ...triggerHandlers({ data, at, wait, scenario }),
+    ...automationHandlers({ data, at, wait, scenario }),
     ...promptHandlers({ data, at, wait, scenario, currentUserName: () => currentUser?.name ?? 'You' }),
     ...workflowHandlers({ data, at, wait, scenario }),
     ...browserHandlers({ data, at, wait, scenario }),
+    ...agentHandlers({ data, at, wait }),
     ...providerHandlers({ data, settings, at, wait, list }),
     list(apiRoutes.users, () => data.users),
     http.post(at(apiRoutes.users), async ({ request }) => {

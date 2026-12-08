@@ -129,16 +129,16 @@ test.describe('core journeys by keyboard only (P12-11)', () => {
       'WebKit, like Safari by default, does not move Tab focus to links ("Press Tab to highlight each item" is off)',
     );
     await open(page, '/triggers/new', 'New trigger');
-    await activate(page, page.getByRole('radio', { name: /On a schedule/ }), 'Space');
+    await activate(page, page.getByRole('radio', { name: /Again and again/ }), 'Space');
     await expect(page.getByTestId('schedule-description')).toBeVisible();
     await activate(page, continueButton(page));
     await choose(page, page.getByRole('combobox', { name: 'Prompt' }), 'Daily news digest');
     await activate(page, continueButton(page));
-    await expect(page.getByRole('heading', { level: 2, name: 'Inputs' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Details' })).toBeVisible();
     await choose(page, page.getByRole('combobox', { name: 'How input is filled' }), 'Fixed value');
     await typeInto(page, page.getByRole('textbox', { name: 'Value of input' }), 'Overnight headlines');
     await activate(page, continueButton(page));
-    await expect(page.getByRole('heading', { level: 2, name: 'Policies' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Extras' })).toBeVisible();
     await activate(page, continueButton(page));
     await typeInto(page, page.getByRole('textbox', { name: 'Name' }), 'Keyboard weekday digest');
     await activate(page, page.getByRole('button', { name: 'Create trigger' }));
@@ -158,11 +158,11 @@ test.describe('core journeys by keyboard only (P12-11)', () => {
 
   test('4. expose a webhook that runs a prompt and POSTs the result', async ({ page }) => {
     await open(page, '/triggers/new', 'New trigger');
-    const kinds = page.getByRole('group', { name: 'Run this trigger' });
+    const kinds = page.getByRole('group', { name: 'When should it run?' });
     await arrowTo(
       page,
-      kinds.getByRole('radio').first(),
-      kinds.getByRole('radio', { name: /When a URL is called/ }),
+      kinds.getByRole('radio', { checked: true }),
+      kinds.getByRole('radio', { name: /When a web address is called/ }),
       'ArrowDown',
     );
     await page.keyboard.press('Space');
@@ -172,8 +172,13 @@ test.describe('core journeys by keyboard only (P12-11)', () => {
     await choose(page, page.getByRole('combobox', { name: 'How input is filled' }), 'Template');
     await typeInto(page, page.getByRole('textbox', { name: 'Template for input' }), '{{ payload.text }}');
     await activate(page, continueButton(page));
-    await activate(page, page.getByRole('switch', { name: 'Send the result to a URL' }), 'Space');
-    await typeInto(page, page.getByRole('textbox', { name: 'URL' }), 'https://hooks.example.com/results');
+    await activate(page, page.getByRole('button', { name: 'Change these settings' }));
+    await activate(page, page.getByRole('switch', { name: 'Send the result to another app' }), 'Space');
+    await typeInto(
+      page,
+      page.getByRole('textbox', { name: 'Web address (URL)' }),
+      'https://hooks.example.com/results',
+    );
     await activate(page, continueButton(page));
     await typeInto(page, page.getByRole('textbox', { name: 'Name' }), 'Keyboard inbox');
     await activate(page, page.getByRole('button', { name: 'Create trigger' }));

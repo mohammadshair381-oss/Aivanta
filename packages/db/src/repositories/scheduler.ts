@@ -77,14 +77,7 @@ export interface TriggerAdvance {
   set: Partial<
     Pick<
       TriggerDoc,
-      | 'nextFireAt'
-      | 'nextDueAt'
-      | 'lastFiredAt'
-      | 'lastRunStatus'
-      | 'lastMisfireAt'
-      | 'scheduleCompletedAt'
-      | 'lastScheduleError'
-      | 'enabled'
+      'nextFireAt' | 'nextDueAt' | 'lastMisfireAt' | 'scheduleCompletedAt' | 'lastScheduleError' | 'enabled'
     >
   >;
   inc: { firedCount?: number; misfireCount?: number };

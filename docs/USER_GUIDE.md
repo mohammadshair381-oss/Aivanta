@@ -48,22 +48,30 @@ per-model prices used for cost estimates.
 
 ## 3. Make it run: triggers
 
-**Triggers → New trigger** walks through five steps: type → what to run → inputs → policies →
-review.
+**Triggers → New trigger** walks through five steps: **When → What → Details → Extras → Save**.
+To run something a single time later, use **Run once later** on the dashboard: it opens the same
+steps with **Once** already chosen.
 
-| Type | Runs when | Notes |
+| "When should it run?" | Runs when | Notes |
 |---|---|---|
-| **Manual** | You press **Run now** | Useful for testing and on-demand jobs |
-| **Schedule** | At times you choose | A fixed interval, a cron expression, or once at a set time, in your timezone (daylight saving handled). **Upcoming runs** previews the next 7 days |
-| **Webhook** | Another system POSTs to the trigger's URL | Optional HMAC signature; repeat a request with the same `Idempotency-Key` header and Aivanta returns the same run instead of starting a second one |
-| **Event** | Another trigger's run succeeds, fails or finishes | Its output is available to the next run as `{{ upstream.output }}` |
+| **Once** | On the date and time you pick | Pick the day in the calendar (Today and Tomorrow are one tap) and a time from the list, or type one such as `2:50 pm`. After it has run, the trigger shows **Done** |
+| **Again and again** | At times you choose | **Every day** (one or more times), **On certain days** (each time with its own weekdays), **Every few minutes or hours**, or **Custom** (a cron expression, for experts). **More options** holds start and end dates, a limit on runs, missed-run handling and a random delay. **Upcoming runs** previews the next 7 days |
+| **When a web address is called** | Another app POSTs to the trigger's private URL | Optional HMAC signature; repeat a request with the same `Idempotency-Key` header and Aivanta returns the same run instead of starting a second one |
+| **Only when I press Run** | You press **Run now** (or call the API) | Useful for testing and on-demand jobs |
+| **After another trigger** | Another trigger's run succeeds, fails or finishes | Its output is available to the next run as `{{ upstream.output }}` |
 
-- **What to run:** a prompt, a browser task or a workflow (latest version, or a pinned one).
-- **Inputs:** map each variable to a fixed value, a template, or a field of the webhook payload or
+Times are in the timezone shown under them; search it by city (for example *Karachi* or
+*Berlin*). Your own timezone is always first in the list, and daylight-saving changes are handled
+for you. Times are written on the 24-hour clock, with the 12-hour time shown beside each one in
+the list.
+
+- **What:** a prompt, a browser task or a workflow (latest version, or a pinned one).
+- **Details:** map each variable to a fixed value, a template, or a field of the webhook payload or
   the upstream run.
-- **Policies:** retries (attempts and back-off), time limit, what to do if a run is still going when
-  the next one is due, missed-schedule handling, and output actions (store the result, POST it to a
-  URL, or start another trigger).
+- **Extras (optional):** shows the recommended settings in plain words. **Change these settings**
+  opens retries (how many tries and how long to wait between them), the time limit per try, what
+  to do if the last run is still going, and what happens after a run (keep the result, send it to
+  another app's web address, or run another trigger).
 
 ## 4. Watch runs
 
@@ -103,7 +111,20 @@ each, Parallel, Join, Delay, Set variable, Notify, End*.
 - Steps that act outside Aivanta (prompts, browser tasks, HTTP, notifications) are marked: after a
   crash they may run again.
 
-## 7. Monitoring and alerts
+## 7. Post to a Facebook Page on a schedule
+
+**Automations** writes a new post from a content source you save once and publishes it at the times you choose, until you stop it.
+
+1. **Connect a Page (admins):** *Automations → Publishing accounts*. Enter a name, the Page ID and a Page access token from your own Meta app (permissions `pages_manage_posts` and `pages_read_engagement`). The token is encrypted and never shown again. **Check** confirms it works.
+2. **New automation:** describe what the posts are about, choose the AI provider, the Page, and the days and times. Add a row for each time of day; rows can have different days, and a row can be paused. *Save and start* runs it; *Save as draft* keeps it off.
+3. **Controls:** *Pause* and *Resume* switch the schedule off and on (resume continues at the next time, never in the past). *Stop* also skips posts waiting for approval. *Post now* writes one extra post. *Edit* changes anything in place. *Delete* keeps the history.
+4. **History:** every post with its scheduled time, status, text, link and any error. With *Ask me before publishing* on, open a waiting post to edit, approve or reject it.
+5. **Needs verification:** if Facebook did not confirm a post, nothing is sent again automatically. Open the post, look at the Page and choose: check again, mark as published (paste its link), publish it now, or leave it.
+6. **Groups:** Facebook does not allow automatic posting to groups. List your groups on the automation; each published post then shows a checklist with the post's link to share by hand.
+
+Posts can use only what is in the content source. Designs: text only, or your own hosted images (for example exported from Canva), used in turn.
+
+## 8. Monitoring and alerts
 
 - **Dashboard**: the last 24 hours, recent runs and upcoming schedules.
 - **Monitoring**: runs over time by status, success rate, durations, tokens and cost by provider,
@@ -115,13 +136,13 @@ each, Parallel, Join, Delay, Set variable, Notify, End*.
   (**Alerts → Channels**, with **Send test**). You get one notice when an alert fires and one when it
   recovers.
 
-## 8. Calling Aivanta from scripts
+## 9. Calling Aivanta from scripts
 
 **Settings → API tokens → Create token.** Choose *Read* or *Read + Write* and an expiry; copy the
 token (shown once). Send it as `Authorization: Bearer tx_pat_…`. The token acts with your role.
 Revoke it at any time. The API reference is in `docs/api/openapi.json`.
 
-## 9. Workspace settings (admins)
+## 10. Workspace settings (admins)
 
 - **Users**: add members with a role and initial password, change roles, disable accounts.
 - **Network**: private hosts that browser tasks, HTTP steps and OpenAI-compatible providers may

@@ -19,6 +19,7 @@ import {
   triggerTypeSchema,
 } from '@aivanta/shared';
 import { z } from 'zod';
+import { EVERY_DAY, WORK_DAYS, addDaysToKey, formatDuration, todayIn } from '@/lib/time';
 
 export const INTERVAL_UNITS = { seconds: 1, minutes: 60, hours: 3_600, days: 86_400 } as const;
 export type IntervalUnit = keyof typeof INTERVAL_UNITS;
@@ -27,6 +28,9 @@ const isInt = (text: string, min: number, max: number) => {
   const n = Number(text.trim());
   return text.trim() !== '' && Number.isInteger(n) && n >= min && n <= max;
 };
+/** A number of seconds, with the limits written as a duration ("between 1 second and 1 hour"). */
+const secondsText = (min: number, max: number) =>
+  z.string().refine((v) => isInt(v, min, max), `Between ${formatDuration(min)} and ${formatDuration(max)}`);
 const intText = (label: string, min: number, max: number) =>
   z
     .string()
@@ -43,6 +47,13 @@ const inputRowSchema = z.object({
 });
 export type InputRow = z.infer<typeof inputRowSchema>;
 
+const slotSchema = z.object({
+  weekdays: z.array(z.number().int().min(1).max(7)),
+  time: z.string(),
+  enabled: z.boolean(),
+});
+const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d$/;
+
 export const triggerFormSchema = z
   .object({
     name: z.string().trim().min(1, 'Name is required').max(100, 'At most 100 characters'),
@@ -51,6 +62,9 @@ export const triggerFormSchema = z
     enabled: z.boolean(),
     type: triggerTypeSchema,
     scheduleKind: scheduleKindSchema,
+    /** For a weekly schedule: "every day" (times only) or "on certain days" (days per time). */
+    weeklyMode: z.enum(['daily', 'days']),
+    slots: z.array(slotSchema),
     cron: z.string(),
     intervalValue: z.string(),
     intervalUnit: z.enum(['seconds', 'minutes', 'hours', 'days']),
@@ -72,11 +86,11 @@ export const triggerFormSchema = z
     versionPolicy: z.enum(['latest', 'pinned']),
     pinnedVersion: z.string(),
     inputs: z.array(inputRowSchema),
-    maxAttempts: intText('Attempts', 1, 10),
+    maxAttempts: intText('Tries', 1, 10),
     backoff: z.enum(['fixed', 'exponential']),
-    initialDelaySeconds: intText('First retry delay', 1, 3_600),
-    maxDelaySeconds: intText('Longest retry delay', 1, 86_400),
-    timeoutSeconds: intText('Timeout', 10, 3_600),
+    initialDelaySeconds: secondsText(1, 3_600),
+    maxDelaySeconds: secondsText(1, 86_400),
+    timeoutSeconds: secondsText(10, 3_600),
     concurrencyPolicy: concurrencyPolicySchema,
     outputWebhook: z.boolean(),
     outputUrl: z.string().trim(),
@@ -98,6 +112,13 @@ export const triggerFormSchema = z
         fail('intervalValue', 'Enter a whole number greater than 0');
       if (v.scheduleKind === 'once' && !wallTimeToUtc(v.runAt, v.timezone.trim()))
         fail('runAt', 'Choose the date and time to run');
+      if (v.scheduleKind === 'weekly') {
+        if (v.slots.length === 0) fail('slots', 'Add at least one time');
+        else if (v.slots.some((slot) => !TIME_OF_DAY.test(slot.time)))
+          fail('slots', 'Enter each time as hours and minutes, for example 09:30');
+        else if (v.slots.some((slot) => slot.weekdays.length === 0))
+          fail('slots', 'Choose at least one day for each time');
+      }
       if (v.scheduleKind !== 'once') {
         if (v.startAt && !wallTimeToUtc(v.startAt, v.timezone.trim())) fail('startAt', 'Enter a valid date');
         if (v.endAt && !wallTimeToUtc(v.endAt, v.timezone.trim())) fail('endAt', 'Enter a valid date');
@@ -108,13 +129,13 @@ export const triggerFormSchema = z
       if (v.misfirePolicy === 'catch_up' && !isInt(v.catchUpLimit, 1, 100))
         fail('catchUpLimit', 'A whole number from 1 to 100');
       if (v.jitterSeconds.trim() && !isInt(v.jitterSeconds, 0, 3_600))
-        fail('jitterSeconds', 'Seconds from 0 to 3,600, or leave empty');
+        fail('jitterSeconds', 'Up to 1 hour, or leave empty');
     }
     if (v.type === 'event' && !v.eventSourceId) fail('eventSourceId', 'Choose the trigger to follow');
     if (v.versionPolicy === 'pinned' && !v.pinnedVersion) fail('pinnedVersion', 'Choose a version to pin');
     if (isInt(v.initialDelaySeconds, 1, 3_600) && isInt(v.maxDelaySeconds, 1, 86_400)) {
       if (Number(v.maxDelaySeconds) < Number(v.initialDelaySeconds))
-        fail('maxDelaySeconds', 'At least the first retry delay');
+        fail('maxDelaySeconds', 'At least as long as the first wait');
     }
     if (v.outputWebhook) {
       if (!z.url({ protocol: /^https?$/ }).safeParse(v.outputUrl).success)
@@ -134,6 +155,7 @@ export const STEP_FIELDS: Record<
   when: [
     'type',
     'scheduleKind',
+    'slots',
     'cron',
     'intervalValue',
     'runAt',
@@ -160,18 +182,26 @@ export const STEP_FIELDS: Record<
 
 export const browserTimezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 
-export function emptyTriggerForm(timezone = browserTimezone()): TriggerFormValues {
+/** Tomorrow at 09:00 in `timezone`: where a new one-time trigger starts. */
+export const tomorrowMorning = (timezone: string) => `${addDaysToKey(todayIn(timezone), 1)}T09:00`;
+
+export function emptyTriggerForm(
+  timezone = browserTimezone(),
+  start: 'repeat' | 'once' = 'repeat',
+): TriggerFormValues {
   return {
     name: '',
     description: '',
     tagsText: '',
     enabled: true,
     type: 'schedule',
-    scheduleKind: 'cron',
+    scheduleKind: start === 'once' ? 'once' : 'weekly',
+    weeklyMode: 'days',
+    slots: [{ weekdays: [...WORK_DAYS], time: '09:00', enabled: true }],
     cron: '0 9 * * 1-5',
     intervalValue: '15',
     intervalUnit: 'minutes',
-    runAt: '',
+    runAt: start === 'once' ? tomorrowMorning(timezone) : '',
     timezone,
     startAt: '',
     endAt: '',
@@ -253,6 +283,10 @@ export function scheduleFromForm(v: TriggerFormValues): ScheduleConfig | null {
   };
   if (v.scheduleKind === 'cron')
     return v.cron.trim() ? { kind: 'cron', cron: v.cron.trim(), ...bounds } : null;
+  if (v.scheduleKind === 'weekly') {
+    const complete = v.slots.length > 0 && v.slots.every((slot) => TIME_OF_DAY.test(slot.time));
+    return complete ? { kind: 'weekly', slots: v.slots, ...bounds } : null;
+  }
   if (!isInt(v.intervalValue, 1, 1_000_000)) return null;
   const intervalSeconds = Number(v.intervalValue) * INTERVAL_UNITS[v.intervalUnit];
   return intervalSeconds <= 31_536_000 ? { kind: 'interval', intervalSeconds, ...bounds } : null;
@@ -373,6 +407,14 @@ export function formFromDetail(t: TriggerDetail): TriggerFormValues {
       ? {
           scheduleKind: s.kind,
           cron: s.kind === 'cron' ? s.cron : base.cron,
+          ...(s.kind === 'weekly'
+            ? {
+                slots: s.slots,
+                weeklyMode: s.slots.every((slot) => slot.weekdays.length === EVERY_DAY.length)
+                  ? ('daily' as const)
+                  : ('days' as const),
+              }
+            : {}),
           ...(s.kind === 'interval'
             ? (({ value, unit }) => ({ intervalValue: value, intervalUnit: unit }))(
                 largestUnit(s.intervalSeconds),
@@ -390,7 +432,8 @@ export function formFromDetail(t: TriggerDetail): TriggerFormValues {
     eventSourceId: t.event?.sourceTriggerId ?? '',
     eventOn: t.event?.on ?? 'success',
     requireSignature: t.webhook?.requireSignature ?? false,
-    targetType: t.target.type,
+    // Automation-owned triggers (Facebook, agent) never open in the wizard (ADR-042).
+    targetType: t.target.type === 'social_post' || t.target.type === 'agent_task' ? 'prompt' : t.target.type,
     promptId: t.target.id,
     versionPolicy: t.target.versionPolicy,
     pinnedVersion: t.target.version ? String(t.target.version) : '',

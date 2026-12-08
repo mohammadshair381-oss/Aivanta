@@ -1,6 +1,7 @@
 // `pnpm db:backup [folder]`: export the configured database (and the artifacts from the
 // configured store: local folder or S3 bucket) into a new folder under .data/backups (or the given
 // one). Read-only on the database and the store.
+import { cliArgs } from '../migration-policy';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { findWorkspaceRoot } from '@aivanta/core';
@@ -14,7 +15,7 @@ await runCli(async () => {
   const config = cliConfigFromEnv(process.env);
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const dir = path.resolve(
-    process.argv[2] ?? path.join(root, '.data', 'backups', `${config.dbName}-${stamp}`),
+    cliArgs(process.argv)[0] ?? path.join(root, '.data', 'backups', `${config.dbName}-${stamp}`),
   );
   const artifacts = artifactStoreFromEnv(process.env, path.join(root, '.data', 'artifacts'));
   const db = createDatabase(config, consoleLogger);

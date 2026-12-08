@@ -13,8 +13,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch';
 import { describeError } from '@/lib/api/client';
 import { useTriggers } from '@/lib/api/hooks';
+import { useRunEvents } from '@/lib/api/run-hooks';
 import { useSetTriggerEnabled } from '@/lib/api/trigger-hooks';
-import { TARGET_TYPE_LABELS, TRIGGER_TYPE_LABELS, formatRelative } from '@/lib/format';
+import { TARGET_TYPE_LABELS, TRIGGER_TYPE_LABELS, formatRelative, triggerTypeLabel } from '@/lib/format';
 import { usePermissions } from '@/lib/permissions';
 import { RunNowDialog } from './run-now-dialog';
 
@@ -53,12 +54,12 @@ const baseColumns: DataTableColumn<TriggerSummary>[] = [
     id: 'type',
     hideBelow: 'sm',
     header: 'Type',
-    sortValue: (t) => t.type,
-    cell: (t) => <Badge variant="outline">{TRIGGER_TYPE_LABELS[t.type]}</Badge>,
+    sortValue: (t) => triggerTypeLabel(t),
+    cell: (t) => <Badge variant="outline">{triggerTypeLabel(t)}</Badge>,
   },
   {
     id: 'target',
-    header: 'Target',
+    header: 'Runs',
     hideBelow: 'md',
     sortValue: (t) => t.target.name,
     cell: (t) => (
@@ -70,10 +71,17 @@ const baseColumns: DataTableColumn<TriggerSummary>[] = [
   },
   {
     id: 'next',
-    header: 'Next fire',
+    header: 'Next run',
     hideBelow: 'lg',
     sortValue: (t) => (t.nextFireAt ? Date.parse(t.nextFireAt) : null),
-    cell: (t) => (t.nextFireAt ? <time dateTime={t.nextFireAt}>{formatRelative(t.nextFireAt)}</time> : '—'),
+    cell: (t) =>
+      t.nextFireAt ? (
+        <time dateTime={t.nextFireAt}>{formatRelative(t.nextFireAt)}</time>
+      ) : t.scheduleKind === 'once' && t.lastFiredAt ? (
+        <span className="text-muted-foreground">Done</span>
+      ) : (
+        '—'
+      ),
   },
   {
     id: 'last',
@@ -118,6 +126,8 @@ const columnsFor = (canEdit: boolean): DataTableColumn<TriggerSummary>[] => [
 
 export function TriggersPage() {
   const { data, isPending, error, refetch } = useTriggers();
+  // Each row shows its last run's status: refresh as runs start and finish.
+  useRunEvents();
   const { canEdit } = usePermissions();
   const [type, setType] = useState<TriggerType | 'all'>('all');
   const items = useMemo(() => data?.items.filter((t) => type === 'all' || t.type === type), [data, type]);
@@ -126,7 +136,7 @@ export function TriggersPage() {
     <>
       <PageHeader
         title="Triggers"
-        description="When something runs: schedules, webhooks, events or a manual button."
+        description="Triggers decide when a prompt, browser task or workflow runs: once, on a schedule, when another app calls, or when you press Run"
         actions={
           <>
             <Button variant="outline" asChild>
@@ -176,9 +186,9 @@ export function TriggersPage() {
           <EmptyState
             icon={ZapIcon}
             title={
-              type === 'all' ? 'No triggers yet' : `No ${TRIGGER_TYPE_LABELS[type].toLowerCase()} triggers`
+              type === 'all' ? 'No triggers yet' : `No triggers of this type: ${TRIGGER_TYPE_LABELS[type]}`
             }
-            description="Create a trigger to run a prompt on a schedule, from a webhook, after another trigger, or by hand."
+            description="A trigger runs a prompt once at a set time, on a schedule, when another app calls, after another trigger, or when you press Run"
             action={
               canEdit ? (
                 <Button asChild>

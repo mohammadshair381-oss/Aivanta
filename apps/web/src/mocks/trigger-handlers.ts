@@ -32,7 +32,9 @@ const toSchedule = (c: ScheduleConfig): Schedule =>
     : ({
         ...(c.kind === 'cron'
           ? { kind: 'cron' as const, cron: c.cron }
-          : { kind: 'interval' as const, intervalSeconds: c.intervalSeconds }),
+          : c.kind === 'weekly'
+            ? { kind: 'weekly' as const, slots: c.slots }
+            : { kind: 'interval' as const, intervalSeconds: c.intervalSeconds }),
         timezone: c.timezone,
         startAt: c.startAt ? new Date(c.startAt) : null,
         endAt: c.endAt ? new Date(c.endAt) : null,
@@ -108,6 +110,7 @@ export function triggerHandlers({ data, at, wait, scenario }: TriggerHandlerCont
       type: input.type,
       target: { ...input.target, name: prompt?.name ?? '(unknown)' },
       scheduleDescription: schedule ? describeSchedule(schedule) : null,
+      scheduleKind: schedule?.kind ?? null,
       nextFireAt:
         schedule && input.enabled
           ? (nextFireTimes(schedule, { from: new Date(), count: 1, anchor: new Date() })[0]?.toISOString() ??

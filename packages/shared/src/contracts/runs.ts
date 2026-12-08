@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { idSchema, isoDateTimeSchema, listQuerySchema, paginatedSchema } from './common';
-import { errorCategorySchema, runStatusSchema, targetTypeSchema, triggerTypeSchema } from './enums';
+import { errorCategorySchema, runStatusSchema, runTargetTypeSchema, triggerTypeSchema } from './enums';
 import { artifactSchema, runStepSchema } from './browser';
 import { workflowRunStepSchema } from './workflows';
 
@@ -15,7 +15,7 @@ export const runSummarySchema = z.object({
   source: triggerTypeSchema,
   /** `version` is the target version the run uses (null until it is resolved). */
   target: z.object({
-    type: targetTypeSchema,
+    type: runTargetTypeSchema,
     id: idSchema,
     name: z.string(),
     version: z.number().int().nullable(),
@@ -129,5 +129,6 @@ export const runListQuerySchema = listQuerySchema.extend({
   status: runStatusSchema.optional(),
   deadLettered: z.enum(['true', 'false']).optional(),
   triggerId: idSchema.optional(),
+  targetType: runTargetTypeSchema.optional(),
 });
 export type RunListQuery = z.infer<typeof runListQuerySchema>;

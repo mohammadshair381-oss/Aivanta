@@ -30,7 +30,7 @@ export interface MongoJobQueueOptions {
   changeStreams?: boolean;
 }
 
-const toJob = ({ _id, ...rest }: JobDocument): Job => ({ id: _id, ...rest });
+const toJob = ({ _id, ...rest }: JobDocument): Job => ({ id: _id, ...rest, revivals: rest.revivals ?? 0 });
 const isDuplicateKey = (err: unknown) => (err as { code?: number }).code === 11000;
 
 /** Create the indexes the queue's queries rely on (idempotent). */
@@ -102,6 +102,7 @@ export function createMongoJobQueue(db: Db | (() => Db), options: MongoJobQueueO
           leaseExpiresAt: null,
           cancelRequested: false,
           lastError: null,
+          revivals: 0,
           createdAt: at,
           updatedAt: at,
         });
@@ -233,6 +234,27 @@ export function createMongoJobQueue(db: Db | (() => Db), options: MongoJobQueueO
         if (doc) recovered.push({ job: toJob(doc), outcome: exhausted ? 'dead_lettered' : 'requeued' });
       }
       return recovered;
+    },
+
+    async revive(id, availableAt) {
+      const doc = await col().findOneAndUpdate(
+        { _id: id, status: { $in: ['failed', 'dead_lettered'] } },
+        {
+          $set: {
+            status: 'queued',
+            attempt: 0,
+            availableAt,
+            workerId: null,
+            leaseToken: null,
+            leaseExpiresAt: null,
+            cancelRequested: false,
+            updatedAt: now(),
+          },
+          $inc: { revivals: 1 },
+        },
+        { returnDocument: 'after' },
+      );
+      return doc ? toJob(doc) : null;
     },
 
     async get(id) {

@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { TextField } from '@/components/common/form-fields';
 import { ErrorState, PageSkeleton } from '@/components/common/states';
+import { TimezoneField } from '@/components/common/time-fields';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
@@ -54,11 +55,11 @@ export function ProfilePage() {
               <Input id={emailId} value={data.user.email} readOnly disabled />
               <FieldDescription>Contact an admin to change your email address.</FieldDescription>
             </Field>
-            <TextField
+            <TimezoneField
               control={form.control}
               name="timezone"
               label="Timezone"
-              description="IANA name, e.g. Europe/Berlin"
+              description="Search by city, for example Karachi or Berlin"
             />
           </FieldGroup>
           <Button type="submit" disabled={update.isPending}>

@@ -39,7 +39,7 @@ beforeEach(async () => {
   await clearDatabase(db);
 });
 
-const NOW = new Date('2026-11-30T12:00:00Z');
+const NOW = new Date('2099-11-30T12:00:00Z');
 const minutesAgo = (m: number) => new Date(NOW.getTime() - m * 60_000);
 
 async function workspaceId() {

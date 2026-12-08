@@ -49,6 +49,32 @@ describe('useRunEvents', () => {
     expect(source.closed).toBe(true);
   });
 
+  it("refreshes the trigger list too: each trigger shows its last run's status", () => {
+    // Regression: the Triggers list kept a finished run as "queued" until the page was reloaded.
+    vi.useFakeTimers();
+    try {
+      const invalidate = vi.spyOn(client, 'invalidateQueries');
+      renderHook(() => useRunEvents(), { wrapper });
+      const source = FakeEventSource.last as FakeEventSource;
+      source.emit('open');
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['triggers'] });
+      // And an open trigger page, whose "Last run" may have changed while disconnected.
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['trigger'] });
+
+      invalidate.mockClear();
+      source.emit(
+        'run',
+        JSON.stringify({ id: 'run_3', status: 'succeeded', updatedAt: new Date().toISOString() }),
+      );
+      expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ['triggers'] });
+      // List refreshes are batched (a busy workspace sends many events per second).
+      vi.advanceTimersByTime(500);
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['triggers'] });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('refreshes the run named in each event', () => {
     const invalidate = vi.spyOn(client, 'invalidateQueries');
     renderHook(() => useRunEvents(), { wrapper });

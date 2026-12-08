@@ -79,11 +79,14 @@ function Choice({
   path,
   label,
   options,
+  numeric,
 }: {
   form: Form;
   path: Path;
   label: string;
   options: ReadonlyArray<{ value: string; label: string }>;
+  /** The field holds a number: Select reports option values as strings. */
+  numeric?: boolean;
 }) {
   const id = useId();
   return (
@@ -93,7 +96,7 @@ function Choice({
       render={({ field }) => (
         <div className="min-w-0 space-y-1">
           <Label htmlFor={id}>{label}</Label>
-          <Select value={String(field.value)} onValueChange={field.onChange}>
+          <Select value={String(field.value)} onValueChange={(v) => field.onChange(numeric ? Number(v) : v)}>
             <SelectTrigger id={id} className="w-full">
               <SelectValue />
             </SelectTrigger>
@@ -195,6 +198,7 @@ export function StepFields({
         path={p('retries')}
         label="Retries"
         options={[0, 1, 2, 3].map((n) => ({ value: String(n), label: n === 0 ? 'None' : String(n) }))}
+        numeric
       />
     </div>
   );

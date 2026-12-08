@@ -2,6 +2,7 @@ import type { TriggerDetail } from '@aivanta/shared';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
+import { addDaysToKey, todayIn } from '@/lib/time';
 import { apiUrl } from '@/test/server';
 import { renderRoutes } from '@/test/render';
 import { TriggerDetailPage } from './trigger-detail-page';
@@ -26,6 +27,13 @@ const renderAt = (path: string) =>
     ],
     path,
   );
+
+/** Pick a timezone in the timezone search by typing its exact name. */
+async function pickTimezone(user: ReturnType<typeof userEvent.setup>, zone: string) {
+  const input = await screen.findByRole('combobox', { name: 'Timezone' });
+  await user.clear(input);
+  await user.type(input, `${zone}{Enter}`);
+}
 
 const getTrigger = async (id: string) =>
   (await (await fetch(apiUrl(`/api/triggers/${id}`))).json()) as TriggerDetail;
@@ -61,7 +69,19 @@ async function choose(
 describe('trigger form model', () => {
   it('builds schedules in the chosen timezone and rejects incomplete ones', () => {
     const base = emptyTriggerForm('Europe/Berlin');
+    // New triggers start on weekdays at 09:00, as days and times rather than a cron expression.
     expect(scheduleFromForm(base)).toEqual({
+      kind: 'weekly',
+      slots: [{ weekdays: [1, 2, 3, 4, 5], time: '09:00', enabled: true }],
+      timezone: 'Europe/Berlin',
+      startAt: null,
+      endAt: null,
+      maxRuns: null,
+      misfirePolicy: 'fire_once',
+      catchUpLimit: 10,
+      jitterSeconds: 0,
+    });
+    expect(scheduleFromForm({ ...base, scheduleKind: 'cron' })).toEqual({
       kind: 'cron',
       cron: '0 9 * * 1-5',
       timezone: 'Europe/Berlin',
@@ -91,6 +111,37 @@ describe('trigger form model', () => {
     ).toMatchObject({ misfirePolicy: 'catch_up', catchUpLimit: 4, jitterSeconds: 15 });
     expect(scheduleFromForm({ ...base, timezone: 'Nowhere/City' })).toBeNull();
     expect(scheduleFromForm({ ...base, scheduleKind: 'interval', intervalValue: '0' })).toBeNull();
+    expect(scheduleFromForm({ ...base, slots: [{ weekdays: [1], time: '', enabled: true }] })).toBeNull();
+  });
+
+  it('starts a one-time trigger tomorrow at 09:00 and reads saved weekly schedules back', () => {
+    const once = emptyTriggerForm('UTC', 'once');
+    expect(once.scheduleKind).toBe('once');
+    expect(once.runAt).toBe(`${addDaysToKey(todayIn('UTC'), 1)}T09:00`);
+    const weekly = (weekdays: number[]) =>
+      formFromDetail({
+        ...inputFromForm(emptyTriggerForm('UTC'), {}),
+        id: 'trg_w',
+        target: { type: 'prompt', id: 'prm_1', name: 'P', versionPolicy: 'latest', version: null },
+        schedule: {
+          kind: 'weekly',
+          slots: [{ weekdays, time: '07:30', enabled: true }],
+          timezone: 'UTC',
+          startAt: null,
+          endAt: null,
+          maxRuns: null,
+          misfirePolicy: 'skip',
+          catchUpLimit: 10,
+          jitterSeconds: 0,
+        },
+        event: null,
+        webhook: null,
+      } as unknown as TriggerDetail);
+    expect(weekly([1, 2, 3, 4, 5, 6, 7])).toMatchObject({ scheduleKind: 'weekly', weeklyMode: 'daily' });
+    expect(weekly([6, 7])).toMatchObject({
+      weeklyMode: 'days',
+      slots: [{ weekdays: [6, 7], time: '07:30', enabled: true }],
+    });
   });
 
   it('converts input rows by variable type and reports bad values', () => {
@@ -184,16 +235,16 @@ describe('TriggerWizardPage', () => {
   it('creates a schedule trigger step by step, with a live preview', async () => {
     const user = userEvent.setup();
     const { router } = renderAt('/triggers/new');
-    const timezone = await screen.findByRole('combobox', { name: 'Timezone' });
-    await user.clear(timezone);
-    await user.type(timezone, 'Europe/Berlin');
+    expect((await screen.findByRole('radio', { name: /Again and again/ })).matches(':checked')).toBe(true);
+    expect(screen.getByRole('radio', { name: /On certain days/ }).matches(':checked')).toBe(true);
+    await pickTimezone(user, 'Europe/Berlin');
     await waitFor(() =>
       expect(screen.getByTestId('schedule-description').textContent).toBe(
-        'At 09:00, Monday through Friday (Europe/Berlin)',
+        'Weekdays at 09:00 (Europe/Berlin)',
       ),
     );
     expect(
-      within(screen.getByRole('list', { name: 'Next fire times' })).getAllByRole('listitem'),
+      within(screen.getByRole('list', { name: 'Next run times' })).getAllByRole('listitem'),
     ).toHaveLength(10);
 
     await user.click(screen.getByRole('button', { name: 'Continue' }));
@@ -214,7 +265,11 @@ describe('TriggerWizardPage', () => {
     expect(created).toMatchObject({
       name: 'Weekday briefing',
       type: 'schedule',
-      schedule: { kind: 'cron', cron: '0 9 * * 1-5', timezone: 'Europe/Berlin' },
+      schedule: {
+        kind: 'weekly',
+        slots: [{ weekdays: [1, 2, 3, 4, 5], time: '09:00', enabled: true }],
+        timezone: 'Europe/Berlin',
+      },
       target: { id: 'prm_1', versionPolicy: 'latest', version: null },
       inputMapping: { input: { source: 'static', value: 'Top stories' } },
     });
@@ -223,13 +278,14 @@ describe('TriggerWizardPage', () => {
   it('keeps you on a step until it is valid, including server schedule checks', async () => {
     const user = userEvent.setup();
     renderAt('/triggers/new');
+    await user.click(await screen.findByRole('radio', { name: /Custom/ }));
     const cron = await screen.findByRole('textbox', { name: 'Cron expression' });
     await user.clear(cron);
     await user.type(cron, '61 * * * *');
     await user.click(screen.getByRole('button', { name: 'Continue' }));
     expect(await screen.findByText(/Invalid cron expression/)).toBeTruthy();
 
-    await user.click(screen.getByRole('radio', { name: /Fixed interval/ }));
+    await user.click(screen.getByRole('radio', { name: /Every few minutes or hours/ }));
     const every = screen.getByRole('textbox', { name: 'Run every' });
     await user.clear(every);
     await user.type(every, '10');
@@ -242,8 +298,8 @@ describe('TriggerWizardPage', () => {
   it('creates a webhook trigger mapping the request body', async () => {
     const user = userEvent.setup();
     const { router } = renderAt('/triggers/new');
-    await user.click(await screen.findByRole('radio', { name: /When a URL is called/ }));
-    await user.click(screen.getByRole('switch', { name: /Require a signature/ }));
+    await user.click(await screen.findByRole('radio', { name: /When a web address is called/ }));
+    await user.click(screen.getByRole('switch', { name: /Only accept signed requests/ }));
     await user.click(screen.getByRole('button', { name: 'Continue' }));
     await choose(user, 'Prompt', 'Daily news digest');
     await user.click(screen.getByRole('button', { name: 'Continue' }));
@@ -269,13 +325,82 @@ describe('TriggerWizardPage', () => {
     const user = userEvent.setup();
     renderAt('/triggers/trg_1/edit');
     expect(await screen.findByRole('heading', { name: 'Edit Morning news briefing' })).toBeTruthy();
-    expect(screen.getByRole('radio', { name: /On a schedule/ }).matches(':disabled')).toBe(true);
-    await user.click(screen.getByRole('button', { name: /Review/ }));
+    // A schedule stays a schedule, but it may switch between once and repeating.
+    expect(screen.getByRole('radio', { name: /When a web address is called/ }).matches(':disabled')).toBe(
+      true,
+    );
+    expect(screen.getByRole('radio', { name: /Again and again/ }).matches(':disabled')).toBe(false);
+    expect(screen.getByRole('radio', { name: /Once/ }).matches(':disabled')).toBe(false);
+    await user.click(
+      within(screen.getByRole('navigation', { name: 'Steps' })).getByRole('button', { name: /Save/ }),
+    );
     const name = screen.getByRole('textbox', { name: 'Name' });
     await user.clear(name);
     await user.type(name, 'Morning briefing v2');
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
     await waitFor(async () => expect((await getTrigger('trg_1')).name).toBe('Morning briefing v2'));
+  });
+});
+
+describe('one-time triggers', () => {
+  it('creates a trigger that runs once, from a date and a time picked in the calendar', async () => {
+    const user = userEvent.setup();
+    const { router } = renderAt('/triggers/new?when=once');
+    expect((await screen.findByRole('radio', { name: /^Once/ })).matches(':checked')).toBe(true);
+    await pickTimezone(user, 'UTC');
+
+    const tomorrow = addDaysToKey(todayIn('UTC'), 1);
+    await user.click(screen.getByRole('button', { name: 'Run on, date' }));
+    await user.click(await screen.findByRole('button', { name: 'Tomorrow' }));
+    const time = screen.getByRole('combobox', { name: 'Run on, time' });
+    await user.clear(time);
+    await user.type(time, '2:50 pm{Enter}');
+    expect((time as HTMLInputElement).value).toBe('14:50');
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole('list', { name: 'Next run times' })).getAllByRole('listitem'),
+      ).toHaveLength(1),
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await choose(user, 'Prompt', 'Daily news digest');
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await choose(user, 'How input is filled', 'Fixed value');
+    await user.type(await screen.findByRole('textbox', { name: 'Value of input' }), 'Launch notes');
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    // The extras are summed up; nothing needs changing.
+    expect(screen.getByRole('heading', { name: 'Recommended settings' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Send the launch summary');
+    await user.click(screen.getByRole('button', { name: 'Create trigger' }));
+
+    await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/triggers\/trg_/));
+    const created = await getTrigger(router.state.location.pathname.split('/').at(-1) ?? '');
+    expect(created).toMatchObject({
+      type: 'schedule',
+      schedule: {
+        kind: 'once',
+        runAt: expect.stringMatching(new RegExp(`^${tomorrow}T14:50:00(\\.000)?Z$`)),
+        timezone: 'UTC',
+      },
+    });
+  });
+
+  it('runs every day at several times, and switches back to once', async () => {
+    const user = userEvent.setup();
+    renderAt('/triggers/new');
+    await pickTimezone(user, 'UTC');
+    await user.click(await screen.findByRole('radio', { name: /^Every day/ }));
+    // Every day: rows are times only.
+    expect(screen.queryByRole('button', { name: 'Mon' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Add a time' }));
+    await waitFor(() =>
+      expect(screen.getByTestId('schedule-description').textContent).toBe(
+        'Every day at 09:00 and 12:00 (UTC)',
+      ),
+    );
+    await user.click(screen.getByRole('radio', { name: /^Once/ }));
+    expect(screen.getByRole('button', { name: 'Run on, date' }).textContent).not.toBe('Pick a date');
   });
 });
 

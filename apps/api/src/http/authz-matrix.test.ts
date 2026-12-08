@@ -92,5 +92,7 @@ describe('authorization matrix', () => {
       }
     }
     expect(failures).toEqual([]);
-  });
+    // Every route × four identities, one request each: about 7 s alone, over 30 s while the whole
+    // repository's tests run in parallel. The matrix grows with every route, so it gets its own budget.
+  }, 120_000);
 });

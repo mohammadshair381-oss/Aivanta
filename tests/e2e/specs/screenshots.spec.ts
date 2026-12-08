@@ -15,6 +15,10 @@ const outputDir = path.resolve(
   process.env.SCREENSHOTS_DIR ?? 'aivanta-rebrand',
 );
 
+/** Capture only the routes whose name matches, e.g. SCREENSHOTS_ONLY=automation. */
+const only = process.env.SCREENSHOTS_ONLY ? new RegExp(process.env.SCREENSHOTS_ONLY) : null;
+const SHOWN = ROUTES.filter((route) => !only || only.test(route.name));
+
 const VIEWPORTS = [
   { name: 'desktop', width: 1280, height: 800 },
   { name: 'mobile', width: 375, height: 740 },
@@ -26,7 +30,7 @@ for (const viewport of VIEWPORTS) {
       test.setTimeout(180_000);
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
       await prepare(page, { theme });
-      for (const route of ROUTES) {
+      for (const route of SHOWN) {
         await open(page, route.path, route.heading);
         await page.waitForLoadState('networkidle');
         await page.screenshot({
@@ -123,26 +127,41 @@ for (const viewport of VIEWPORTS) {
         await expect(page.getByRole('heading', { level: 2, name: step })).toBeVisible();
       };
 
+      await open(page, '/triggers/new?when=once', 'New trigger');
+      await page.getByRole('combobox', { name: 'Timezone' }).fill('Europe/Berlin');
+      await page.getByRole('combobox', { name: 'Timezone' }).press('Enter');
+      await expect(page.getByTestId('schedule-description')).toHaveText(/^Once on .*Europe\/Berlin/);
+      await shot('trigger-wizard-1-once');
+      await page.getByRole('button', { name: 'Run on, date' }).click();
+      await shot('trigger-wizard-1-once-calendar');
+      await page.keyboard.press('Escape');
+      await page.getByRole('combobox', { name: 'Run on, time' }).click();
+      await shot('trigger-wizard-1-once-time');
+      await page.keyboard.press('Escape');
+
       await open(page, '/triggers/new', 'New trigger');
       await page.getByRole('combobox', { name: 'Timezone' }).fill('Europe/Berlin');
+      await page.getByRole('combobox', { name: 'Timezone' }).press('Enter');
       await expect(page.getByTestId('schedule-description')).toHaveText(/Europe\/Berlin/);
       await shot('trigger-wizard-1-when');
       await next('What');
       await page.getByRole('combobox', { name: 'Prompt' }).click();
       await page.getByRole('option', { name: 'Daily news digest' }).click();
       await shot('trigger-wizard-2-target');
-      await next('Inputs');
+      await next('Details');
       await page.getByRole('combobox', { name: 'How input is filled' }).click();
       await page.getByRole('option', { name: 'Template' }).click();
       await page
         .getByRole('textbox', { name: 'Template for input' })
         .fill('Headlines for {{ trigger.firedAt }}');
       await shot('trigger-wizard-3-inputs');
-      await next('Policies');
-      await page.getByRole('switch', { name: /Send the result to a URL/ }).click();
+      await next('Extras');
       await shot('trigger-wizard-4-policies');
-      await page.getByRole('textbox', { name: 'URL' }).fill('https://hooks.example.com/digest');
-      await next('Review');
+      await page.getByRole('button', { name: 'Change these settings' }).click();
+      await page.getByRole('switch', { name: /Send the result to another app/ }).click();
+      await page.getByRole('textbox', { name: 'Web address (URL)' }).fill('https://hooks.example.com/digest');
+      await shot('trigger-wizard-4-policies-open');
+      await next('Save');
       await page.getByRole('textbox', { name: 'Name' }).fill('Weekday digest');
       await shot('trigger-wizard-5-review');
 

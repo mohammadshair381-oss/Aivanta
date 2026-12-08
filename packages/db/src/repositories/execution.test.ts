@@ -113,6 +113,49 @@ describe('attempts and transitions (P8-02, P8-07)', () => {
     ]);
   });
 
+  it('a worker that stopped after saving a retry but before closing its attempt: the next start is a recovery', async () => {
+    // Regression (flaky P8-14 crash test): the lost attempt was closed as lost by the next start,
+    // which was not marked as a recovery because the run itself showed an ordinary retry.
+    const run = await queued();
+    const first = await start(run, 'a');
+    await db.models.Run.updateOne(
+      { workspaceId: first.run.workspaceId, _id: run._id },
+      {
+        $set: {
+          status: 'retry_scheduled',
+          leaseToken: null,
+          error: { category: 'provider_unavailable', message: 'busy' },
+        },
+      },
+    );
+    const second = await start(run, 'b', 41);
+    expect(second).toMatchObject({ started: true, recovered: true, attempt: 2 });
+    expect(await ex().attempts(ctx, run._id)).toMatchObject([
+      { number: 1, status: 'failed', error: { category: 'worker_lost' } },
+      { number: 2, status: 'running', recovered: true },
+    ]);
+  });
+
+  it('an attempt closed as lost while its worker saved a retry: the next start is a recovery', async () => {
+    const run = await queued();
+    const first = await start(run, 'a');
+    // Recovery closes the attempt as lost; meanwhile the slow worker saves a retry (its lease token
+    // still matches), so recovery's own run update finds the run moved on.
+    await ex().closeAttempt(
+      ctx,
+      run._id,
+      1,
+      'a',
+      'failed',
+      { category: 'worker_lost', message: 'lost' },
+      at(30),
+    );
+    const error = { category: 'provider_unavailable', message: 'busy' };
+    expect(await ex().scheduleRetry(ctx, first.run, 'a', at(31), error, at(30))).toBe(true);
+    const second = await start(run, 'b', 41);
+    expect(second).toMatchObject({ started: true, recovered: true, attempt: 2 });
+  });
+
   it('starting a run still marked running (not yet swept) closes the open attempt', async () => {
     const run = await queued();
     await start(run, 'a');
@@ -139,6 +182,36 @@ describe('attempts and transitions (P8-02, P8-07)', () => {
     expect(await fresh(run)).toMatchObject({ status: 'retry_scheduled', attempt: 0, nextAttemptAt: at(10) });
     expect(await ex().attempts(ctx, run._id)).toEqual([]);
     expect((await start(run, 'b', 10)).attempt).toBe(1);
+  });
+
+  it('fails a run whose job ended before it started, once, and never a started or finished run', async () => {
+    const run = await queued();
+    expect(await ex().failUnstarted(ctx, run, 'dead_lettered', at(30))).toBe(true);
+    expect(await fresh(run)).toMatchObject({
+      status: 'failed',
+      deadLettered: true,
+      finishedAt: at(30),
+      error: { category: 'worker_lost' },
+      statusVersion: 1,
+    });
+    // A second caller (another worker's reconciler) with the run as it read it changes nothing.
+    expect(await ex().failUnstarted(ctx, run, 'dead_lettered', at(31))).toBe(false);
+    expect((await fresh(run)).history.map((e) => e.status)).toEqual(['queued', 'failed']);
+
+    // A waiting run (after a retry) whose job failed for good: failed, not dead-lettered.
+    const waiting = await queued();
+    const first = await start(waiting, 'a');
+    await ex().scheduleRetry(ctx, first.run, 'a', at(20), { category: 'network', message: 'reset' }, at(10));
+    expect(await ex().failUnstarted(ctx, await fresh(waiting), 'failed', at(40))).toBe(true);
+    expect(await fresh(waiting)).toMatchObject({ status: 'failed', deadLettered: false, attempt: 1 });
+
+    // A run that started (or finished) meanwhile is left alone.
+    const started = await queued();
+    const stale = await fresh(started);
+    await start(started, 'b');
+    expect(await ex().failUnstarted(ctx, stale, 'dead_lettered', at(50))).toBe(false);
+    expect(await ex().failUnstarted(ctx, await fresh(started), 'dead_lettered', at(50))).toBe(false);
+    expect((await fresh(started)).status).toBe('running');
   });
 
   it('cancels queued runs at once and asks running runs to stop', async () => {
@@ -268,6 +341,16 @@ describe('secret redaction in run logs and errors (P11-09)', () => {
 });
 
 describe('reconciler scans and retention (P8-13)', () => {
+  it('pages through every stale queued run, oldest first', async () => {
+    const runs = [await queued(), await queued(), await queued()];
+    const before = new Date(Date.now() + 60_000);
+    const first = await ex().staleQueued(before, 2);
+    const second = await ex().staleQueued(before, 2, first.at(-1));
+    const mine = (list: RunDoc[]) =>
+      list.filter((r) => r.workspaceId.toString() === ctx.workspaceId).map((r) => r._id.toString());
+    expect([...mine(first), ...mine(second)]).toEqual(runs.map((r) => r._id.toString()));
+  });
+
   it('finds stale queued and running runs, and purges old payloads in batches', async () => {
     const a = await queued();
     const b = (await start(await queued(), 'b')).run;

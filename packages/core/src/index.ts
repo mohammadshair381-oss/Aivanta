@@ -15,3 +15,5 @@ export * from './workflows/expressions';
 export * from './guarded-fetch';
 export * from './metrics';
 export * from './totp';
+export * from './social';
+export * from './tasks/plan';

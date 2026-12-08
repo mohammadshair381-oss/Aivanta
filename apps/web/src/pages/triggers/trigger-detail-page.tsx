@@ -31,10 +31,22 @@ import { useRunEvents } from '@/lib/api/run-hooks';
 import { useDeleteTrigger, useDuplicateTrigger, useSetTriggerEnabled } from '@/lib/api/trigger-hooks';
 import { RUN_SOURCE_LABELS, formatDateTime, formatDuration, formatRelative } from '@/lib/format';
 import { usePermissions } from '@/lib/permissions';
+import { formatDuration as formatSeconds } from '@/lib/time';
 import { RunNowDialog } from './run-now-dialog';
 import { WebhookPanel } from './webhook-panel';
 import { CONCURRENCY_LABELS } from './wizard/step-policies';
 import { MISFIRE_CHOICES, TYPE_CHOICES } from './wizard/step-when';
+
+/** The page of what a trigger runs; agent runs have no page of their own. */
+function targetHref(type: string, id: string): string | null {
+  const pages: Record<string, string> = {
+    prompt: 'prompts',
+    browser_task: 'browser-tasks',
+    workflow: 'workflows',
+    social_post: 'automations',
+  };
+  return pages[type] ? `/${pages[type]}/${id}` : null;
+}
 
 const runColumns: DataTableColumn<RunSummary>[] = [
   {
@@ -94,11 +106,11 @@ function Overview({ trigger }: { trigger: TriggerDetail }) {
     <div className="grid gap-6 lg:grid-cols-2">
       <Card>
         <CardHeader>
-          <CardTitle>Inputs</CardTitle>
+          <CardTitle>Details</CardTitle>
         </CardHeader>
         <CardContent>
           {mapping.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No mapped inputs. Variables use their defaults.</p>
+            <p className="text-sm text-muted-foreground">Nothing set here. The default values are used.</p>
           ) : (
             <dl className="space-y-2">
               {mapping.map(([name, entry]) => (
@@ -115,25 +127,25 @@ function Overview({ trigger }: { trigger: TriggerDetail }) {
       </Card>
       <Card>
         <CardHeader>
-          <CardTitle>Policies</CardTitle>
+          <CardTitle>If something goes wrong</CardTitle>
         </CardHeader>
         <CardContent>
           <dl className="grid gap-4 sm:grid-cols-2">
-            <Fact label="Attempts">
-              Up to {trigger.retry.maxAttempts},{' '}
-              {trigger.retry.backoff === 'exponential' ? 'pause doubles' : 'same pause'} from{' '}
-              {trigger.retry.initialDelaySeconds} s
+            <Fact label="Tries">
+              {trigger.retry.maxAttempts > 1
+                ? `Up to ${trigger.retry.maxAttempts}, waiting ${formatSeconds(trigger.retry.initialDelaySeconds)} first${trigger.retry.backoff === 'exponential' ? ', then longer each time' : ''}`
+                : 'One, not tried again'}
             </Fact>
-            <Fact label="Time limit">{trigger.timeoutSeconds} s per attempt</Fact>
-            <Fact label="When runs overlap">{CONCURRENCY_LABELS[trigger.concurrencyPolicy]}</Fact>
+            <Fact label="Time limit">{formatSeconds(trigger.timeoutSeconds)} per try</Fact>
+            <Fact label="If the last run is still going">
+              {CONCURRENCY_LABELS[trigger.concurrencyPolicy]}
+            </Fact>
             <Fact label="After a run">
               Kept in run history
               {webhook ? (
                 <span className="block break-all text-muted-foreground">Sent to {webhook.url}</span>
               ) : null}
-              {chain ? (
-                <span className="block text-muted-foreground">Then starts another trigger</span>
-              ) : null}
+              {chain ? <span className="block text-muted-foreground">Then another trigger runs</span> : null}
             </Fact>
           </dl>
         </CardContent>
@@ -171,6 +183,23 @@ function ScheduleNotes({ trigger }: { trigger: TriggerDetail }) {
         </p>
       ) : null}
     </div>
+  );
+}
+
+/** A trigger an automation owns: it is run from here, and changed on the automation's page. */
+function AutomationActions({ trigger }: { trigger: TriggerDetail }) {
+  return (
+    <>
+      <RunNowDialog trigger={trigger}>
+        <Button variant="outline">
+          <PlayIcon aria-hidden="true" />
+          Run now
+        </Button>
+      </RunNowDialog>
+      <Button asChild>
+        <Link to={`/automations/${trigger.target.id}`}>Open automation</Link>
+      </Button>
+    </>
   );
 }
 
@@ -267,7 +296,6 @@ function Actions({ trigger }: { trigger: TriggerDetail }) {
 /** Mounted only while the Runs tab is open, so opening it always shows the latest runs. */
 function TriggerRuns({ trigger }: { trigger: TriggerDetail }) {
   const runs = useRuns({ triggerId: trigger.id }, { live: true });
-  useRunEvents();
   return (
     <DataTable
       caption={`Runs of ${trigger.name}`}
@@ -284,8 +312,8 @@ function TriggerRuns({ trigger }: { trigger: TriggerDetail }) {
           title="No runs yet"
           description={
             trigger.type === 'schedule'
-              ? 'Runs appear here once the schedule fires, or when you press Run now.'
-              : 'Runs appear here each time this trigger fires.'
+              ? 'Runs show up here when the schedule runs, or when you press Run now'
+              : 'Runs show up here each time this trigger runs'
           }
         />
       }
@@ -297,6 +325,8 @@ export function TriggerDetailPage() {
   const { triggerId = '' } = useParams();
   const { data: trigger, isPending, error, refetch } = useTrigger(triggerId);
   const { canEdit } = usePermissions();
+  // "Last run" in the header and the Runs tab follow runs as they start and finish, on every tab.
+  useRunEvents();
 
   if (error) {
     return (
@@ -307,14 +337,30 @@ export function TriggerDetailPage() {
     );
   }
   if (isPending) return <PageSkeleton />;
+  const isAutomation = trigger.target.type === 'social_post';
 
   return (
     <>
       <PageHeader
         title={trigger.name}
         description={trigger.description || undefined}
-        actions={canEdit ? <Actions trigger={trigger} /> : null}
+        actions={
+          !canEdit ? null : isAutomation ? (
+            <AutomationActions trigger={trigger} />
+          ) : (
+            <Actions trigger={trigger} />
+          )
+        }
       />
+      {isAutomation ? (
+        <p className="rounded-lg border bg-muted/30 p-3 text-sm">
+          This schedule belongs to the automation{' '}
+          <Link to={`/automations/${trigger.target.id}`} className="underline underline-offset-4">
+            {trigger.target.name}
+          </Link>
+          . Start, pause, edit or delete it there.
+        </p>
+      ) : null}
       <dl className="grid grid-cols-2 gap-4 rounded-lg border p-4 md:grid-cols-4">
         <Fact label="When">
           <span className="flex flex-wrap items-center gap-1.5">
@@ -323,9 +369,16 @@ export function TriggerDetailPage() {
           </span>
         </Fact>
         <Fact label="Runs">
-          <Link to={`/prompts/${trigger.target.id}`} className="underline-offset-4 hover:underline">
-            {trigger.target.name}
-          </Link>
+          {targetHref(trigger.target.type, trigger.target.id) ? (
+            <Link
+              to={targetHref(trigger.target.type, trigger.target.id)!}
+              className="underline-offset-4 hover:underline"
+            >
+              {trigger.target.name}
+            </Link>
+          ) : (
+            <span>{trigger.target.name}</span>
+          )}
           <span className="text-muted-foreground">
             {trigger.target.versionPolicy === 'pinned'
               ? `, version ${trigger.target.version}`
@@ -334,7 +387,11 @@ export function TriggerDetailPage() {
         </Fact>
         <Fact label="Next run">
           {trigger.scheduleState?.completedAt ? (
-            'Completed, nothing left to run'
+            trigger.schedule?.kind === 'once' ? (
+              'Done, it has run'
+            ) : (
+              'Finished, nothing left to run'
+            )
           ) : trigger.type === 'schedule' && !trigger.enabled ? (
             'Paused'
           ) : trigger.nextFireAt ? (

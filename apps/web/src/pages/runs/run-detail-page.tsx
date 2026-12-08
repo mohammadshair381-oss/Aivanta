@@ -119,7 +119,11 @@ export function RunDetailPage() {
         description={<span className="font-mono">{run.id}</span>}
         actions={
           <>
-            <StatusBadge status={run.status} className="text-sm" />
+            <StatusBadge
+              status={run.status}
+              label={run.target.type === 'agent_task' && run.status === 'succeeded' ? 'Completed' : undefined}
+              className="text-sm"
+            />
             {run.deadLettered ? <Badge variant="destructive">Dead letter</Badge> : null}
             {canEdit ? <RunActions run={run} /> : null}
           </>

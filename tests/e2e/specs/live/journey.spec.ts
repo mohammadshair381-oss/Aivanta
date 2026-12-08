@@ -94,7 +94,8 @@ test('the editor is denied admin-only pages and APIs', async ({ page }) => {
 
   // Their own profile still works.
   await page.goto('/settings/profile');
-  await page.getByLabel('Timezone').fill('Europe/Berlin');
+  await page.getByRole('combobox', { name: 'Timezone' }).fill('Europe/Berlin');
+  await page.getByRole('combobox', { name: 'Timezone' }).press('Enter');
   await page.getByRole('button', { name: 'Save profile' }).click();
   await expect(page.getByText('Profile updated')).toBeVisible();
 });
@@ -102,7 +103,7 @@ test('the editor is denied admin-only pages and APIs', async ({ page }) => {
 test('an ended session sends the user back to sign-in with a notice', async ({ page, context }) => {
   await signIn(page, EDITOR.email, EDITOR.password);
   await page.goto('/settings/profile');
-  await expect(page.getByLabel('Timezone')).toHaveValue('Europe/Berlin');
+  await expect(page.getByRole('combobox', { name: 'Timezone' })).toHaveValue(/^Berlin \(GMT/);
 
   // Simulate the server-side session disappearing (expiry, revocation, sign-out elsewhere).
   await context.clearCookies();
@@ -281,10 +282,10 @@ test.describe('trigger management (P6-12)', () => {
     await page.getByRole('combobox', { name: 'Prompt' }).click();
     await page.getByRole('option', { name: 'Live digest' }).click();
     await page.getByRole('button', { name: 'Continue' }).click();
-    await expect(page.getByRole('heading', { level: 2, name: 'Inputs' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Details' })).toBeVisible();
     await fill(page);
     await page.getByRole('button', { name: 'Continue' }).click();
-    await expect(page.getByRole('heading', { level: 2, name: 'Policies' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Extras' })).toBeVisible();
     await page.getByRole('button', { name: 'Continue' }).click();
     await page.getByRole('textbox', { name: 'Name' }).fill(name);
     await page.getByRole('button', { name: 'Create trigger' }).click();
@@ -305,25 +306,24 @@ test.describe('trigger management (P6-12)', () => {
   test('a schedule trigger shows its next runs in the chosen timezone', async ({ page }) => {
     await signIn(page, EDITOR.email, EDITOR.password);
     await page.goto('/triggers/new');
-    await page.getByRole('radio', { name: /On a schedule/ }).check();
+    await page.getByRole('radio', { name: /Again and again/ }).check();
     await page.getByRole('combobox', { name: 'Timezone' }).fill('America/New_York');
-    await expect(page.getByTestId('schedule-description')).toHaveText(
-      'At 09:00, Monday through Friday (America/New_York)',
-    );
-    await expect(page.getByRole('list', { name: 'Next fire times' }).getByRole('listitem')).toHaveCount(10);
+    await page.getByRole('combobox', { name: 'Timezone' }).press('Enter');
+    await expect(page.getByTestId('schedule-description')).toHaveText('Weekdays at 09:00 (America/New_York)');
+    await expect(page.getByRole('list', { name: 'Next run times' }).getByRole('listitem')).toHaveCount(10);
     await finishWizard(page, 'Weekday digest', async (p) => {
       await mapInput(p, 'audience', 'Fixed value', 'the morning team');
       await mapInput(p, 'input', 'Template', 'News as of {{ trigger.firedAt }}');
     });
-    await expect(page.getByText('At 09:00, Monday through Friday (America/New_York)')).toBeVisible();
+    await expect(page.getByText('Weekdays at 09:00 (America/New_York)')).toBeVisible();
     await expect(page.getByRole('link', { name: 'Live digest' })).toBeVisible();
   });
 
   test('a signed webhook trigger accepts signed requests once per Idempotency-Key', async ({ page }) => {
     await signIn(page, EDITOR.email, EDITOR.password);
     await page.goto('/triggers/new');
-    await page.getByRole('radio', { name: /When a URL is called/ }).check();
-    await page.getByRole('switch', { name: /Require a signature/ }).click();
+    await page.getByRole('radio', { name: /When a web address is called/ }).check();
+    await page.getByRole('switch', { name: /Only accept signed requests/ }).click();
     await finishWizard(page, 'Inbound tickets', async (p) => {
       await mapInput(p, 'audience', 'Fixed value', 'support');
       await mapInput(p, 'input', 'Template', '{{ payload.subject }}');
@@ -363,7 +363,7 @@ test.describe('trigger management (P6-12)', () => {
     });
 
     await page.getByRole('tab', { name: 'Runs' }).click();
-    await expect(page.getByRole('row', { name: new RegExp(a.runId) })).toContainText('Webhook');
+    await expect(page.getByRole('row', { name: new RegExp(a.runId) })).toContainText('Web address');
     await page.getByRole('link', { name: a.runId }).click();
     await page.getByRole('tab', { name: 'Input' }).click();
     await expect(page.getByLabel('Run input', { exact: true })).toContainText('Printer on fire');
@@ -372,7 +372,7 @@ test.describe('trigger management (P6-12)', () => {
   test('a manual trigger runs now with input overrides', async ({ page }) => {
     await signIn(page, EDITOR.email, EDITOR.password);
     await page.goto('/triggers/new');
-    await page.getByRole('radio', { name: /Run by hand/ }).check();
+    await page.getByRole('radio', { name: /Only when I press Run/ }).check();
     await finishWizard(page, 'Release notes', async () => undefined);
     await page.getByRole('button', { name: 'Run now' }).click();
     const dialog = page.getByRole('dialog', { name: 'Run Release notes now' });
@@ -385,6 +385,33 @@ test.describe('trigger management (P6-12)', () => {
     await expect(page.getByRole('row').filter({ hasText: 'Run now' })).toContainText('Succeeded', {
       timeout: 20_000,
     });
+  });
+
+  // Regression: a trigger's last run stayed "Queued" after the run finished, until a reload.
+  test("the Triggers list follows a run's status without reloading", async ({ page, context }) => {
+    await signIn(page, EDITOR.email, EDITOR.password);
+    await page.goto('/triggers/new');
+    await page.getByRole('radio', { name: /Only when I press Run/ }).check();
+    await finishWizard(page, 'Live list status', async () => undefined);
+    const triggerUrl = page.url();
+
+    await page.goto('/triggers');
+    await page.getByPlaceholder('Search triggers').fill('Live list status');
+    const row = page.getByRole('row').filter({ hasText: 'Live list status' });
+    await expect(row).toContainText('Never');
+
+    // Started from another tab; this one is never reloaded.
+    const other = await context.newPage();
+    await other.goto(triggerUrl);
+    await other.getByRole('button', { name: 'Run now' }).click();
+    const dialog = other.getByRole('dialog', { name: 'Run Live list status now' });
+    await dialog.getByRole('textbox', { name: /^input/ }).fill('status check');
+    await dialog.getByRole('textbox', { name: /^audience/ }).fill('ops');
+    await dialog.getByRole('button', { name: 'Run now' }).click();
+    await expect(other.getByText('Run queued')).toBeVisible();
+    await other.close();
+
+    await expect(row).toContainText('Succeeded', { timeout: 25_000 });
   });
 
   test('an event trigger follows another trigger', async ({ page }) => {
@@ -404,8 +431,10 @@ test.describe('trigger management (P6-12)', () => {
   test('the scheduler fires a schedule, lists it as upcoming, and stops when paused', async ({ page }) => {
     await signIn(page, EDITOR.email, EDITOR.password);
     await page.goto('/triggers/new');
+    await page.getByRole('radio', { name: /Custom/ }).check();
     await page.getByRole('textbox', { name: 'Cron expression' }).fill('*/5 * * * * *');
     await page.getByRole('combobox', { name: 'Timezone' }).fill('UTC');
+    await page.getByRole('combobox', { name: 'Timezone' }).press('Enter');
     await expect(page.getByTestId('schedule-description')).toHaveText('Every 5 seconds (UTC)');
     await finishWizard(page, 'Every five seconds', async (p) => {
       await mapInput(p, 'audience', 'Fixed value', 'ops');

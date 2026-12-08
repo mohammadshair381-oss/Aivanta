@@ -14,6 +14,11 @@ import { createPromptRepository } from './prompts';
 import { createProviderRepository } from './providers';
 import { createRunRepository } from './runs';
 import { createLeaseRepository, createSchedulerRepository } from './scheduler';
+import {
+  createAutomationRepository,
+  createPublishingAccountRepository,
+  createSocialPostRepository,
+} from './social';
 import { createTriggerRepository } from './triggers';
 import { createWorkflowRepository } from './workflows';
 
@@ -28,6 +33,7 @@ export * from './prompts';
 export * from './providers';
 export * from './runs';
 export * from './scheduler';
+export * from './social';
 export * from './triggers';
 export * from './workflows';
 
@@ -53,6 +59,9 @@ export function createRepositories(db: Database) {
     alerts: createAlertRepository(db),
     auditQuery: createAuditQueryRepository(db),
     insights: createInsightsRepository(db),
+    publishingAccounts: createPublishingAccountRepository(db),
+    automations: createAutomationRepository(db),
+    socialPosts: createSocialPostRepository(db),
   };
 }
 

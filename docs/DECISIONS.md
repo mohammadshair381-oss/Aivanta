@@ -464,3 +464,342 @@ Nothing outside `packages/queue` would change.
 - A local network with this DNS problem needs one line in `.env`; Render and other hosts normally need nothing.
 - The configured servers decide which hosts the SRV record expands to. The driver still accepts only hosts under the cluster's domain, and TLS verifies them.
 - A future dependency that uses `dns.resolve*` would also use these servers while the setting is present; the tests check that `dns.lookup` stays on the operating system's resolver.
+
+## ADR-033 — Publishing automations on the existing scheduler and engine
+
+**Status:** Accepted (2026-12-03)
+
+**Context.** The owner asked for a "set up once, runs until stopped" automation: a saved content source, a weekly schedule (chosen weekdays, several times a day, different times per weekday), a fresh post written by an AI provider at every slot, and publication to a Facebook Page, with start / pause / stop / resume, history, optional approval and no duplicate posts. Driving the Claude desktop app or posting to Facebook groups was ruled out (D7): the first is not permitted for automated use, and Meta removed group publishing from its API in 2024.
+
+**Decision.**
+- **No second scheduler.** An automation owns one ordinary schedule trigger. A new schedule kind, `weekly` (slots of weekdays + `HH:mm` + an on/off flag, in an IANA timezone), is added to the shared schedule math; each active slot is evaluated as a cron line, so persistence, leader election, the unique slot index, DST handling and missed-run policies are the ones Phase 7 already tests. Start, pause, stop and resume are the trigger's `enabled` flag plus the status the owner asked for.
+- **A new target type, `social_post`,** executed by the existing engine through a new executor (`apps/worker/src/social`). One `socialPosts` document per run records each step (pending → writing → design → awaiting approval → publishing → published / failed / needs verification / skipped), so a retried or recovered run continues instead of starting over.
+- **Official APIs only.** Text comes from a stored provider connection (Anthropic or any other); the provider call was extracted from the prompt executor (`provider-call.ts`) and is shared. Publishing uses Meta's Graph API with a Page access token (`publishingAccounts`, AES-256-GCM, covered by `secrets:rotate`), sent in a header and through the SSRF guard. Groups are a manual checklist on each published post.
+- **No duplicate posts without an idempotency key.** The Graph API has none, so: the attempt is recorded before the request leaves (compare-and-set); a refusal or a request that never left clears it and may be retried; a time-out or server error is "unknown" and is never retried — the Page is searched for the post's text, and if that does not settle it the post waits as **Needs verification** for a person (check again, mark as published with its link, mark as not published, or publish again). `published` is written only after the post was read back from the Page.
+- **Approval** ends the run at "awaiting approval"; approving enqueues a `social_publish` job (its ID includes a per-post request counter, so each request runs once).
+- **Design:** text only, or one of the owner's own hosted images per post (used in turn). A Canva integration and AI image generation are not built: both need accounts and credentials the owner has not provided.
+
+**Consequences.**
+- Delivery guarantees are unchanged (CLAUDE.md §2.6): the run is at-least-once; the external post is "at most once unless a person asks again", at the price of an occasional manual check.
+- New collections: `publishingAccounts`, `automations`, `socialPosts`. No migration: existing documents are untouched, and `pnpm db:indexes` creates the new indexes.
+- A trigger owned by an automation cannot be edited, duplicated or deleted on its own (HTTP 409); it can still be run and switched on or off, and the automation shows the result.
+- One Page per automation; several Pages need several automations.
+
+## ADR-034 — Optional visible browser window for browser tasks (`BROWSER_HEADLESS`)
+
+**Status:** Accepted (2026-12-03)
+
+**Context.** The worker's browser pool always launched Chromium headless. When building or debugging a browser task locally, the owner wants to watch the steps run in a real window.
+
+**Decision.**
+- New worker setting `BROWSER_HEADLESS` ("true" / "false", parsed with zod's string-boolean helper, default `true`), passed to the browser pool, which launches `chromium.launch({ headless })`. The pool's injectable launcher now receives these launch options, so tests can check them without starting Chromium.
+- Documented in the root `.env.example` and, commented out, in `deploy/env/worker.env.example`. Not added to `render.yaml` or the Render group: servers have no display.
+
+**Consequences.**
+- Unset, nothing changes. `false` is for local development only; on a server without a display Chromium fails to start and browser runs fail.
+- A visible window does not change isolation, pooling, recycling, time limits or the network guard.
+
+## ADR-035 — Plain-language scheduling and shared time controls
+
+**Status:** Accepted (2026-12-03)
+
+**Context.** The owner asked for the dashboard and the trigger workflow to be easy for people without an IT background, for one-time triggers to be easy to find, and for one simple time selector across the whole app. One-time schedules already existed (Phase 6) but sat under "On a schedule → Repeat → One time", with the browser's `dd-mm-yyyy --:--` box. New triggers opened on a cron expression; timezones were typed as IANA names; durations were raw seconds; the Automations editor and the Audit filters each used a different native control.
+
+**Decision.**
+- **One set of time controls** in `apps/web/src/components/common`: a calendar date picker (Today / Tomorrow, or Today / Yesterday when looking back; keyboard arrows move by day and week), a time list in 15-minute steps that also accepts typed times (`9`, `930`, `2:50 pm`, `21:30`), a timezone search by city, region or offset with the reader's own zone first, a duration field (number + unit, stored in seconds) and a "More options" fold. No new dependency: the calendar is built on the existing Radix popover and `date-fns` is not needed. Times use the 24-hour clock everywhere (the server's descriptions already did), with the 12-hour time beside each entry in the time list.
+- **The trigger wizard asks "When should it run?"**: Once / Again and again / When a web address is called / Only when I press Run / After another trigger. "Once" is a schedule with `kind: 'once'`; "Again and again" offers Every day / On certain days (the `weekly` kind from ADR-033, with the same days-and-times builder the Automations editor uses) / Every few minutes or hours / Custom (cron). New triggers start on weekdays at 09:00 as days and times instead of a cron line; existing cron and interval triggers open unchanged. A schedule trigger may switch between once and repeating after it is created; the other types stay fixed.
+- **Steps renamed** When / What / Details / Extras / Save. Extras opens on a plain summary of the recommended settings, with the fields behind "Change these settings"; start and end dates, run limits, missed-run handling and the random delay sit behind "More options" on the When step. Both open by themselves when a hidden field has an error or a value differs from the default.
+- **Trigger summaries carry `scheduleKind`** (once / weekly / interval / cron, or null), so lists can say "Once" and "Done" without parsing descriptions. Additive and nullable: older clients ignore it.
+- Dashboard: a "Get started" checklist (connect a provider, write a prompt, choose when it runs) for editors and admins until all three exist, a "Run once later" button, plain labels, 24-hour chart axes and date tiles in "Coming up". Stat cards are figures only (the decorative icons are gone, here and on Monitoring).
+
+**Consequences.**
+- No change to the scheduler, the queue, the data model or delivery guarantees (CLAUDE.md §2.6); every schedule still goes through the same server-side preview and validation.
+- Page names (Triggers, Prompts, Workflows, Providers) are unchanged; only their wording became plainer ("Browser Tasks" became "Browser tasks").
+- Tests and browser journeys that named the old labels ("On a schedule", "Policies", "Next fire times") were updated; new unit tests cover the time helpers, the one-time and every-day flows, and reading weekly schedules back into the form.
+
+## ADR-036 — A trigger's last run follows the run's status
+
+**Status:** Accepted (2026-12-03)
+
+**Context.** A trigger stored `lastRunStatus: 'queued'` when it fired (scheduler, Run now, webhooks, chains) and never updated it, so the Triggers list showed finished runs as queued. Run status changes all go through one compare-and-set (`transition()` in the execution repository), but nothing copied them to the trigger; several workers, retries and crash recovery can change the same run, and an older run can finish after a newer one starts.
+
+**Decision.**
+- One function, `syncLastRun` (`packages/db/src/repositories/last-run.ts`), writes a trigger's last-run fields. It runs when a run is created (Run now, webhooks, chains, re-runs and the scheduler, inside its transaction when it uses one) and after every successful `transition()`, so scheduled and manual runs use the same path.
+- Each run carries `statusVersion`, incremented atomically by every status change. The trigger stores which run it shows (`lastRunId`) and that run's version (`lastRunVersion`). The same run's status is replaced only by a higher version, or by a final status while an unfinished one is shown (runs never leave a final state); another run takes over only if it fired later (ties by id). No clocks are compared between workers.
+- A failed trigger write never fails the run's transition. The post-run job copies the final status again, and the worker's reconciler re-checks triggers still showing an unfinished last run (new single-field index on `triggers.lastRunStatus`), which also covers runs moved by workers from before this change during a rolling deploy.
+- Migration `0003-trigger-last-run` points existing triggers at their newest run and copies its status.
+- The Triggers list subscribes to the existing run event stream (SSE) and the trigger page does so on every tab; both also refresh every 10 s while their last run is unfinished, in case an event is missed.
+- Found on the way and fixed: an attempt that follows a lost attempt is always marked as a recovery, also when the worker stopped between saving the run's status and closing its attempt (this made the P8-14 crash test fail now and then).
+
+**Consequences.**
+- Delivery guarantees are unchanged (CLAUDE.md §2.6); the trigger's last run is a copy and is eventually consistent (normally within milliseconds, at worst one reconcile pass).
+- One or two extra small writes per run status change for runs started by a trigger; runs without a trigger (editor test runs) are unaffected.
+- Not fixed here (pre-existing): if a run's job is dead-lettered before the run ever starts (the worker fails between claiming the job and starting the run, on its last allowed attempt), the run stays queued and so does its trigger's last run. Fixed by ADR-037.
+
+## ADR-037 — Runs whose job ended before they started are failed by the reconciler
+
+**Status:** Accepted (2026-12-04)
+
+**Context.** A job's attempts count claims, not executions. A worker that is killed, or fails, after claiming a run's job but before starting the run uses one of them; on the last one the queue dead-letters the job (lease sweep or the engine's catch-all `fail`). Recovery only handled `running` runs, and the reconciler only re-enqueued queued runs without a job, so such a run stayed `queued` (or `retry_scheduled`) forever, with its trigger showing the same.
+
+**Decision.**
+- The run state machine allows `queued → failed` and `retry_scheduled → failed`, used only for this case.
+- `failUnstarted` (execution repository) makes that transition through the existing compare-and-set `transition()`, with `error.category: 'worker_lost'`, `deadLettered` when the job was dead-lettered, and a timeline note. It only applies to a run that is still queued or waiting exactly as read, so several reconcilers act once, and a run that started meanwhile is untouched. The trigger's last run follows through `syncLastRun` (ADR-036).
+- The reconciler, for each stale queued or waiting run whose job exists, reads the job: only when it is `dead_lettered` or `failed` is the run failed, and its post-run job is enqueued at once (failure listeners, the trigger's last run). Jobs still queued (attempts left) or running (a live worker) are left alone.
+- The stale scan pages through all stale queued runs (oldest first, cursor on `updatedAt` and `_id`, up to 25 pages of 200 per pass), so many runs waiting legitimately (long retry pauses, the queue overlap policy) cannot hide a stuck one.
+
+**Consequences.**
+- Delivery guarantees are unchanged (CLAUDE.md §2.6): every enqueued run now also ends as succeeded, failed or dead-lettered when its job dies before execution; such a run never executed, so nothing external happened.
+- A stuck run is failed within about 10 s (staleness) plus one reconcile interval (`RECONCILE_INTERVAL_MS`, default 15 s) after its job ends.
+- **Run again** on the Runs page works for these runs like for other dead letters.
+
+## ADR-038 — After-run steps and webhooks whose job ended for good are revived, not duplicated
+
+**Status:** Accepted (2026-12-04)
+
+**Context.** A run's after-run step (`post:<runId>`: chained runs, event listeners, outgoing webhooks, the trigger's last run) has 5 attempts; errors or lost workers can use them up, and the job is dead-lettered. The reconciler re-created missing after-run jobs with `enqueue`, which is idempotent by ID, so a dead-lettered one was never tried again and the run's chains and webhooks were lost without notice. The same held for an outgoing webhook's own job (`delivery:<id>`) when its worker died while sending: the webhook stayed pending forever.
+
+**Decision.**
+- `JobQueue.revive(id, availableAt)` puts a job that ended for good (`failed` or `dead_lettered`) back in the queue: the same job and ID, attempts reset, `revivals` incremented; one compare-and-set on the status, so concurrent callers revive it once. Part of the contract suite every queue implementation must pass.
+- The worker's `ensureJob` enqueues a job, or revives it when it ended for good; a job that is queued, running or succeeded is left alone. Revivals back off from when the job ended: 1 min, doubling, at most 6 h, so work that keeps failing is retried rarely and never dropped. Each revival is written to the run's log (what stopped, after how many attempts, the last error, when it is tried again).
+- The reconciler uses it for finished runs whose after-run step is not done, and for webhooks still pending (new partial index `pending_deliveries`); the after-run step uses it for its webhook jobs. Both scans page through all candidates.
+- Only idempotent work is revived. Re-running an after-run step starts no second chained run (deduplicated by key), creates no second delivery (one per run and action) and re-sends no webhook that was sent or given up (only pending deliveries get a job); the trigger's last run never goes back. Run jobs are never revived (ADR-037 fails those runs instead).
+
+**Consequences.**
+- Delivery guarantees are unchanged (CLAUDE.md §2.6): after-run work is at-least-once; a webhook whose worker died mid-request may be sent again, with the same `Idempotency-Key`.
+- A step that fails for ever (a bug, data it cannot handle) is retried every 6 hours with a log line each time; fixing the cause lets it complete.
+
+## ADR-039 — Agent tasks run on OpenCode in its own container
+
+**Status:** Accepted (2026-12-04), at the owner's request. It changes a v1 non-goal (CLAUDE.md §1, "running arbitrary user-supplied code on the server"). The scope is limited to an admin-only, local proof of concept: file work by an AI agent inside one mounted folder. It is not part of the hosted deployment.
+
+**Context.** The owner wants to submit natural-language tasks from the dashboard and have an autonomous agent actually perform them. They chose OpenCode as the execution engine, driven through its local server API and isolated in Docker with only `D:\Aivanta-OpenCode-Test` mounted. The installed OpenCode is 2.4.2. Its server, checked on loopback with no model calls, offers:
+- HTTP Basic auth: user `opencode`, password `OPENCODE_SERVER_PASSWORD` (not printed when set);
+- OpenAPI 3.1 at `/openapi.json`;
+- `POST /api/session` (accepts `location.directory` and a permission ruleset), `POST …/prompt` (returns once queued), `GET …/message` (at most 200 per page), `GET /api/session/active`, `GET /api/session/{id}` (with `outcome`), the permission request list and reply, and `POST …/interrupt`.
+
+**Decision.**
+- **A new run target `agent_task`** (`RUN_TARGET_TYPES`; triggers cannot target it), so the existing queue, worker, run states, logs, cancel and run page are reused. There is no new collection; one index was added for listing runs by target type.
+  - `POST /api/agent-tasks` (admins only; the API never calls OpenCode) queues a run with a single attempt. An agent's work is not repeated on its own.
+  - Running an agent task again also needs the admin role.
+- **The executor in the worker** (`apps/worker/src/agents/`) talks to OpenCode over HTTP only; OpenCode never runs in the worker process. For each task it:
+  - creates a session confined to `/workspace` with deny-by-default rules (file tools only: no shell, web or sub-agents, nothing outside the workspace);
+  - sends the prompt, polls the session, and writes each tool the agent used to the run's log as it happens (the run page re-reads unfinished runs every 3 s);
+  - refuses any permission request;
+  - interrupts the session on cancel, timeout or a lost lease.
+- **Success needs evidence.** OpenCode must finish without an error and the agent must actually have used its tools. When the task names a file to check, the worker reads that file from the host folder itself and requires the exact text (one trailing line break allowed). If that file already exists before the task starts, the task fails instead of overwriting it.
+- **The runtime** (`deploy/opencode/Dockerfile`, `pnpm opencode:<build|start|stop|status|logs>`):
+  - Image: `node:24-bookworm-slim` with `@opencode/cli@2.4.2`, run as non-root uid 10001. Project config in the workspace is ignored, and auto-update is off.
+  - Container: `--read-only` with tmpfs home and `/tmp`, `--cap-drop ALL`, `no-new-privileges`, 1 CPU, 1 GiB memory and no swap, 256 processes. The port is published on 127.0.0.1 only. There is no Docker socket, and one bind mount: `OPENCODE_WORKSPACE_DIR` → `/workspace`, refused if it is a whole drive or overlaps the project.
+  - It receives only the server password, one model key (under the provider's own variable, e.g. `GEMINI_API_KEY`) and its config.
+  - The worker accepts `OPENCODE_URL` only as loopback HTTP or as HTTPS.
+- **Found on the way:** a run whose target type has no executor on the worker stayed `running` until lease recovery. It now fails at once with the reason (engine.ts).
+
+**Consequences.**
+- Agent tasks need Docker Desktop (a system install, by the owner) and a model key. Every task makes paid model calls.
+- Delivery guarantees (CLAUDE.md §2.6) are unchanged. Agent actions are external actions: if a worker dies mid-task the run fails (`worker_lost`), and the agent may have done part of the work.
+- The container still has outbound network access, because it needs the model provider. Its tools cannot use the web, but nothing at the network level stops other traffic.
+- The permission rules are OpenCode's own enforcement; the container and the single mount are the boundary.
+- The OpenCode API is pinned to 2.4.2 (`HttpApi` 0.0.1, partly experimental). Upgrading OpenCode means re-checking it against `/openapi.json`.
+
+## ADR-040 — OpenCode runs natively on Windows by default; Docker is optional
+
+**Status:** Accepted (2026-12-04), at the owner's request. It amends ADR-039.
+
+**Context.** Docker Desktop is not installed on the owner's PC, and the owner wants the easiest setup that works. OpenCode 2.4.2 is installed (global npm `@opencode/cli`).
+
+Checked on that install before building:
+- `opencode serve --hostname 127.0.0.1 --port <p>` with `OPENCODE_SERVER_PASSWORD` set: HTTP Basic auth, the password is not printed, and the server listens on 127.0.0.1 only (netstat).
+- Every folder it uses (home, config, data, cache, state, temp) follows `USERPROFILE`/`HOME` and the `XDG_*` variables, so all of them can be redirected into the project.
+- A session created with `location.directory` set to the Windows workspace path stores the deny-by-default rules.
+- With no usable model, a prompt ends the session with `outcome: failed` and an `idle` message carrying `error: { type: "provider.no-route", message: "No model is available …" }`. There is no assistant message, and this message type is not in the OpenAPI document.
+
+**Decision.**
+- **`OPENCODE_RUNTIME`** (`native` by default, or `docker`) selects the runtime for both `pnpm opencode:*` (`scripts/opencode.mjs` → `scripts/opencode/{native,docker}.mjs`) and the worker.
+  - Natively, OpenCode works in `OPENCODE_WORKSPACE_DIR` at its real path.
+  - In Docker it sees the mount at `OPENCODE_CONTAINER_WORKSPACE`.
+  - The agent's instructions only mention a container in the Docker runtime.
+- **Native start**:
+  - Resolves `opencode.exe` (`OPENCODE_BIN`, the global npm install, or the PATH) and requires version 2.4.x.
+  - Refuses a port that already answers.
+  - Starts `opencode serve` detached and hidden, on 127.0.0.1, with the workspace as its working folder.
+  - Gives it a clean environment: system basics, the password, its config, the one model key, and every user folder redirected to `.data/opencode`. Auto-update, project config, the Claude Code integration and free hosted models are off.
+  - Records the process in `.data/opencode/server.json`, waits until the password is accepted, and prints the listening addresses from netstat.
+  - `stop` ends the process tree (`taskkill /T`), but only if that process is still OpenCode. `logs` masks the password and key.
+- **A missing model key** does not block the start. The start command, and `status`, say exactly which key is needed, where to get it and where to put it. Tasks then fail with OpenCode's real reason.
+- **The worker reads OpenCode's `idle` message**, so a failed turn shows its cause (e.g. `provider.no-route`, with a hint to check `OPENCODE_MODEL` and `OPENCODE_MODEL_API_KEY`), not just "the session failed".
+- The Docker runtime and its image are kept unchanged as an option.
+
+**Consequences.**
+- No Docker is needed. The trade-off is isolation: natively, OpenCode runs as the owner's Windows user. The workspace and the file-tools-only rules are enforced by OpenCode, not by the operating system. docs/SECURITY.md states this, and the dashboard no longer says "its own container".
+- Delivery guarantees are unchanged. Agent actions are external actions (CLAUDE.md §2.6).
+
+## ADR-041 — OpenCode reuses Aivanta's stored provider key; the worker pins the model
+
+**Status:** Accepted (2026-12-04), at the owner's request. It amends ADR-039 and ADR-040.
+
+**Context.** The owner already has a Gemini connection in Aivanta (Providers page) and does not want a second key for OpenCode. That key is stored only AES-256-GCM-encrypted in `providerConnections.encryptedApiKey`, bound to its record (AAD) and decryptable only with `TRIGGERX_MASTER_KEY`. The API and the worker decrypt it in memory for each provider call. OpenCode 2.4.2 reads a provider key from its environment (`GEMINI_API_KEY` for `google`). Its API has no call that takes a key in memory: `PATCH /api/experimental/config` would write it to a plaintext file. Its default model was `google/gemini-4-neon`, not the `model` in its config, although it read the config correctly.
+
+**Decision.**
+- **Key.** `pnpm opencode:start` (both runtimes) uses `OPENCODE_MODEL_API_KEY` when it is set. Otherwise it reuses the key of Aivanta's enabled connection of the matching type: `google`→`gemini`, `openai`, `anthropic`, `openrouter`. That is the connection named in `OPENCODE_PROVIDER_CONNECTION`, or the only one; several without a name is an error.
+  - A short-lived helper (`packages/db/src/cli/opencode-key.ts`, using `shareProviderKey` in `packages/db`) does the decryption. Only the helper reads `MONGODB_URI` and the master key. It sends the key to the start command over the Node IPC channel, and refuses to run without one, so the key never reaches a terminal, file or log.
+  - The start command puts the key in OpenCode's environment as the provider's variable. Nothing else from `.env` goes to OpenCode.
+  - Every handover is audited (`provider.key_shared`, the connection's ID, purpose `opencode`, never the key). `server.json` records where the key came from, not the key.
+- **Model.** The worker reads `OPENCODE_MODEL` (the same value the start command checks) and pins every session to it (`model` on `POST /api/session`). It logs "Model used: …" from the models OpenCode reports on its replies, and stores that model on the run.
+
+**Consequences.**
+- One key, managed in one place. Rotating or replacing the key on the Providers page reaches OpenCode on its next `pnpm opencode:stop` / `pnpm opencode:start`. Deleting or disabling the connection stops OpenCode from starting with it.
+- The decrypted key lives in the OpenCode process's environment while it runs: anything running as the owner's Windows user can read it. This is the same exposure as `OPENCODE_MODEL_API_KEY`, and the reason for ADR-040's "not a security boundary".
+- OpenCode's model calls are billed to the same Gemini key as Aivanta's own prompts, and they appear in Google's usage under that key. Aivanta records each agent task's tokens and cost on the run.
+- **Verified live on 2026-12-04 (run `6b12ac44f9d07a7c54308a66`).**
+  - Aivanta's "nalin" connection key was reused, and the session was pinned to `google/gemini-3.5-flash-lite`.
+  - OpenCode wrote `Aivanta-Test/hello.txt` and read it back. Its first read used a path outside the workspace (`D:\Aivanta-Test\hello.txt`), and its `external_directory` rule denied it.
+  - Aivanta verified the file, and the run ended `succeeded`: 8,109 input and 218 output tokens, about 0.003 USD, 14 s.
+  - The key was found in neither the OpenCode log, the worker log, nor the run records.
+
+## ADR-042 — Simplified automations, Phase 2: every trigger belongs to an automation
+
+**Status:** Accepted (2026-12-05). Implements Phase 2 of `docs/superpowers/specs/2026-12-05-simplified-automations-design.md` (§8, §16).
+
+**Context.** The owner approved a product where users create automations from three inputs and never handle triggers, prompts, workflows, browser tasks or agent tasks. The data model has to express "automation" for every engine without breaking today's Facebook automations, Triggers page, runs or history.
+
+**Decision.**
+- **Automations model.** The `automations` collection gains:
+  - `engine` (`social_post`, `agent_folder`, `agent_website`, `answer`, `legacy`) and `planStatus` (`planned`, `draft`, `legacy`);
+  - `targetSpec`, `instruction`, `plan`, `plannedAt`, `planConnectionId`, `managedPromptId` and `legacyTarget`.
+
+  Facebook fields are required only for Facebook automations. A document without an engine is a Facebook one, so documents from before this ADR stay valid. `triggerId` is required unless the automation is a draft.
+- **One trigger per automation.** A new unique partial index `automation_trigger_unique` sits beside the older non-unique index, which is not dropped.
+- **Stored `managed` flag on triggers.** The Triggers API refuses to change or delete a trigger owned by a non-legacy automation.
+- **Legacy adoption.** Legacy automations, adopted triggers, stay editable on the Triggers page until Phase 5, and their automation follows: name, on/off, archive on delete.
+- **Automation-owned targets.** Triggers can target `agent_task` (and `social_post`), but only their automation creates them, never the Triggers API, and duplicating them is refused. An agent run fired by a trigger takes its input from the automation (instruction plus the plan's file check) and always gets exactly one attempt.
+- **The `agent_run` queue lane.** Only a worker with the OpenCode agent executor claims it. Workers report `capabilities` in their heartbeat. An agent run that waited more than 60 minutes fails with "Your PC's Aivanta worker was not available…" rather than running late. While no capable worker is online, maintenance writes "Waiting for your PC…" on the run.
+- **Admin-only.** Running or switching a trigger that starts an agent is admin-only.
+- **No re-runs of Facebook posts.** "Run again" is refused for Facebook runs (it would publish twice).
+- **Reconciler.**
+  - A managed trigger with no live automation is turned off and audited.
+  - A legacy automation whose trigger was deleted is archived.
+  - Any other automation whose trigger is missing is paused and audited. Recreating its trigger from the stored plan arrives with the planner (Phase 3).
+- **Migration `0004-adopt-legacy-triggers`.** Additive and idempotent:
+  - it marks Facebook automations and adopts every other live trigger as a legacy automation;
+  - it refuses to run while two automations share a trigger;
+  - its `dryRun` reports every document it would add or change.
+- **Design R-11.** Every agent session's rules end with `deny edit` on absolute resources (`*:*`, `/*`, `\*`), after all allows. This closes the OpenCode worktree-removal bypass found in the Phase 1 spikes (design §16.4) without narrowing writes inside the folder.
+
+**Consequences.**
+- Nothing is deleted. Old runs keep their trigger IDs.
+- Hosted workers without OpenCode never take agent runs.
+- Today's Automations page lists only Facebook automations, until the new UI (Phase 5).
+
+## ADR-043 — Migrations run only through an explicit, approved command; unrecognized worker blocked
+
+**Status:** Accepted (2026-12-05), at the owner's direction after an incident.
+
+**Context.** On 2026-12-05 at 07:47 UTC, migration `0004` was applied to the development database without the owner's approval. The owner's `pnpm dev` API restarted in watch mode when the migration was added to the code, and in development the API applied pending migrations and synced indexes at startup (`DB_AUTO_MIGRATE`, default on in development).
+- **What it did:** added one legacy automation (the YouTube trigger), set that trigger's `managed: true` and created the `automation_trigger_unique` index.
+- **What it didn't do:** delete anything or touch any run.
+- **Owner's choice:** keep it.
+
+The same investigation found two more things:
+- A second worker, `applys-MacBook-Pro.local-23215` (macOS, process 23215, started 2026-12-03 07:25 UTC, still running), is connected to the development database. The owner does not recognize it.
+- The application's database user has the Atlas `atlasAdmin` role.
+
+**Decision.**
+- **Never on startup.** The API never runs migrations or index sync against a real database on startup or restart (`startupMigrationPolicy`, `packages/db/src/migration-policy.ts`). `DB_AUTO_MIGRATE=true` is honored only when every host of the database URI is this machine (the in-memory databases of the E2E, performance and soak harnesses). Otherwise it is refused with a warning, and pending migrations are logged by name.
+- **Dry run by default.** `pnpm db:migrate` is a dry run: it shows every document each pending migration would add or change, and writes nothing. Applying needs `pnpm db:migrate -- --apply`, and is done only after the owner has seen:
+  1. the backup confirmation,
+  2. the dry run,
+  3. the affected records,
+  4. the risks,
+
+  and has approved.
+- **Backup fix.** `pnpm db:backup` and `db:restore` no longer receive a stray `--` as the folder name: that bug wrote a backup into `packages/db/--`, outside the git-ignored `.data` folder.
+- **The unrecognized worker is blocked at the database.**
+  - A validator on `jobs` (moderate) refuses any job whose `workerId` starts with `applys-MacBook-Pro.local`.
+  - A validator on `locks` (strict) refuses that holder.
+  - Verified by three rejected writes: claiming a job, taking a lock, renewing its lock. The owner's PC worker took over the scheduler and alert-evaluator locks.
+  - The validators were the first on both collections. Undo with `collMod` and `validator: {}`.
+
+**Consequences.**
+- Production keeps its explicit pre-deploy step (`render.yaml`, unchanged). On a host without a pre-deploy step, migrations must be run by hand after review.
+- **The validators are a stopgap.** The other machine holds the database connection string with `atlasAdmin`, and very likely the master key: it created the Gemini connection, which needs the master key to encrypt. The lasting fix needs the owner (docs/SECURITY.md §5):
+  1. Rotate the Atlas database user's password.
+  2. Give the app a user limited to `readWrite` on its database.
+  3. Rotate `TRIGGERX_MASTER_KEY` (`pnpm secrets:rotate`) and the Gemini API key.
+  4. Sign out the sessions created from that Mac.
+
+## ADR-044 — One task experience: Dashboard, Tasks, Settings; the planner (increment 1)
+
+**Status:** Accepted (2026-12-05), at the owner's request ("Simplify the entire workflow experience"). Refines the simplified-automations design (ADR-042).
+
+**Decision.**
+- **Navigation becomes Dashboard / Tasks / Settings.**
+  - The Dashboard holds the create box (Name, Instruction, Target) and an overview.
+  - **Tasks** merges automations, triggers, upcoming runs, runs and agent tasks.
+  - Settings holds account, connections, notifications and system health.
+  - Prompts, workflows, browser tasks, agents and triggers stay as internal engines with no page.
+- **A task whose instruction states no timing runs once, immediately.** Never on an invented schedule: a timing phrase must be quoted from the instruction and agree with the structured timing (`validateTaskPlan`, `packages/core/src/tasks/plan.ts`).
+- **The AI connection for tasks** is the workspace default (`tasks.defaultConnectionId`, admin-only, by ID) or the only enabled connection. With several and no choice, planning asks the admin to choose. Users never pick providers per task, and a failing connection is never replaced by another.
+- **Planner.** `POST /api/tasks/plan` (admins and editors; folder and website targets admins only; provider-call rate limit) makes one interactive call to the assigned connection with a flat JSON Schema and temperature 0, plus at most one repair attempt.
+  - It returns a checked plan, with the schedule rendered from the checked timing and the next three runs, or one clarifying question.
+  - Failures are `502 planning_failed`, naming the connection. Nothing is saved.
+- **Multi-step tasks and API targets (increment 3, proposed).** The plan is compiled into a small internal workflow run by the existing workflow engine (SSRF guard, checkpoints), instead of a second orchestrator. No workflow builder is shown.
+
+- **Saving (increment 2).** `POST /api/tasks` takes the three inputs and the plan the user confirmed, and checks the plan again with `validateTaskPlan` (no second AI call). A task is an automation (`planStatus: planned`) that owns one managed trigger: a `manual` trigger fired at once when the instruction states no timing, or a `schedule` trigger with the checked schedule. Run, pause, resume and delete go through the task; deleting archives it and keeps its runs.
+- **The `answer` engine (increment 2a).** The task owns a hidden prompt (`prompts.managedBy`), excluded from the prompt library and export and refused by the Prompts routes (409). The instruction is inserted as literal text (`{{` escaped). Results are stored, POSTed to a web address (existing webhook delivery) or emailed: a new `email` output action that becomes a `mailto:` delivery, sent by the worker's SMTP mailer (Settings → Email) with the delivery retries, **at least once** (RELIABILITY.md).
+
+- **Folder tasks (increment 2b).** A planned `agent_folder` task owns an `agent_task` trigger (one attempt, `skip_if_running`, missed slots skipped). Its run input carries the folder, the plan's steps, limits and host checks (`agentRunInput`). The worker (`agents/folder-guard.ts`) resolves the folder on its real path inside `OPENCODE_WORKSPACE_DIR`, copies it first (5,000 files / 200 MB), tells the agent it may overwrite but never delete or rename, fails the run on any write outside the folder (real path, after each tool call; audited `agent.outside_write`), checks `file_changed` by hash and time, and restores changed files when a run fails. Copies are kept 7 days (retention job).
+
+**Consequences.**
+- Increments: 1 planner (done), 2a saving and the `answer` engine (done), 2b folder tasks on the OpenCode agent (target folder, overwrite rules, pre-run copy and restore, outside-write detection, `file_changed`), 2c website tasks, 2d Facebook tasks from the plan, 3 internal workflows for API and multi-step tasks, 4 the Dashboard / Tasks / Settings interface (old pages leave the menu), 5 desktop live mode and cleanup.
+- Until 2c–2d land, website and Facebook tasks can be planned but saving them is refused with a clear message.
+- Folder tasks still run on OpenCode's configured model (`OPENCODE_MODEL`, ADR-041), not yet on the connection assigned to the task (design §7.3). The allowed area is `OPENCODE_WORKSPACE_DIR` only (Settings → Desktop comes with increment 5), and the API cannot check a folder against it when saving: the worker checks it when the task runs.
+
+## ADR-045 — The unrecognized-worker block as code; least-privilege check
+
+**Status:** Accepted (2026-12-07), at the owner's decision during security remediation (PROGRESS D9).
+
+**Context.** The 2026-12-05 block on the unrecognized Mac worker (ADR-043) was a hand-applied `collMod` on the old database. The owner moved to a new cluster and database without it, and asked for it to be restored there as an extra safeguard. The new database user still had `atlasAdmin`.
+
+**Decision.**
+- `packages/db/src/worker-block.ts` holds the same rules as reviewed code: `jobs` (`moderate`) and `locks` (`strict`) refuse documents whose `workerId` or `holder` matches `^applys-MacBook-Pro\.local`. `pnpm db:worker-block` shows the state; `-- --apply` and `-- --remove` change it. The command reads the rules back to confirm them, and refuses to replace or remove rules it did not create. It explains a missing `collMod` privilege.
+- `pnpm db:ping` reports the connection's roles (`connectionStatus`) and warns about anything beyond `readWrite` on the configured database.
+- Tests: `worker-block.test.ts` uses the real lease code; `mongo-queue.test.ts` uses the real job claim, which is refused with code 121 and leaves the job untouched for other workers. `access.test.ts` covers the role check.
+
+**Consequences.**
+- Applied to the new development database on 2026-12-07, while the app user could still change collection rules. After the switch to a `readWrite` user, re-applying (after a restore, for example) needs a user with `collMod`.
+- The block is defence in depth only. Revoking the worker's credentials is what ends its access.
+- **Amendment (2026-12-08, owner's decommission request).** The block also covers `workers` (heartbeats, `strict`): a document whose `_id` **or** `hostname` matches the pattern is refused, so the Mac cannot register as an online worker under any worker ID (the scheduler, alerts and agent-task routing read heartbeats). The `jobs` and `locks` rules are unchanged. Applied to `aivanta` on 2026-12-08 and read back as BLOCKED on all three; this PC's worker kept heartbeating. Test: `worker-block.test.ts` (its own ID and a renamed ID from the Mac's host refused with 121; other workers and record removal unaffected).
+
+## ADR-046 — Website tasks: Playwright MCP behind a per-run proxy, one browser per PC (increment 2c)
+
+**Status:** Accepted (2026-12-07). Implements design §7.2 and the Phase 1 findings R-1 to R-4.
+
+**Decision.**
+- **Saving.** A planned `agent_website` task is saved like a folder task: an `agent_task` trigger, admins only, one attempt, missed slots skipped. Its run input carries the website, the optional saved sign-in, the plan's steps and limits, and `page_contains` / `agent_report` checks. The planner refuses a saved sign-in that does not exist.
+- **Per-run proxy (`apps/worker/src/agents/site-proxy.ts`), the security boundary (R-4).**
+  - It allows only the target host and its subdomains, plus the saved sign-in's domains.
+  - It applies the same address rules as browser tasks: private or loopback hosts only if an admin allowed them (Settings → Network); link-local and cloud-metadata addresses never.
+  - It resolves each host once and connects to the checked address, so DNS rebinding cannot redirect it.
+  - It does not follow redirects; the browser's next request is checked again.
+  - HTTPS (`CONNECT`) is tunnelled only to allowed hosts on 443 or the target's own port. Everything else is refused: other sites, this PC's own services, Chromium's background traffic, and WebSocket upgrades over plain HTTP.
+- **Browser.**
+  - Playwright MCP 0.0.86 is registered with OpenCode for the run only (`PUT`/`connect`/`DELETE /api/experimental/mcp/aivanta_browser`, `codemode: false`, R-2) and removed afterwards, whatever happened.
+  - It is started through `mcp-launcher.mjs`, which passes only `SystemRoot`, `windir`, `PATH`, `PATHEXT`, `PLAYWRIGHT_BROWSERS_PATH` and per-run temp folders (R-1).
+  - Flags: the project's Chromium (R-3), `--isolated`, `--sandbox`, `--no-webmcp` (no tools offered by web pages), `--block-service-workers`, the run's proxy and output folder.
+- **Session.**
+  - Deny-by-default, then allow 11 browser tools: navigate, back, snapshot, click, type, fill form, select option, press key, hover, wait, screenshot. No `evaluate`, run-code, upload, PDF, tabs or file tools.
+  - The session folder is an empty per-run folder.
+  - The prompt forbids purchases, payments, account changes, deletions and form submissions unless the instruction asks for that exact action. It treats page text as information, not instructions.
+- **Saved sign-in.** Decrypted into `<run>/website/sign-in.json` for the run only, and deleted when it ends.
+- **One browser per PC.** The engine's slot `website:<hostname>` (capacity 1) keeps other website runs queued. Waiting does not count against their timeout, they can be cancelled, they log "Waiting for the browser", and the agent wait limit still applies.
+- **Checks and evidence.**
+  - `page_contains` reads the agent's final `browser_snapshot`. It is labelled page evidence from the browser, not an independent check.
+  - Screenshots in the output folder become run artifacts.
+  - The run log ends with the proxy's allowed and blocked counts and the blocked hosts.
+- **Dependency.** `@playwright/mcp` 0.0.86, pinned. Every release depends on an alpha Playwright, so it runs our pinned Chromium 1255 via `--executable-path`. It is used only for website tasks on the owner's PC.
+
+**Consequences.**
+- Website tasks need the native OpenCode runtime (the container runtime is refused with a clear message).
+- In Playwright MCP 0.0.86, navigation responses link the page snapshot as a file. The agent reads pages with `browser_snapshot`, which returns them inline, and the prompt says so.
+- Verified with a real Chromium and the real Playwright MCP: `site-proxy.test.ts` and `website-mcp.test.ts` show other sites, redirects away, `127.0.0.1`/`localhost` and `file:` all refused, with 0 hits on the other servers.

@@ -17,6 +17,7 @@
     "db:migrate": "tsx --env-file-if-exists=../../.env src/cli/migrate.ts",
     "db:backup": "tsx --env-file-if-exists=../../.env src/cli/backup.ts",
     "db:restore": "tsx --env-file-if-exists=../../.env src/cli/restore.ts",
+    "db:worker-block": "tsx --env-file-if-exists=../../.env src/cli/worker-block.ts",
     "secrets:rotate": "tsx --env-file-if-exists=../../.env src/cli/rotate-secrets.ts",
     "secrets:generate-key": "tsx src/cli/generate-key.ts"
   },

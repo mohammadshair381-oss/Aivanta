@@ -144,7 +144,8 @@ Nothing below installs software for you; each tool is your choice.
    The build also checks that each server bundle starts.
 5. Prepare the database and the first admin:
    ```powershell
-   pnpm db:migrate; pnpm db:indexes
+   pnpm db:migrate              # dry run: review what would change
+   pnpm db:migrate -- --apply; pnpm db:indexes
    $env:BOOTSTRAP_ADMIN_EMAIL="you@example.com"; $env:BOOTSTRAP_ADMIN_NAME="Your Name"
    Get-Content .\admin-password.txt | pnpm admin:bootstrap; Remove-Item .\admin-password.txt
    ```
@@ -201,7 +202,7 @@ api.example.com {
 1. `git fetch && git checkout <new version>` and read the release notes for new settings (compare
    your env files with the templates).
 2. Build: `docker compose build` (or `pnpm install --frozen-lockfile && pnpm build`).
-3. Migrate and index: `docker compose run --rm migrate` (or `pnpm db:migrate && pnpm db:indexes`).
+3. Migrate and index: `docker compose run --rm migrate` (or review `pnpm db:migrate`, then `pnpm db:migrate -- --apply && pnpm db:indexes`).
    Both are idempotent: run them on every deploy.
 4. Restart the API, then the workers one at a time (`docker compose up -d`, or `pm2 reload`). A
    worker that stops finishes its current jobs within `SHUTDOWN_GRACE_MS` and hands the rest back;

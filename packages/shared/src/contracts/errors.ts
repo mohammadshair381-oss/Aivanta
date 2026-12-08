@@ -14,6 +14,8 @@ export const errorCodeSchema = z.enum([
   'rate_limited',
   'internal_error',
   'service_unavailable',
+  /** The AI connection assigned to tasks could not produce a valid plan (no fallback is tried). */
+  'planning_failed',
 ]);
 export type ErrorCode = z.infer<typeof errorCodeSchema>;
 

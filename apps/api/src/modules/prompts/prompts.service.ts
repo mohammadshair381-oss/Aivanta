@@ -54,6 +54,15 @@ export function createPromptsService({ repos, audit }: Deps) {
     return doc;
   }
 
+  /** A prompt a task owns is changed only through that task (ADR-044). */
+  async function loadEditable(auth: AuthContext, id: string): Promise<PromptDoc> {
+    const doc = await load(auth, id);
+    if (doc.managedBy) {
+      throw new ConflictError('This prompt belongs to a task. Change the task instead.');
+    }
+    return doc;
+  }
+
   /** The chosen connection must belong to this workspace. */
   async function checkConnection(auth: AuthContext, snapshot: PromptSnapshot): Promise<void> {
     const id = snapshot.settings.connectionId;
@@ -157,7 +166,7 @@ export function createPromptsService({ repos, audit }: Deps) {
     },
 
     async save(auth: AuthContext, id: string, input: SavePromptVersion, req: Request): Promise<PromptDetail> {
-      await load(auth, id);
+      await loadEditable(auth, id);
       const { note, baseVersion, ...snapshot } = savePromptVersionSchema.parse(input);
       assertValidContent(snapshot);
       await checkConnection(auth, snapshot);
@@ -190,7 +199,7 @@ export function createPromptsService({ repos, audit }: Deps) {
       input: RestorePromptVersion,
       req: Request,
     ): Promise<PromptDetail> {
-      await load(auth, id);
+      await loadEditable(auth, id);
       const old = await repos.prompts.getVersion(ctx(auth), id, version);
       if (!old) throw new NotFoundError(`Version ${version} not found`);
       const snapshot = fromSnapshotDoc(old.snapshot);
@@ -220,7 +229,7 @@ export function createPromptsService({ repos, audit }: Deps) {
     },
 
     async setArchived(auth: AuthContext, id: string, archived: boolean, req: Request): Promise<PromptDetail> {
-      const current = await load(auth, id);
+      const current = await loadEditable(auth, id);
       if ((current.archivedAt !== null) === archived) return detail(auth, current);
       const doc = await repos.prompts.setArchived(ctx(auth), id, archived, auth.userId);
       if (!doc) throw new NotFoundError('Prompt not found');

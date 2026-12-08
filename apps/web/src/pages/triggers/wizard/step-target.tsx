@@ -58,19 +58,19 @@ export function StepTarget({ form }: { form: UseFormReturn<TriggerFormValues> })
               {
                 value: 'prompt',
                 label: 'A prompt',
-                description: 'Send a prompt to an AI model.',
+                description: 'Ask an AI model to write or answer something',
                 icon: BotIcon,
               },
               {
                 value: 'browser_task',
                 label: 'A browser task',
-                description: 'Open a website and work through steps.',
+                description: 'Open a website and work through steps',
                 icon: GlobeIcon,
               },
               {
                 value: 'workflow',
                 label: 'A workflow',
-                description: 'Run several steps: AI, browser, HTTP and logic.',
+                description: 'Several steps in a row: AI, browser, web requests and checks',
                 icon: WorkflowIcon,
               },
             ]}
@@ -120,12 +120,12 @@ export function StepTarget({ form }: { form: UseFormReturn<TriggerFormValues> })
               {
                 value: 'latest',
                 label: 'Always the latest',
-                description: `Saving a new ${noun} version changes what runs.`,
+                description: `When you save a new version of the ${noun}, the new one runs`,
               },
               {
                 value: 'pinned',
                 label: 'A pinned version',
-                description: 'Keeps running the same version until you change it here.',
+                description: 'Keeps running the same version until you change it here',
               },
             ]}
           />

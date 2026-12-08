@@ -2,7 +2,11 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
+import { config } from '@/config';
+import { createFixtures } from '@/mocks/fixtures';
+import { createHandlers } from '@/mocks/handlers';
 import { renderRoutes } from '@/test/render';
+import { TEST_NOW, server } from '@/test/server';
 import { ArtifactGallery, RunSteps } from '../runs/run-browser-sections';
 import { BrowserTaskEditorPage } from './browser-task-editor-page';
 
@@ -40,6 +44,24 @@ describe('BrowserTaskEditorPage', () => {
     await user.type(await screen.findByRole('textbox', { name: /Selector/ }), '#buy');
     await user.click(screen.getByRole('button', { name: 'Save version' }));
     expect(await screen.findByText('Saved version 2')).toBeTruthy();
+  });
+
+  it('saves a step whose retries were chosen from the list (stored as a number)', async () => {
+    // Fresh mock data, so this test does not depend on the version saved by the one above.
+    server.use(...createHandlers({ apiUrl: config.VITE_API_URL, fixtures: createFixtures(TEST_NOW) }));
+    const user = userEvent.setup();
+    renderEditor('/browser-tasks/bt_1');
+    await user.click(await screen.findByRole('combobox', { name: 'Step type' }));
+    await user.click(await screen.findByRole('option', { name: 'Click' }));
+    await user.click(screen.getByRole('button', { name: /Add step/ }));
+    await user.type(await screen.findByRole('textbox', { name: /Selector/ }), '#buy');
+    await user.click(screen.getByRole('combobox', { name: 'Retries' }));
+    await user.click(await screen.findByRole('option', { name: '1' }));
+    await user.click(screen.getByRole('button', { name: 'Save version' }));
+    expect(await screen.findByText('Saved version 2')).toBeTruthy();
+    // Toasts outlive a test, so also check the page header, which only this save can change.
+    expect(await screen.findByText(/^Version 2, updated/)).toBeTruthy();
+    expect(screen.queryByText('Check this step')).toBeNull();
   });
 
   it('starts a test run up to a chosen step and opens the run', async () => {

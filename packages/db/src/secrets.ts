@@ -1,6 +1,6 @@
 // Master-key rotation (P4-04, P11-09): re-encrypt every stored secret under the current key —
-// provider API keys, vault secrets, browser session profiles, webhook credentials and TOTP
-// secrets. Safe to re-run and to interrupt: each field is updated with compare-and-set, and values
+// provider API keys, vault secrets, browser session profiles, webhook credentials, TOTP secrets
+// and publishing account tokens. Safe to re-run and to interrupt: each field is updated with compare-and-set, and values
 // already on the current key are skipped.
 import type { Keyring } from '@aivanta/core';
 import type { Types } from 'mongoose';
@@ -8,6 +8,7 @@ import type { Database } from './connection';
 import { browserSessionAad, secretAad } from './repositories/browser';
 import { totpAad } from './repositories/identity';
 import { providerKeyAad } from './repositories/providers';
+import { publishingTokenAad } from './repositories/social';
 import { triggerWebhookAad } from './repositories/triggers';
 
 export interface RotationReport {
@@ -55,6 +56,11 @@ export const ENCRYPTED_FIELDS: ReadonlyArray<{
     aad: (d) => triggerWebhookAad(d.workspaceId!, d._id, 'secret'),
   },
   { collection: 'users', path: 'totpSecret', aad: (d) => totpAad(d._id.toString()) },
+  {
+    collection: 'publishingAccounts',
+    path: 'encryptedAccessToken',
+    aad: (d) => publishingTokenAad(d.workspaceId!, d._id),
+  },
 ];
 
 const valueAt = (doc: EncryptedDoc, path: string): unknown =>

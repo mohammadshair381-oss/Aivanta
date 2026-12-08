@@ -38,6 +38,7 @@ export interface RunListFilter {
   status?: RunDoc['status'];
   triggerId?: string;
   deadLettered?: boolean;
+  targetType?: RunDoc['target']['type'];
   page: number;
   pageSize: number;
 }
@@ -135,6 +136,7 @@ export function createRunRepository(db: Database) {
       if (filter.status) query.status = filter.status;
       if (filter.triggerId) query.triggerId = toObjectId(filter.triggerId);
       if (filter.deadLettered !== undefined) query.deadLettered = filter.deadLettered;
+      if (filter.targetType) query['target.type'] = filter.targetType;
       const [items, total] = await Promise.all([
         // Lists read only the summary fields: inputs, outputs, prompts and history stay in MongoDB.
         Run.find(query)

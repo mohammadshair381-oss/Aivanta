@@ -41,6 +41,14 @@ export function scheduleToContract(doc: TriggerScheduleDoc): ScheduleConfig {
     maxRuns: doc.maxRuns,
     ...policy,
   };
+  if (doc.kind === 'weekly') {
+    const slots = (doc.slots ?? []).map((slot) => ({
+      weekdays: [...slot.weekdays],
+      time: slot.time,
+      enabled: slot.enabled,
+    }));
+    return { kind: 'weekly', slots, ...bounds };
+  }
   return doc.kind === 'cron'
     ? { kind: 'cron', cron: doc.cron ?? '', ...bounds }
     : { kind: 'interval', intervalSeconds: doc.intervalSeconds ?? 0, ...bounds };
@@ -62,6 +70,7 @@ export function scheduleToDoc(config: ScheduleConfig): TriggerScheduleDoc {
     maxRuns: config.maxRuns,
     ...policy,
   };
+  if (config.kind === 'weekly') return { ...empty, kind: 'weekly', slots: config.slots, ...bounds };
   return config.kind === 'cron'
     ? { ...empty, kind: 'cron', cron: config.cron.trim(), ...bounds }
     : { ...empty, kind: 'interval', intervalSeconds: config.intervalSeconds, ...bounds };
@@ -90,6 +99,7 @@ export function toTriggerSummary(doc: TriggerDoc, lookups: Lookups): TriggerSumm
       version: doc.target.version,
     },
     scheduleDescription: doc.schedule ? describeSchedule(scheduleFromDoc(doc.schedule)) : null,
+    scheduleKind: doc.schedule ? scheduleFromDoc(doc.schedule).kind : null,
     nextFireAt: iso(doc.nextFireAt),
     lastFiredAt: iso(doc.lastFiredAt),
     lastRunStatus: (doc.lastRunStatus as RunStatus | null) ?? null,

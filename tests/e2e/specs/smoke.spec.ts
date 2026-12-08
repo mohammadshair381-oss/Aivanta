@@ -16,10 +16,11 @@ test('desktop sidebar navigates between sections and marks the active page', asy
   const nav = page.getByRole('navigation', { name: 'Primary' });
   for (const [label, heading] of [
     ['Runs', 'Runs'],
+    ['Automations', 'Automations'],
     ['Triggers', 'Triggers'],
     ['Prompts', 'Prompts'],
     ['Workflows', 'Workflows'],
-    ['Browser Tasks', 'Browser Tasks'],
+    ['Browser tasks', 'Browser tasks'],
     ['Providers', 'Providers'],
     ['Monitoring', 'Monitoring'],
     ['Settings', 'Settings'],

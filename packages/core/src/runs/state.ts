@@ -2,9 +2,11 @@
 //
 //   queued ──► running ──► succeeded | failed | timed_out | cancelled
 //     │           └──► retry_scheduled ──► queued
-//     └──► cancelled            (a queued or retry_scheduled run can be cancelled directly)
+//     └──► cancelled | failed   (a queued or retry_scheduled run can be cancelled directly)
 //
 // Recovery after a lost worker moves running → retry_scheduled (attempts left) or → failed.
+// A queued or waiting run whose job ended for good before the run could start (its last attempt
+// was used by a worker that stopped or failed before starting it) goes straight to failed.
 
 export const RUN_STATUSES = [
   'queued',
@@ -20,9 +22,9 @@ export type RunState = (typeof RUN_STATUSES)[number];
 export const TERMINAL_RUN_STATES: readonly RunState[] = ['succeeded', 'failed', 'timed_out', 'cancelled'];
 
 const TRANSITIONS: Record<RunState, readonly RunState[]> = {
-  queued: ['running', 'cancelled'],
+  queued: ['running', 'cancelled', 'failed'],
   running: ['succeeded', 'failed', 'timed_out', 'cancelled', 'retry_scheduled'],
-  retry_scheduled: ['queued', 'cancelled'],
+  retry_scheduled: ['queued', 'cancelled', 'failed'],
   succeeded: [],
   failed: [],
   timed_out: [],

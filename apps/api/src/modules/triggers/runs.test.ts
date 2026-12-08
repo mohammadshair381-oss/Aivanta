@@ -2,7 +2,7 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { TestDatabase } from '@aivanta/db/testing';
-import { type FiringResult, type RunDetail, apiRoutes } from '@aivanta/shared';
+import { type FiringResult, type RunDetail, type TriggerDetail, apiRoutes } from '@aivanta/shared';
 import type { Express } from 'express';
 import type { JobQueue } from '@aivanta/queue';
 import { Types } from 'mongoose';
@@ -62,9 +62,15 @@ describe('enqueueing (P8-01)', () => {
 
 describe('cancel and re-run (P8-05, P8-12)', () => {
   it('cancels a queued run at once, together with its job', async () => {
-    const run = await runNow((await createTrigger(admin, triggerBody(promptId))).id);
+    const trigger = await createTrigger(admin, triggerBody(promptId));
+    const run = await runNow(trigger.id);
+    const lastRun = async () =>
+      ((await admin.get(apiRoutes.trigger(trigger.id))).body as TriggerDetail).lastRunStatus;
+    expect(await lastRun()).toBe('queued');
     const res = await admin.write('post', apiRoutes.runCancel(run.id));
     expect(res.status).toBe(200);
+    // The trigger's last run follows (regression: it stayed "queued").
+    expect(await lastRun()).toBe('cancelled');
     expect(res.body as RunDetail).toMatchObject({ status: 'cancelled', cancelRequested: false });
     expect((res.body as RunDetail).timeline.map((t) => t.status)).toEqual(['queued', 'cancelled']);
     expect(await job(run.id)).toMatchObject({ status: 'cancelled' });
@@ -89,8 +95,14 @@ describe('cancel and re-run (P8-05, P8-12)', () => {
   });
 
   it('re-runs with the same input as a new, enqueued run', async () => {
-    const run = await runNow((await createTrigger(admin, triggerBody(promptId))).id);
+    const trigger = await createTrigger(admin, triggerBody(promptId));
+    const run = await runNow(trigger.id);
+    await admin.write('post', apiRoutes.runCancel(run.id));
     const res = await admin.write('post', apiRoutes.runRerun(run.id));
+    // The re-run is now the trigger's last run (not the cancelled original).
+    expect(((await admin.get(apiRoutes.trigger(trigger.id))).body as TriggerDetail).lastRunStatus).toBe(
+      'queued',
+    );
     expect(res.status).toBe(201);
     const copy = res.body as RunDetail;
     expect(copy.id).not.toBe(run.id);

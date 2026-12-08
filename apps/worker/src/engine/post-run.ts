@@ -2,6 +2,8 @@
 // run's result is saved never loses it:
 //  - outbound webhooks become `deliveries`, each POSTed by a `delivery` job with its own retries,
 //    the SSRF guard and a stable Idempotency-Key (the same on every attempt);
+//  - email output actions (tasks, ADR-044) become `deliveries` too (address `mailto:`), sent
+//    through the SMTP server in Settings → Email by the same `delivery` job and retries;
 //  - chained runs: `chain` output actions and event triggers listening to this trigger, with
 //    deduplicated run creation (one per parent run and target trigger) and a maximum chain depth.
 import {
@@ -15,7 +17,11 @@ import {
 import { FiringError, type Repositories, type RunDoc, type TriggerDoc, fireTrigger } from '@aivanta/db';
 import { type ClaimedJob, JOB_TYPES, type JobQueue, runJob } from '@aivanta/queue';
 import type { Logger } from 'pino';
+import { settleSocialPostAfterRun } from '../social/jobs';
+import type { Mailer } from '../workflows/nodes';
 import type { EngineConfig } from './engine';
+import { ExecutionError } from './executor';
+import { ensureJob } from './revive';
 
 interface PostRunDependencies {
   config: EngineConfig;
@@ -26,9 +32,12 @@ interface PostRunDependencies {
   random: () => number;
   resolveHost?: ResolveHost;
   fetch?: typeof fetch;
+  /** Sends email output actions; without one they fail with "Email is not configured". */
+  mailer?: Mailer;
 }
 
-const DELIVERY_MAX_ATTEMPTS = 5;
+export const DELIVERY_MAX_ATTEMPTS = 5;
+export const POST_RUN_MAX_ATTEMPTS = 5;
 const DELIVERY_TIMEOUT_MS = 15_000;
 const RESERVED_HEADERS = new Set(['content-length', 'host', 'idempotency-key', 'user-agent']);
 
@@ -41,6 +50,15 @@ function conditionsFor(status: RunDoc['status']): Array<'success' | 'failure' | 
 
 const outputValue = (run: RunDoc): unknown =>
   run.output ? (run.output.json !== undefined ? run.output.json : run.output.text) : null;
+
+/** The text of a run's result for an email body. */
+const outputText = (run: RunDoc): string => {
+  const value = outputValue(run);
+  return typeof value === 'string' ? value : JSON.stringify(value, null, 2);
+};
+
+const isEmailList = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.length > 0 && value.every((v) => typeof v === 'string');
 
 export function createPostRunHandlers(deps: PostRunDependencies) {
   const { queue, repos, log, now, config } = deps;
@@ -97,31 +115,46 @@ export function createPostRunHandlers(deps: PostRunDependencies) {
         await queue.complete(job.id, job.leaseToken);
         return;
       }
+      // The trigger's last run, again from the stored run: the copy made right after its final
+      // status change is lost if the worker stopped in between (idempotent; never goes backwards).
+      if (run.triggerId) await repos.triggers.syncLastRun(ctx, run.triggerId, run);
       // The list pages show each browser task's and workflow's last run.
       if (run.target.type === 'browser_task')
         await repos.browserTasks.setLastRunStatus(ctx, run.target.id, run.status);
       if (run.target.type === 'workflow')
         await repos.workflows.setLastRunStatus(ctx, run.target.id, run.status);
+      // A publishing run that did not succeed must not leave its post "in progress".
+      await settleSocialPostAfterRun(repos, run, now());
       if (run.status === 'succeeded') {
         for (const [index, action] of run.outputActions.entries()) {
-          if (action.type === 'webhook' && typeof action.url === 'string') {
+          const address =
+            action.type === 'webhook' && typeof action.url === 'string'
+              ? action.url
+              : action.type === 'email' && isEmailList(action.to)
+                ? `mailto:${action.to.join(',')}`.slice(0, 2_000)
+                : null;
+          if (address) {
             const delivery = await ex.ensureDelivery(
               ctx,
               {
                 runId: run._id,
                 actionIndex: index,
-                url: action.url,
+                url: address,
                 idempotencyKey: `${run._id.toString()}:${index}`,
               },
               config.retentionDays,
               now(),
             );
-            await queue.enqueue({
-              id: `delivery:${delivery._id.toString()}`,
-              workspaceId: ctx.workspaceId,
-              type: JOB_TYPES.delivery,
-              maxAttempts: DELIVERY_MAX_ATTEMPTS,
-            });
+            // Repeated after-run steps reuse the same delivery (one per run and action) and its
+            // job: a webhook that was sent or given up is never sent again, and one whose job
+            // ended without a result (its worker stopped) gets that job back.
+            if (delivery.status === 'pending')
+              await ensureJob(queue, {
+                id: `delivery:${delivery._id.toString()}`,
+                workspaceId: ctx.workspaceId,
+                type: JOB_TYPES.delivery,
+                maxAttempts: DELIVERY_MAX_ATTEMPTS,
+              });
           }
           if (action.type === 'chain' && typeof action.triggerId === 'string') {
             const target = await repos.triggers.get(ctx, action.triggerId);
@@ -153,7 +186,14 @@ export function createPostRunHandlers(deps: PostRunDependencies) {
       }
       const run = await ex.get(ctx, delivery.runId);
       const action = run?.outputActions[delivery.actionIndex] as
-        { url: string; headers?: Record<string, string>; bodyTemplate?: string | null } | undefined;
+        | {
+            type?: string;
+            url?: string;
+            to?: unknown;
+            headers?: Record<string, string>;
+            bodyTemplate?: string | null;
+          }
+        | undefined;
       const started = now();
       const attempt = {
         at: started,
@@ -163,6 +203,25 @@ export function createPostRunHandlers(deps: PostRunDependencies) {
       };
       let retryable: boolean;
       try {
+        if (action?.type === 'email') {
+          if (!run || !isEmailList(action.to))
+            throw new ExecutionError('validation', 'The email action has no recipients', false);
+          if (!deps.mailer)
+            throw new ExecutionError('validation', 'Email is not configured (Settings → Email)', false);
+          await deps.mailer.send(
+            ctx,
+            {
+              to: action.to,
+              subject: `[Aivanta] ${run.triggerName ?? 'Task'}: ${run.status}`,
+              text: outputText(run),
+            },
+            AbortSignal.timeout(60_000),
+          );
+          attempt.durationMs = now().getTime() - started.getTime();
+          await ex.recordDeliveryAttempt(ctx, delivery._id, attempt, 'succeeded');
+          await queue.complete(job.id, job.leaseToken);
+          return;
+        }
         await assertSafeUrl(delivery.url, { allowPrivate: false, resolve: deps.resolveHost });
         const output = run ? outputValue(run) : null;
         const body = action?.bodyTemplate
@@ -212,7 +271,8 @@ export function createPostRunHandlers(deps: PostRunDependencies) {
         attempt.error = err instanceof Error ? err.message : String(err);
         const unsafe = err instanceof UnsafeUrlError ? err : unsafeUrlCause(err);
         if (unsafe) attempt.error = unsafe.message;
-        retryable = !unsafe;
+        // A mail server that is not configured or not allowed will not be fixed by retrying.
+        retryable = !unsafe && (err as { retryable?: unknown }).retryable !== false;
       }
       attempt.durationMs = now().getTime() - started.getTime();
       const again = retryable && job.attempt < job.maxAttempts;
@@ -223,8 +283,7 @@ export function createPostRunHandlers(deps: PostRunDependencies) {
               Math.min(600_000, 10_000 * 2 ** (job.attempt - 1)) * (0.8 + deps.random() * 0.4),
           )
         : null;
-      if (!again)
-        log.warn({ deliveryId: delivery._id.toString(), error: attempt.error }, 'webhook delivery failed');
+      if (!again) log.warn({ deliveryId: delivery._id.toString(), error: attempt.error }, 'delivery failed');
       await queue.fail(job.id, job.leaseToken, { error: attempt.error ?? 'delivery failed', retryAt });
     },
   };

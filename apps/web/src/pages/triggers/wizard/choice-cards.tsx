@@ -8,6 +8,8 @@ export interface Choice<T extends string> {
   label: string;
   description?: string;
   icon?: LucideIcon;
+  /** Shown but not selectable. */
+  disabled?: boolean;
 }
 
 export function ChoiceCards<T extends string>({
@@ -40,13 +42,14 @@ export function ChoiceCards<T extends string>({
         {choices.map((choice) => {
           const Icon = choice.icon;
           const checked = choice.value === value;
+          const off = disabled || choice.disabled;
           return (
             <label
               key={choice.value}
               className={cn(
                 'relative flex cursor-pointer gap-3 rounded-lg border p-3 transition-colors',
                 checked ? 'border-primary bg-primary/5' : 'hover:bg-muted/50',
-                disabled && 'cursor-not-allowed opacity-60',
+                off && 'cursor-not-allowed opacity-60',
               )}
             >
               <input
@@ -54,6 +57,7 @@ export function ChoiceCards<T extends string>({
                 name={name}
                 value={choice.value}
                 checked={checked}
+                disabled={off}
                 onChange={() => onChange(choice.value)}
                 className="absolute inset-0 cursor-pointer appearance-none rounded-lg bg-transparent outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed"
               />

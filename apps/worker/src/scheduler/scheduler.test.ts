@@ -65,6 +65,9 @@ describe('firing due slots (P7-02)', () => {
       firedCount: 1,
       lastFiredAt: new Date(T0),
       lastRunStatus: 'queued',
+      // The trigger points at the run it describes, so the run's later status changes reach it.
+      lastRunId: run!._id,
+      lastRunVersion: 0,
       schedulerFence: 1,
     });
     // Nothing more until the next slot.

@@ -2,7 +2,6 @@
 // provider/model/trigger, top failing triggers, queue depth and age, re-executions, the worker
 // fleet and scheduler lag, all for a chosen time range.
 import { type MonitoringRange, type RunStatus, monitoringRangeSchema } from '@aivanta/shared';
-import { ActivityIcon, CircleDollarSignIcon, RepeatIcon, TimerIcon, TrendingUpIcon } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts';
 import { useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/common/page-header';
@@ -52,8 +51,14 @@ const chartConfig = Object.fromEntries(
 function tickLabel(at: string, range: MonitoringRange) {
   const date = new Date(at);
   if (range === '1h' || range === '24h')
-    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  if (range === '7d') return date.toLocaleDateString([], { weekday: 'short', hour: '2-digit' });
+    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  if (range === '7d')
+    return date.toLocaleDateString([], {
+      weekday: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    });
   return date.toLocaleDateString([], { month: 'short', day: 'numeric' });
 }
 
@@ -108,34 +113,25 @@ export function MonitoringPage() {
         aria-busy={isFetching}
         className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5"
       >
-        <StatCard
-          label="Runs"
-          value={formatNumber(data.totals.runs)}
-          hint={successHint(data)}
-          icon={ActivityIcon}
-        />
+        <StatCard label="Runs" value={formatNumber(data.totals.runs)} hint={successHint(data)} />
         <StatCard
           label="Success rate"
           value={formatPercent(data.totals.successRate)}
           hint="Finished runs only"
-          icon={TrendingUpIcon}
         />
         <StatCard
           label="Duration p50 / p95"
           value={`${formatDuration(data.totals.p50DurationMs)} / ${formatDuration(data.totals.p95DurationMs)}`}
-          icon={TimerIcon}
         />
         <StatCard
           label="Cost"
           value={formatCost(data.totals.costMicroUsd)}
           hint={`${formatNumber(data.totals.inputTokens + data.totals.outputTokens)} tokens`}
-          icon={CircleDollarSignIcon}
         />
         <StatCard
           label="Re-executions"
           value={formatNumber(data.totals.reExecutions)}
           hint="Ran again after a worker was lost"
-          icon={RepeatIcon}
         />
       </section>
 

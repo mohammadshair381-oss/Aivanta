@@ -1,4 +1,4 @@
-import type { RunStatus, RunSummary, TargetType, TriggerType } from '@aivanta/shared';
+import type { RunStatus, RunSummary, RunTargetType, TriggerType } from '@aivanta/shared';
 import { formatDistanceToNowStrict } from 'date-fns';
 
 export function formatDuration(ms: number | null | undefined): string {
@@ -39,9 +39,11 @@ export function formatRelative(iso: string | null | undefined, now: Date = new D
 
 export function formatDateTime(iso: string | null | undefined): string {
   if (!iso) return '—';
-  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' }).format(
-    new Date(iso),
-  );
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'medium',
+    hourCycle: 'h23',
+  }).format(new Date(iso));
 }
 
 export const RUN_STATUS_LABELS: Record<RunStatus, string> = {
@@ -55,24 +57,30 @@ export const RUN_STATUS_LABELS: Record<RunStatus, string> = {
 };
 
 export const TRIGGER_TYPE_LABELS: Record<TriggerType, string> = {
-  manual: 'Manual',
+  manual: 'By hand',
   schedule: 'Schedule',
-  webhook: 'Webhook',
-  event: 'Event',
+  webhook: 'Web address',
+  event: 'After another trigger',
 };
+
+/** The kind of trigger in plain words; a schedule that runs a single time is "Once". */
+export const triggerTypeLabel = (t: { type: TriggerType; scheduleKind?: string | null }) =>
+  t.type === 'schedule' && t.scheduleKind === 'once' ? 'Once' : TRIGGER_TYPE_LABELS[t.type];
 
 /** What started a run. */
 export const RUN_SOURCE_LABELS: Record<RunSummary['source'], string> = {
   manual: 'Run now',
   schedule: 'Schedule',
-  webhook: 'Webhook',
+  webhook: 'Web address',
   event: 'Previous run',
 };
 
-export const TARGET_TYPE_LABELS: Record<TargetType, string> = {
+export const TARGET_TYPE_LABELS: Record<RunTargetType, string> = {
   prompt: 'Prompt',
   browser_task: 'Browser task',
   workflow: 'Workflow',
+  social_post: 'Automation',
+  agent_task: 'Agent task',
 };
 
 export function initials(name: string): string {

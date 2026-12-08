@@ -1,3 +1,4 @@
+import { applyWorkerBlock, removeWorkerBlock } from '@aivanta/db';
 import { type TestDatabase, createTestDatabase } from '@aivanta/db/testing';
 import type { Db } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
@@ -64,5 +65,26 @@ describe('MongoDB queue specifics (P8-01)', () => {
     expect(woken).toBe(0);
     expect((await queue.claim({ workerId: 'w', leaseMs: 1_000 }))?.id).toBe('p');
     stop();
+  });
+});
+
+describe('the unrecognized-worker block (PROGRESS D9)', () => {
+  it('lets MongoDB refuse claims by the blocked worker, while other workers take the job', async () => {
+    await db.collection(JOBS_COLLECTION).deleteMany({});
+    const queue = createMongoJobQueue(db, { changeStreams: false });
+    await queue.enqueue({ id: 'blocked-1', workspaceId: 'w', type: 'run', maxAttempts: 3 });
+    await applyWorkerBlock(db);
+    try {
+      await expect(
+        queue.claim({ workerId: 'applys-MacBook-Pro.local-23215', leaseMs: 30_000 }),
+      ).rejects.toMatchObject({ code: 121 });
+      // The refused claim changed nothing: the job is still waiting, unclaimed, attempt 0.
+      expect(await queue.get('blocked-1')).toMatchObject({ status: 'queued', attempt: 0 });
+      expect((await queue.claim({ workerId: 'IdeaPad-Gaming-3-2716', leaseMs: 30_000 }))?.id).toBe(
+        'blocked-1',
+      );
+    } finally {
+      await removeWorkerBlock(db);
+    }
   });
 });

@@ -1,12 +1,12 @@
-// The trigger wizard (P6-11): when → what → inputs → policies → review. New triggers walk the
-// steps in order; an existing trigger opens with every step reachable and can be saved from any.
+// The trigger wizard (P6-11): when → what → details → extras → save. New triggers walk the steps
+// in order; an existing trigger opens with every step reachable and can be saved from any.
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { TriggerDetail } from '@aivanta/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { CheckIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { type UseFormReturn, useForm, useFormState, useWatch } from 'react-hook-form';
-import { Link, useNavigate } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { UnsavedChangesGuard } from '@/components/common/unsaved-changes-guard';
 import { Button } from '@/components/ui/button';
@@ -33,15 +33,16 @@ import { useTargetVariables } from './use-target-variables';
 export type StepId = keyof typeof STEP_FIELDS;
 
 const STEPS: { id: StepId; title: string; hint: string }[] = [
-  { id: 'when', title: 'When', hint: 'What makes it run' },
-  { id: 'target', title: 'What', hint: 'The prompt it runs' },
-  { id: 'inputs', title: 'Inputs', hint: 'Values for the prompt’s variables' },
-  { id: 'policies', title: 'Policies', hint: 'Retries, limits and results' },
-  { id: 'review', title: 'Review', hint: 'Name it and check' },
+  { id: 'when', title: 'When', hint: 'Once, on a schedule, or when something happens' },
+  { id: 'target', title: 'What', hint: 'The prompt, browser task or workflow it runs' },
+  { id: 'inputs', title: 'Details', hint: 'Values to fill in each time it runs' },
+  { id: 'policies', title: 'Extras', hint: 'Optional. The recommended settings suit most uses' },
+  { id: 'review', title: 'Save', hint: 'Give it a name and check everything' },
 ];
 
 const SCHEDULE_FIELD: Record<string, keyof TriggerFormValues> = {
   cron: 'cron',
+  slots: 'slots',
   intervalSeconds: 'intervalValue',
   runAt: 'runAt',
   timezone: 'timezone',
@@ -176,9 +177,13 @@ export function TriggerWizard({ trigger }: { trigger: TriggerDetail | null }) {
   const isNew = trigger === null;
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  // "/triggers/new?when=once" opens on "Once" (the dashboard's "Run once later").
+  const [params] = useSearchParams();
   const form = useForm<TriggerFormValues>({
     resolver: zodResolver(triggerFormSchema),
-    defaultValues: trigger ? formFromDetail(trigger) : emptyTriggerForm(),
+    defaultValues: trigger
+      ? formFromDetail(trigger)
+      : emptyTriggerForm(undefined, params.get('when') === 'once' ? 'once' : 'repeat'),
   });
   const { isDirty, isSubmitting } = useFormState({ control: form.control });
   const [promptId, versionPolicy, pinnedVersion, targetType] = useWatch({

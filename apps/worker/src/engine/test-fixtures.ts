@@ -19,8 +19,10 @@ import type { Db } from 'mongodb';
 import { Types } from 'mongoose';
 import pino from 'pino';
 import { type Engine, type EngineConfig, createEngine } from './engine';
+import type { ReviveConfig } from './revive';
 import { createMaintenance } from './maintenance';
 import { createPromptExecutor } from './prompt-executor';
+import type { Mailer } from '../workflows/nodes';
 
 export const silent = pino({ level: 'silent' });
 
@@ -152,7 +154,11 @@ export const ENGINE_DEFAULTS: Omit<EngineConfig, 'workerId'> = {
 export function startEngine(
   h: Harness,
   config: Partial<EngineConfig> & { workerId: string },
-  extra: { fetch?: typeof fetch; resolveHost?: (host: string) => Promise<string[]> } = {},
+  extra: {
+    fetch?: typeof fetch;
+    resolveHost?: (host: string) => Promise<string[]>;
+    mailer?: Mailer;
+  } = {},
 ): Engine {
   const engine = createEngine({
     config: { ...ENGINE_DEFAULTS, ...config },
@@ -165,12 +171,19 @@ export function startEngine(
     random: () => 0.5,
     ...(extra.fetch ? { fetch: extra.fetch } : {}),
     ...(extra.resolveHost ? { resolveHost: extra.resolveHost } : {}),
+    ...(extra.mailer ? { mailer: extra.mailer } : {}),
   });
   engine.start();
   return engine;
 }
 
-export const maintenanceFor = (h: Harness, leaseMs = ENGINE_DEFAULTS.leaseMs) =>
+/** `now` lets a test look ahead in time (the reconciler only acts on runs untouched for 10 s). */
+export const maintenanceFor = (
+  h: Harness,
+  leaseMs = ENGINE_DEFAULTS.leaseMs,
+  now?: () => Date,
+  revive?: ReviveConfig,
+) =>
   createMaintenance({
     config: {
       recoveryIntervalMs: 200,
@@ -178,10 +191,12 @@ export const maintenanceFor = (h: Harness, leaseMs = ENGINE_DEFAULTS.leaseMs) =>
       retentionIntervalMs: 60_000,
       retentionDays: 30,
       leaseMs,
+      ...(revive ? { revive } : {}),
     },
     queue: h.queue,
     repos: h.repos,
     logger: silent,
+    ...(now ? { now } : {}),
   });
 
 export async function waitFor<T>(
@@ -239,13 +254,17 @@ export function eventTrigger(
  * Claim one specific run's job as a (soon dead) worker would. Other tests' jobs share the
  * collection, so any other job claimed on the way is handed straight back unchanged.
  */
-export async function claimRunJob(h: Harness, runId: Types.ObjectId, workerId: string, leaseMs: number) {
+export const claimRunJob = (h: Harness, runId: Types.ObjectId, workerId: string, leaseMs: number) =>
+  claimJob(h, runId.toString(), workerId, leaseMs);
+
+/** Claim one specific job (a run's, `post:<runId>`, `delivery:<id>`) the same way. */
+export async function claimJob(h: Harness, id: string, workerId: string, leaseMs: number) {
   const others: ClaimedJob[] = [];
   try {
     for (;;) {
       const job = await h.queue.claim({ workerId, leaseMs });
-      if (!job) throw new Error(`the job of run ${runId.toString()} was not claimable`);
-      if (job.id === runId.toString()) return job;
+      if (!job) throw new Error(`the job ${id} was not claimable`);
+      if (job.id === id) return job;
       others.push(job);
     }
   } finally {

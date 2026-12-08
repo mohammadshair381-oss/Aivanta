@@ -29,11 +29,19 @@ happens is recorded, so you can always see it.
   "retry after" hint is honoured. Errors that will not go away by themselves (a bad API key, an
   invalid request, output that does not match the JSON Schema) fail at once.
 - **Dead letters.** When every attempt failed with a temporary error, the run is marked **Dead
-  letter**. Filter the Runs page by *Dead letters*, fix the cause, then use **Run again**.
+  letter**. So is a run whose last attempt was lost before it even started (the worker stopped
+  between picking it up and starting it): it shows *worker lost* with the note "Job dead-lettered
+  before the run started", instead of waiting forever. Filter the Runs page by *Dead letters*, fix the cause, then use **Run again**.
 - **Timeouts.** A run that takes longer than its trigger's time limit is stopped and marked *timed
   out*. A provider call that was already sent may still complete at the provider.
 - **Cancel.** A queued run is cancelled at once. A running run stops within a few seconds. Work
   already sent to a provider or a website cannot be taken back.
+- **A trigger's last run.** The Triggers list and each trigger's page show the status of its
+  newest run and follow it as it changes (queued, running, waiting to retry, then the result),
+  without reloading. Each change is copied from the run right after it is saved; the copy never
+  goes backwards (an older run finishing late, or a delayed write from a stalled worker, is
+  ignored). If a worker stops between saving the run and copying its status, the after-run step
+  and the worker's reconciler copy it again within about 15 seconds.
 - **Shutting down.** A worker that is asked to stop finishes its running jobs within
   `SHUTDOWN_GRACE_MS` (default 30 s). Anything still running after that goes back to the queue
   for another worker.
@@ -61,6 +69,15 @@ happens is recorded, so you can always see it.
   pauses. Every try is listed on the run page under **Deliveries**.
 - Private and loopback addresses are refused.
 
+## Results Aivanta emails
+
+- A task whose result goes to an email address sends it through the mail server in Settings →
+  Email, as a delivery listed on the run page (address `mailto:…`).
+- Like a webhook, an email is sent **at least once**: a worker that stops right after sending can
+  send it again. Mail servers have no `Idempotency-Key`, so a repeat arrives as a second email.
+- Network and server errors are tried up to 5 times. A missing or refused mail server fails the
+  delivery at once, since retrying cannot fix it.
+
 ## Chains
 
 - An event trigger starts at most one run for each run it follows (deduplicated by the parent
@@ -68,6 +85,13 @@ happens is recorded, so you can always see it.
 - A chain stops after `MAX_CHAIN_DEPTH` runs (default 5), so triggers cannot keep each other
   running forever. Loops are also rejected when a trigger is saved.
 
+
+**After-run steps are never silently dropped.** Starting chained runs and sending webhooks happens
+in a separate step after each run, with 5 attempts. If those are used up (repeated errors, or
+workers that stopped), the step is put back in the queue after a pause (1 minute, then longer each
+time, at most 6 hours) until it completes, and each retry is written to the run's logs. Repeating
+it starts no second chained run and does not re-send a webhook that already went out or gave up; a
+webhook whose worker stopped mid-request may be sent again, with the same Idempotency-Key.
 ## Workflows
 
 - **Checkpoints.** Each step of a workflow saves its result before the next step starts. If a
@@ -82,6 +106,18 @@ happens is recorded, so you can always see it.
 - **Errors.** A step can retry, continue on error, or send the run down its error path. Otherwise
   the run fails, and a retry of the run continues from the last saved step.
 - **Cancel** stops the steps in progress within seconds.
+
+## Publishing automations (social posts)
+
+An automation's schedule is an ordinary schedule trigger, so everything under *Schedules* applies: one run per slot, and a slot missed during downtime is either published once, late (`fire_once`, the default), or skipped (`skip`). Missed slots are never replayed in bulk.
+
+Publishing to a Facebook Page is an external action with no idempotency key, so Aivanta is deliberately careful:
+
+- The text of a post is written once per run and reused by retries.
+- A post is sent again automatically only when Facebook certainly did not take it (a refusal such as a rate limit, or a request that never left the server).
+- After a time-out, a server error or a worker crash while sending, the outcome is unknown. Aivanta looks for the post on the Page; if it finds it, the post is confirmed. If not, the post is marked **Needs verification** and nothing more is sent until a person decides. A post can therefore need a manual check, but it is not posted twice on its own.
+- **Published** is shown only after the post was read back from the Page, with its link.
+- A failed post never switches the automation off: the next slot runs as usual.
 
 ## Alerts and notifications
 

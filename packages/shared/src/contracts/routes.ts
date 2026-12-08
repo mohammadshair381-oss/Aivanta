@@ -79,6 +79,13 @@ export const apiRoutes = {
   workflowImport: '/api/workflows/import',
   workflowValidate: '/api/workflows/validate',
   workflowTemplates: '/api/workflow-templates',
+  agentTasks: '/api/agent-tasks',
+  tasks: '/api/tasks',
+  task: (id: string) => `/api/tasks/${encodeURIComponent(id)}`,
+  taskAction: (id: string, action: 'run' | 'pause' | 'resume') =>
+    `/api/tasks/${encodeURIComponent(id)}/${action}`,
+  tasksPlan: '/api/tasks/plan',
+  taskSettings: '/api/settings/tasks',
   browserTasks: '/api/browser-tasks',
   browserTask: (id: string) => `/api/browser-tasks/${encodeURIComponent(id)}`,
   browserTaskArchive: (id: string) => `/api/browser-tasks/${encodeURIComponent(id)}/archive`,
@@ -97,6 +104,19 @@ export const apiRoutes = {
   providerModels: (id: string) => `/api/providers/${encodeURIComponent(id)}/models`,
   pricing: '/api/settings/pricing',
   users: '/api/users',
+  automations: '/api/automations',
+  automation: (id: string) => `/api/automations/${encodeURIComponent(id)}`,
+  automationStatus: (id: string) => `/api/automations/${encodeURIComponent(id)}/status`,
+  automationRun: (id: string) => `/api/automations/${encodeURIComponent(id)}/run`,
+  automationExecutions: (id: string) => `/api/automations/${encodeURIComponent(id)}/executions`,
+  socialPost: (id: string) => `/api/social-posts/${encodeURIComponent(id)}`,
+  socialPostApprove: (id: string) => `/api/social-posts/${encodeURIComponent(id)}/approve`,
+  socialPostReject: (id: string) => `/api/social-posts/${encodeURIComponent(id)}/reject`,
+  socialPostResolve: (id: string) => `/api/social-posts/${encodeURIComponent(id)}/resolve`,
+  socialPostShare: (id: string) => `/api/social-posts/${encodeURIComponent(id)}/share`,
+  publishingAccounts: '/api/publishing-accounts',
+  publishingAccount: (id: string) => `/api/publishing-accounts/${encodeURIComponent(id)}`,
+  publishingAccountCheck: (id: string) => `/api/publishing-accounts/${encodeURIComponent(id)}/check`,
 } as const;
 
 /**

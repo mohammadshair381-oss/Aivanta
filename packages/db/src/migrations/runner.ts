@@ -12,6 +12,41 @@ export interface Migration {
   id: string;
   description: string;
   up(ctx: MigrationContext): Promise<void>;
+  /** Reports what `up` would add or change, without writing anything (ADR-042). */
+  dryRun?(ctx: MigrationContext): Promise<unknown>;
+}
+
+export interface DryRunEntry {
+  id: string;
+  description: string;
+  status: 'pending' | 'running' | 'failed';
+  /** The migration's own report, or null when it has no dry run. */
+  report: unknown;
+}
+
+/**
+ * The dry run of every pending migration, in order. Reads only: no migration record is written
+ * and no migration is claimed, so it is safe at any time.
+ */
+export async function dryRunMigrations(
+  db: Database,
+  migrations: readonly Migration[],
+  logger: DbLogger = silentLogger,
+): Promise<DryRunEntry[]> {
+  assertWellFormed(migrations);
+  const collection = db.connection.collection<MigrationRecord>(MIGRATIONS_COLLECTION);
+  const entries: DryRunEntry[] = [];
+  for (const migration of migrations) {
+    const existing = await collection.findOne({ _id: migration.id });
+    if (existing?.status === 'applied') continue;
+    entries.push({
+      id: migration.id,
+      description: migration.description,
+      status: existing?.status ?? 'pending',
+      report: migration.dryRun ? await migration.dryRun({ db, logger }) : null,
+    });
+  }
+  return entries;
 }
 
 type MigrationStatus = 'running' | 'applied' | 'failed';

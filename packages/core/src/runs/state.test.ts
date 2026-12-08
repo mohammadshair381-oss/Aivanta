@@ -21,6 +21,9 @@ describe('run state machine (P8-02)', () => {
       ['running', 'retry_scheduled'],
       ['retry_scheduled', 'queued'],
       ['retry_scheduled', 'cancelled'],
+      // A run whose job ended for good before the run could start (P8-07).
+      ['queued', 'failed'],
+      ['retry_scheduled', 'failed'],
     ] as const) {
       expect(canTransition(from, to), `${from} → ${to}`).toBe(true);
     }

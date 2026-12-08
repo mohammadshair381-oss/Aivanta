@@ -128,6 +128,7 @@ TriggerX/                     ← repository folder (keeps its original name; th
 | Secrets | `providerConnections` (encrypted key), `secrets` (named encrypted values), `browserSessions` (encrypted storage state) |
 | Definitions | `prompts` / `promptVersions`, `browserTasks` / `browserTaskVersions`, `workflows` / `workflowVersions`, `triggers` |
 | Execution | `runs`, `runAttempts`, `runSteps`, `runLogs`, `artifacts`, `deliveries` (outbound webhooks), `jobs` (queue — owned by `packages/queue`) |
+| Publishing automations (ADR-033) | `publishingAccounts` (encrypted Page token), `automations`, `socialPosts` (one per run) |
 | Operations | `workers` (heartbeats), `locks` (leader election / leases), `schedulerState`, `alertRules`, `notificationChannels`, `notifications`, `migrations` |
 
 **Workspace-ready conventions (mandatory):**
@@ -248,9 +249,10 @@ When stopping, add the blocker to PROGRESS.md → "Blockers & pending approvals"
 | Command | Purpose |
 |---|---|
 | `pnpm install` | Install dependencies (project-local store) |
-| `pnpm db:ping` | Verify connectivity to the configured MongoDB (URI redacted in output) |
+| `pnpm db:ping` | Verify connectivity to the configured MongoDB (URI redacted in output) and report whether the database user has only `readWrite` on the app database |
+| `pnpm db:worker-block` / `db:worker-block -- --apply` / `-- --remove` | Show / add / remove the database rules that block the unrecognized worker (needs `collMod`; PROGRESS D9) |
 | `pnpm db:indexes` | Create/sync declared indexes on the configured database |
-| `pnpm db:migrate` | Apply pending data migrations |
+| `pnpm db:migrate` / `db:migrate -- --apply` | Dry run of pending data migrations (writes nothing) / apply them, only after a backup and the owner's approval (ADR-043; the API never migrates on startup) |
 | `pnpm dev` | Run web + api + worker together (Turborepo) |
 | `pnpm dev:web` / `dev:api` / `dev:worker` | Run one app alone |
 | `pnpm verify` | **Phase gate:** boundary check + secret scan + formatting + lint + typecheck + tests + build (with bundle budget) + E2E (via Turborepo) |
@@ -260,6 +262,7 @@ When stopping, add the blocker to PROGRESS.md → "Blockers & pending approvals"
 | `pnpm worker:supervise` | Run the worker under the crash-restarting, memory-recycling supervisor (no OS service) |
 | `pnpm browsers:install` | Download Playwright Chromium into `.cache/ms-playwright` (project-local) |
 | `pnpm browser:capture-session` | Local headed "capture login" that saves an encrypted browser session profile (Phase 9) |
+| `pnpm opencode:start` / `stop` / `status` / `logs` / `build` | The OpenCode runtime for agent tasks: native on Windows by default, optional Docker (`OPENCODE_RUNTIME`; local only — ADR-039, ADR-040) |
 | `pnpm soak` | Soak test (API + 3 workers, Mock provider, injected kills; `SOAK_MINUTES`, default 60) → `docs/reports/` |
 | `pnpm soak:final` / `pnpm perf` | Release soak on the production builds (4 h default) / performance budgets → `docs/reports/` (Phase 12) |
 | `pnpm start:api` / `start:worker` / `start:web` | Run the production builds (Phase 12) |

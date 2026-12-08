@@ -31,7 +31,7 @@ export const DEFAULT_TIMEOUT_SECONDS = 300;
 
 // ── Schedules ────────────────────────────────────────────────────────────────────────────────
 
-export const scheduleKindSchema = z.enum(['cron', 'interval', 'once']);
+export const scheduleKindSchema = z.enum(['cron', 'interval', 'once', 'weekly']);
 export type ScheduleKind = z.infer<typeof scheduleKindSchema>;
 
 const timezoneSchema = z.string().trim().min(1, 'Choose a timezone').max(64);
@@ -52,6 +52,19 @@ const schedulePolicySchema = {
   jitterSeconds: z.number().int().min(0).max(3_600).default(0),
 };
 
+/** One line of a weekly schedule: a time of day on some weekdays (1 = Monday … 7 = Sunday). */
+export const weeklySlotSchema = z.object({
+  weekdays: z
+    .array(z.number().int().min(1).max(7))
+    .min(1, 'Choose at least one day')
+    .max(7)
+    .refine((days) => new Set(days).size === days.length, 'Use each day at most once'),
+  time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Enter the time as HH:mm (24-hour)'),
+  /** A paused slot stays in the schedule but does not fire. */
+  enabled: z.boolean().default(true),
+});
+export type WeeklySlot = z.infer<typeof weeklySlotSchema>;
+
 export const scheduleConfigSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('cron'),
@@ -71,6 +84,13 @@ export const scheduleConfigSchema = z.discriminatedUnion('kind', [
     kind: z.literal('once'),
     runAt: isoDateTimeSchema,
     timezone: timezoneSchema,
+    ...schedulePolicySchema,
+  }),
+  z.object({
+    kind: z.literal('weekly'),
+    slots: z.array(weeklySlotSchema).min(1, 'Add at least one day and time').max(50),
+    timezone: timezoneSchema,
+    ...boundsSchema,
     ...schedulePolicySchema,
   }),
 ]);
@@ -136,6 +156,11 @@ export const outputActionSchema = z.discriminatedUnion('type', [
     bodyTemplate: z.string().max(20_000).nullable(),
   }),
   z.object({ type: z.literal('chain'), triggerId: idSchema }),
+  /** Email the result (the SMTP server in Settings → Email); used by tasks (ADR-044). */
+  z.object({
+    type: z.literal('email'),
+    to: z.array(z.string().trim().email().max(320)).min(1).max(10),
+  }),
 ]);
 export type OutputAction = z.infer<typeof outputActionSchema>;
 
@@ -230,6 +255,8 @@ export const triggerSummarySchema = z.object({
   target: triggerTargetRefSchema,
   /** Human-readable schedule, e.g. "At 09:00, Monday through Friday (Europe/Berlin)". */
   scheduleDescription: z.string().nullable(),
+  /** For schedule triggers: once, weekly, interval or cron; null for the other types. */
+  scheduleKind: scheduleKindSchema.nullable(),
   nextFireAt: isoDateTimeSchema.nullable(),
   lastFiredAt: isoDateTimeSchema.nullable(),
   lastRunStatus: runStatusSchema.nullable(),

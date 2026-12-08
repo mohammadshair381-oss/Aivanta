@@ -132,7 +132,7 @@ describe('security headers and size limits (P11-08)', () => {
 
 describe('secret leak scan over every GET route (P11-09)', () => {
   it('no response contains a stored secret, hash or encrypted value', async () => {
-    let t = Date.parse('2026-11-30T09:00:00Z');
+    let t = Date.parse('2099-11-30T09:00:00Z');
     const { app, routes } = await buildTestApp(db, { resolveHost: fakeDns, now: () => new Date(t) });
     const admin = await bootstrapAdmin(app);
     const secrets: string[] = [];

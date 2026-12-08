@@ -37,6 +37,8 @@ describe('database commands against a live server', () => {
     expect(result.serverVersion).toBe(MONGODB_TEST_VERSION);
     expect(result.latencyMs).toBeGreaterThanOrEqual(0);
     expect(result.host).toMatch(/^127\.0\.0\.1:\d+$/);
+    // The in-memory server has no authentication; Atlas reports the user's roles.
+    expect(result.access).toMatchObject({ authenticated: false, leastPrivilege: false, roles: [] });
   });
 
   it('db:migrate and db:indexes run end to end', async () => {

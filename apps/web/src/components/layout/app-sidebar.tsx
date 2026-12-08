@@ -35,7 +35,7 @@ export function AppSidebar() {
                 <BrandTile />
                 <span className="flex flex-col leading-tight">
                   <span className="font-semibold tracking-tight">{BRAND_NAME}</span>
-                  <span className="text-xs text-muted-foreground">AI automation &amp; orchestration</span>
+                  <span className="text-xs text-muted-foreground">Your AI tasks, on your schedule</span>
                 </span>
               </NavLink>
             </SidebarMenuButton>

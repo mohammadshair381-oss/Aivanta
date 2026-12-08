@@ -1,15 +1,22 @@
-// The browser pool (P9-05): one headless Chromium per worker, shared by its browser runs, each
-// run in its own isolated context. The browser is recycled after `recycleAfterRuns` runs or when
-// its pages' JavaScript heaps pass `maxHeapMb`, once the runs using it have finished.
+// The browser pool (P9-05): one Chromium per worker (headless unless BROWSER_HEADLESS=false),
+// shared by its browser runs, each run in its own isolated context. The browser is recycled after
+// `recycleAfterRuns` runs or when its pages' JavaScript heaps pass `maxHeapMb`, once the runs using
+// it have finished.
 import { type Browser, chromium } from 'playwright';
 import type { Logger } from 'pino';
+
+export interface BrowserLaunchOptions {
+  headless: boolean;
+}
 
 export interface BrowserPoolOptions {
   recycleAfterRuns: number;
   maxHeapMb: number;
+  /** false opens a visible Chromium window (local development only). Default true. */
+  headless?: boolean;
   logger: Logger;
-  /** Tests can inject a launcher. */
-  launch?: () => Promise<Browser>;
+  /** Tests can inject a launcher; it gets the options Chromium would be launched with. */
+  launch?: (launchOptions: BrowserLaunchOptions) => Promise<Browser>;
 }
 
 export interface BrowserLease {
@@ -27,7 +34,8 @@ interface Slot {
 
 export function createBrowserPool(options: BrowserPoolOptions) {
   const log = options.logger.child({ component: 'browser-pool' });
-  const launch = options.launch ?? (() => chromium.launch({ headless: true }));
+  const launchOptions: BrowserLaunchOptions = { headless: options.headless ?? true };
+  const launch = options.launch ?? ((o: BrowserLaunchOptions) => chromium.launch(o));
   let current: Slot | null = null;
   let launching: Promise<Slot> | null = null;
   let launches = 0;
@@ -44,7 +52,7 @@ export function createBrowserPool(options: BrowserPoolOptions) {
   async function slot(): Promise<Slot> {
     if (current && !current.retiring && current.browser.isConnected()) return current;
     launching ??= (async () => {
-      const browser = await launch();
+      const browser = await launch(launchOptions);
       launches += 1;
       const fresh: Slot = { browser, runs: 0, active: 0, retiring: false };
       // A crashed browser is replaced on the next run.

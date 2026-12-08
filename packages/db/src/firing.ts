@@ -75,6 +75,7 @@ export async function prepareRun(
     ...resolved.errors.map((e) => ({ variable: e.variable, message: e.message })),
   ];
   if (issues.length) throw new FiringError('The input for this run is incomplete or invalid', issues);
+  const isAgent = trigger.target.type === 'agent_task';
 
   return {
     idempotencyKey: input.idempotencyKey,
@@ -82,20 +83,26 @@ export async function prepareRun(
     triggerName: trigger.name,
     source: input.source,
     target: { type: trigger.target.type, id: trigger.target.id, name: target.name, version: target.version },
-    maxAttempts: trigger.retry.maxAttempts,
+    // An agent acts on files and websites, so its run never repeats on its own (ADR-039).
+    maxAttempts: isAgent ? 1 : trigger.retry.maxAttempts,
     chainDepth: input.chainDepth ?? 0,
     parentRunId: input.parentRunId ?? null,
-    // Only declared variables are kept: these are the values the target will render with.
-    input: Object.fromEntries(
-      target.variables.filter((v) => v.name in resolved.values).map((v) => [v.name, resolved.values[v.name]]),
-    ),
+    // Only declared variables are kept: these are the values the target will render with. An
+    // automation that supplies the whole input (agent tasks) uses that instead.
+    input:
+      target.runInput ??
+      Object.fromEntries(
+        target.variables
+          .filter((v) => v.name in resolved.values)
+          .map((v) => [v.name, resolved.values[v.name]]),
+      ),
     context: {
       ...(input.payload !== undefined ? { payload: input.payload } : {}),
       ...(input.upstream ? { upstream: input.upstream } : {}),
       ...(input.overrides && Object.keys(input.overrides).length ? { overrides: input.overrides } : {}),
     },
     scheduledFor: input.scheduledFor ?? null,
-    retry: trigger.retry,
+    retry: isAgent ? { ...trigger.retry, maxAttempts: 1 } : trigger.retry,
     timeoutSeconds: trigger.timeoutSeconds,
     concurrencyPolicy: trigger.concurrencyPolicy,
     outputActions: trigger.outputActions,
@@ -110,8 +117,14 @@ export async function fireTrigger(
   options: { session?: ClientSession } = {},
 ): Promise<{ run: RunDoc; duplicate: boolean }> {
   const result = await repos.runs.createQueued(ctx, await prepareRun(repos, ctx, input), options.session);
-  if (!result.duplicate) {
-    await repos.triggers.recordFiring(ctx, input.trigger._id, input.firedAt, result.run.status);
-  }
+  // Also for a repeated request (same idempotency key): the first one may have stopped before
+  // this write. The sync never moves the trigger backwards, so repeating it is harmless. The
+  // repeat's own time is not the run's firing time, so the run's creation time stands in.
+  await repos.triggers.syncLastRun(
+    ctx,
+    input.trigger._id,
+    result.run,
+    result.duplicate ? {} : { firedAt: input.firedAt, session: options.session },
+  );
   return result;
 }

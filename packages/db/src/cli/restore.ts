@@ -1,5 +1,6 @@
 // `pnpm db:restore <folder>`: restore a backup into the configured database. The database must be
 // empty (restore never overwrites or drops data); every collection's checksum is verified.
+import { cliArgs } from '../migration-policy';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { findWorkspaceRoot } from '@aivanta/core';
@@ -10,7 +11,7 @@ import { artifactStoreFromEnv, cliConfigFromEnv, consoleLogger, runCli } from '.
 const root = findWorkspaceRoot(path.dirname(fileURLToPath(import.meta.url)));
 
 await runCli(async () => {
-  const folder = process.argv[2];
+  const folder = cliArgs(process.argv)[0];
   if (!folder) throw new Error('Usage: pnpm db:restore <backup folder>');
   const config = cliConfigFromEnv(process.env);
   const db = createDatabase(config, consoleLogger);

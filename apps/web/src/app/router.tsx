@@ -86,6 +86,46 @@ export const routes: RouteObject[] = [
         ],
       },
       {
+        path: 'automations',
+        handle: handle('Automations'),
+        children: [
+          {
+            index: true,
+            lazy: () => import('@/pages/automations/automations-page'),
+            HydrateFallback: PageSkeleton,
+          },
+          {
+            path: 'new',
+            handle: handle('New automation'),
+            lazy: () => import('@/pages/automations/automation-editor-page'),
+            HydrateFallback: PageSkeleton,
+          },
+          {
+            path: 'accounts',
+            handle: handle('Publishing accounts'),
+            lazy: () => import('@/pages/automations/publishing-accounts-page'),
+            HydrateFallback: PageSkeleton,
+          },
+          {
+            path: ':automationId',
+            handle: handle('Automation'),
+            children: [
+              {
+                index: true,
+                lazy: () => import('@/pages/automations/automation-detail-page'),
+                HydrateFallback: PageSkeleton,
+              },
+              {
+                path: 'edit',
+                handle: handle('Edit'),
+                lazy: () => import('@/pages/automations/automation-editor-page'),
+                HydrateFallback: PageSkeleton,
+              },
+            ],
+          },
+        ],
+      },
+      {
         path: 'prompts',
         handle: handle('Prompts'),
         children: [
@@ -123,7 +163,7 @@ export const routes: RouteObject[] = [
       },
       {
         path: 'browser-tasks',
-        handle: handle('Browser Tasks'),
+        handle: handle('Browser tasks'),
         children: [
           {
             index: true,
@@ -143,6 +183,12 @@ export const routes: RouteObject[] = [
             HydrateFallback: PageSkeleton,
           },
         ],
+      },
+      {
+        path: 'agent-tasks',
+        handle: handle('Agent tasks'),
+        lazy: () => import('@/pages/agents/agent-tasks-page'),
+        HydrateFallback: PageSkeleton,
       },
       {
         path: 'providers',

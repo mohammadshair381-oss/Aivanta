@@ -1,6 +1,7 @@
-import { ActivityIcon, CircleDollarSignIcon, PlusIcon, TrendingUpIcon, ZapIcon } from 'lucide-react';
+import { AlarmClockIcon, PlusIcon } from 'lucide-react';
 import { Link } from 'react-router';
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts';
+import { DateTile } from '@/components/common/date-tile';
 import { PageHeader } from '@/components/common/page-header';
 import { StatCard } from '@/components/common/stat-card';
 import { EmptyState, ErrorState, PageSkeleton } from '@/components/common/states';
@@ -17,26 +18,42 @@ import {
 } from '@/components/ui/chart';
 import { useDashboardSummary } from '@/lib/api/hooks';
 import { formatCost, formatNumber, formatPercent, formatRelative } from '@/lib/format';
+import { usePermissions } from '@/lib/permissions';
+import { GetStarted } from './dashboard/get-started';
 
 const chartConfig = {
   succeeded: { label: 'Succeeded', color: 'oklch(0.62 0.15 155)' },
   failed: { label: 'Failed', color: 'oklch(0.6 0.2 27)' },
 } satisfies ChartConfig;
 
+const clock = (iso: string) =>
+  new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+
 export function DashboardPage() {
   const { data, isPending, error, refetch } = useDashboardSummary();
+  const { canEdit } = usePermissions();
 
   const header = (
     <PageHeader
       title="Dashboard"
-      description="A live overview of your automations."
+      description="What ran, what failed and what runs next"
       actions={
-        <Button asChild>
-          <Link to="/triggers/new">
-            <PlusIcon aria-hidden="true" />
-            New trigger
-          </Link>
-        </Button>
+        canEdit ? (
+          <>
+            <Button variant="outline" asChild>
+              <Link to="/triggers/new?when=once">
+                <AlarmClockIcon aria-hidden="true" />
+                Run once later
+              </Link>
+            </Button>
+            <Button asChild>
+              <Link to="/triggers/new">
+                <PlusIcon aria-hidden="true" />
+                New trigger
+              </Link>
+            </Button>
+          </>
+        ) : undefined
       }
     />
   );
@@ -52,32 +69,26 @@ export function DashboardPage() {
 
   const chartData = data.runsByHour.map((point) => ({
     ...point,
-    label: new Date(point.hour).toLocaleTimeString([], { hour: '2-digit' }),
+    label: clock(point.hour),
   }));
 
   return (
     <>
       {header}
+      {canEdit ? <GetStarted /> : null}
       <section aria-label="Key metrics" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
-          label="Runs (24 h)"
+          label="Runs, last 24 hours"
           value={formatNumber(data.stats.runs24h)}
           hint={`${data.stats.failedRuns24h} failed`}
-          icon={ActivityIcon}
         />
         <StatCard
-          label="Success rate (24 h)"
+          label="Succeeded, last 24 hours"
           value={formatPercent(data.stats.successRate24h)}
-          hint="Finished runs only"
-          icon={TrendingUpIcon}
+          hint="Of the runs that finished"
         />
-        <StatCard label="Active triggers" value={formatNumber(data.stats.activeTriggers)} icon={ZapIcon} />
-        <StatCard
-          label="Cost today"
-          value={formatCost(data.stats.costTodayMicroUsd)}
-          hint="Estimate"
-          icon={CircleDollarSignIcon}
-        />
+        <StatCard label="Triggers switched on" value={formatNumber(data.stats.activeTriggers)} />
+        <StatCard label="AI cost today" value={formatCost(data.stats.costTodayMicroUsd)} hint="Estimate" />
       </section>
 
       <Card>
@@ -123,7 +134,7 @@ export function DashboardPage() {
           </CardHeader>
           <CardContent>
             {data.recentRuns.length === 0 ? (
-              <EmptyState title="No runs yet" description="Runs appear here as soon as a trigger fires." />
+              <EmptyState title="No runs yet" description="Runs show up here as soon as something runs" />
             ) : (
               <ul className="divide-y">
                 {data.recentRuns.map((run) => (
@@ -146,28 +157,33 @@ export function DashboardPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Upcoming</CardTitle>
-            <CardDescription>Next scheduled fires</CardDescription>
+            <CardTitle>Coming up</CardTitle>
+            <CardDescription>
+              <Link to="/triggers/upcoming" className="underline-offset-4 hover:underline">
+                The next scheduled runs
+              </Link>
+            </CardDescription>
           </CardHeader>
           <CardContent>
             {data.upcomingFires.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No schedules are active.</p>
+              <p className="text-sm text-muted-foreground">Nothing is scheduled</p>
             ) : (
-              <ul className="space-y-3">
-                {data.upcomingFires.map((fire) => (
-                  <li
-                    key={`${fire.triggerId}-${fire.fireAt}`}
-                    className="flex items-center justify-between gap-2 text-sm"
-                  >
-                    <Link
-                      to={`/triggers/${fire.triggerId}`}
-                      className="truncate underline-offset-4 hover:underline"
-                    >
-                      {fire.triggerName}
-                    </Link>
-                    <time dateTime={fire.fireAt} className="shrink-0 text-muted-foreground">
-                      {formatRelative(fire.fireAt)}
-                    </time>
+              <ul aria-label="Coming up" className="space-y-3">
+                {data.upcomingFires.map((fire, index) => (
+                  <li key={`${fire.triggerId}-${fire.fireAt}`} className="flex items-center gap-3 text-sm">
+                    <DateTile at={fire.fireAt} highlight={index === 0} />
+                    <div className="min-w-0">
+                      <Link
+                        to={`/triggers/${fire.triggerId}`}
+                        className="block truncate underline-offset-4 hover:underline"
+                      >
+                        {fire.triggerName}
+                      </Link>
+                      <p className="text-xs text-muted-foreground tabular-nums">
+                        <time dateTime={fire.fireAt}>{clock(fire.fireAt)}</time>,{' '}
+                        {formatRelative(fire.fireAt)}
+                      </p>
+                    </div>
                   </li>
                 ))}
               </ul>

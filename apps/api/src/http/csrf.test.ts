@@ -3,7 +3,15 @@ import { CSRF_HEADER, apiRoutes } from '@aivanta/shared';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { inject } from 'vitest';
-import { WEB_ORIGIN, bootstrapAdmin, buildTestApp, clearDatabase, openTestDatabase } from '../test-helpers';
+import {
+  STRONG_PASSWORD,
+  WEB_ORIGIN,
+  bootstrapAdmin,
+  buildTestApp,
+  clearDatabase,
+  openTestDatabase,
+} from '../test-helpers';
+import { isStateChanging } from './route';
 
 let db: TestDatabase;
 beforeAll(async () => {
@@ -66,6 +74,29 @@ describe('CSRF protection (P3-07)', () => {
       .set('origin', 'https://evil.example')
       .send({ name: 'Eve', email: 'eve@example.com', password: 'correct horse battery staple' });
     expect(res.status).toBe(403);
+  });
+
+  it('lets a browser that still holds a session cookie sign in again without the CSRF token', async () => {
+    const { app } = await buildTestApp(db);
+    const admin = await bootstrapAdmin(app);
+    // Same cookie agent, so the request carries tx_session; login() sends no X-CSRF-Token header.
+    const again = await admin.login('admin@example.com');
+    expect(again.status).toBe(200);
+
+    const forged = await admin.agent
+      .post(apiRoutes.auth.login)
+      .set('origin', 'https://evil.example')
+      .send({ email: 'admin@example.com', password: STRONG_PASSWORD });
+    expect(forged.status).toBe(403);
+    expect(forged.body.error.message).toBe('Cross-origin request rejected');
+  });
+
+  it('skips the session token only on sign-in and sign-up (the public state-changing routes)', async () => {
+    const { routes } = await buildTestApp(db);
+    const open = routes
+      .filter((route) => route.access === 'public' && isStateChanging(route.method))
+      .map((route) => `${route.method} ${route.path}`);
+    expect(open.sort()).toEqual([`post ${apiRoutes.auth.login}`, `post ${apiRoutes.auth.register}`].sort());
   });
 
   it('does not require a token for safe (GET) requests', async () => {

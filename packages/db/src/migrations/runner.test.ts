@@ -1,3 +1,4 @@
+import { Types } from 'mongoose';
 import { afterEach, beforeEach, describe, expect, inject, it } from 'vitest';
 import { SYSTEM_INFO_ID } from '../models';
 import { type TestDatabase, createTestDatabase, testDbName } from '../testing';
@@ -26,7 +27,11 @@ describe('runMigrations', () => {
 
   it('applies every migration once, in order, and records them', async () => {
     const ids = migrations.map((m) => m.id);
-    expect(ids.slice(0, 2)).toEqual(['0001-initial-system-info', '0002-run-step-kinds']);
+    expect(ids.slice(0, 3)).toEqual([
+      '0001-initial-system-info',
+      '0002-run-step-kinds',
+      '0003-trigger-last-run',
+    ]);
     expect(await pendingMigrations(db, migrations)).toEqual(ids);
 
     const first = await runMigrations(db, migrations);
@@ -42,6 +47,54 @@ describe('runMigrations', () => {
 
     const record = await db.connection.collection(MIGRATIONS_COLLECTION).findOne({ _id: ids[0] as never });
     expect(record).toMatchObject({ _id: '0001-initial-system-info', status: 'applied' });
+  });
+
+  it("0003 points each trigger at its newest run and copies that run's current status", async () => {
+    const triggers = db.connection.collection('triggers');
+    const runs = db.connection.collection('runs');
+    const workspaceId = new Types.ObjectId();
+    const [stale, unused, synced] = [new Types.ObjectId(), new Types.ObjectId(), new Types.ObjectId()];
+    const alreadyShown = new Types.ObjectId();
+    // Before the fix: "queued" stored when the run was created, never updated, and no pointer.
+    await triggers.insertMany([
+      { _id: stale, workspaceId, lastRunStatus: 'queued', lastFiredAt: new Date('2099-01-02T09:20:00Z') },
+      { _id: unused, workspaceId, lastRunStatus: null, lastFiredAt: null },
+      { _id: synced, workspaceId, lastRunId: alreadyShown, lastRunVersion: 2, lastRunStatus: 'running' },
+    ]);
+    const newest = new Types.ObjectId();
+    await runs.insertMany([
+      {
+        workspaceId,
+        triggerId: stale,
+        status: 'failed',
+        createdAt: new Date('2099-01-01T09:20:01Z'),
+        scheduledFor: new Date('2099-01-01T09:20:00Z'),
+      },
+      {
+        _id: newest,
+        workspaceId,
+        triggerId: stale,
+        status: 'succeeded',
+        statusVersion: 2,
+        createdAt: new Date('2099-01-02T09:20:01Z'),
+        scheduledFor: new Date('2099-01-02T09:20:00Z'),
+      },
+      { workspaceId, triggerId: synced, status: 'succeeded', createdAt: new Date('2099-01-03T00:00:00Z') },
+    ]);
+
+    await runMigrations(db, migrations);
+    expect(await triggers.findOne({ _id: stale })).toMatchObject({
+      lastRunId: newest,
+      lastRunVersion: 2,
+      lastRunStatus: 'succeeded',
+      lastFiredAt: new Date('2099-01-02T09:20:00Z'),
+    });
+    expect(await triggers.findOne({ _id: unused })).toMatchObject({ lastRunId: null, lastRunStatus: null });
+    // A trigger already kept in step is left alone.
+    expect(await triggers.findOne({ _id: synced })).toMatchObject({
+      lastRunId: alreadyShown,
+      lastRunStatus: 'running',
+    });
   });
 
   it('0002 marks old run steps as browser steps and replaces the browser-only unique index', async () => {

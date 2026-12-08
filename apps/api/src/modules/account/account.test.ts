@@ -37,7 +37,7 @@ beforeEach(async () => {
 });
 
 /** A clock the test moves forward, so TOTP codes fall into known 30-second steps. */
-function testClock(start = Date.parse('2026-11-30T10:00:00Z')) {
+function testClock(start = Date.parse('2099-11-30T10:00:00Z')) {
   let t = start;
   return { now: () => new Date(t), advance: (ms: number) => (t += ms) };
 }
@@ -267,7 +267,7 @@ describe('personal API tokens (P11-06)', () => {
   });
 
   it('enforces read-only scope, revocation, expiry and session-only routes', async () => {
-    let t = Date.parse('2026-11-30T10:00:00Z');
+    let t = Date.parse('2099-11-30T10:00:00Z');
     const { app } = await buildTestApp(db, { now: () => new Date(t) });
     const admin = await bootstrapAdmin(app);
     const ro = createdApiTokenSchema.parse(

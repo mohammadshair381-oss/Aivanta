@@ -2,16 +2,29 @@
 import { PROJECT_ROOT } from './playwright-path';
 import os from 'node:os';
 import path from 'node:path';
-import { EnvValidationError, Keyring, createArtifactStoreFromEnv } from '@aivanta/core';
+import {
+  EnvValidationError,
+  Keyring,
+  createArtifactStoreFromEnv,
+  createFacebookPageClient,
+  createGuardedFetch,
+} from '@aivanta/core';
 import { createLogger } from '@aivanta/core/logger';
 import { DatabaseConnectionError, createDatabase, createRepositories } from '@aivanta/db';
 import { loadWorkerEnv } from './env';
 import { WORKER_VERSION } from './version';
 import { createMongoJobQueue, ensureQueueIndexes } from '@aivanta/queue';
 import type { Db } from 'mongodb';
+import { createAgentTaskExecutor } from './agents/agent-executor';
+import { createWebsiteDeps } from './agents/website-deps';
+import { createOpenCodeClient, parseModelRef } from './agents/opencode-client';
 import { createEngine } from './engine/engine';
 import { createMaintenance } from './engine/maintenance';
 import { createPromptExecutor } from './engine/prompt-executor';
+import { createProviderCaller } from './engine/provider-call';
+import { createSocialPublishHandler } from './social/jobs';
+import { createPublisher } from './social/publisher';
+import { createSocialPostExecutor } from './social/social-executor';
 import { createBrowserExecutor } from './browser/browser-executor';
 import { createBrowserPool } from './browser/pool';
 import { createWorkflowRunExecutor } from './workflows/factory';
@@ -69,6 +82,7 @@ logger.info({ store: artifacts.description }, 'artifact storage');
 const pool = createBrowserPool({
   recycleAfterRuns: env.BROWSER_RECYCLE_AFTER_RUNS,
   maxHeapMb: env.BROWSER_MAX_HEAP_MB,
+  headless: env.BROWSER_HEADLESS,
   logger,
 });
 const promptExecutor = createPromptExecutor({ repos, keyring });
@@ -81,13 +95,84 @@ const browserExecutor = createBrowserExecutor({
   promptExecutor,
 });
 
+// Social posts go to Meta's Graph API only, through the address guard like every outbound call.
+const publisher = createPublisher({
+  repos,
+  keyring,
+  facebook: createFacebookPageClient({ fetch: createGuardedFetch({ allowPrivate: () => false }) }),
+});
+
+// One SMTP mailer (Settings → Email) for alert notifications and tasks that email their result.
+const mailer = createSmtpMailer({ repos, secrets: createSecretLoader({ repos, keyring }) });
 const notifier = createNotifier({
   repos,
   queue,
-  mailer: createSmtpMailer({ repos, secrets: createSecretLoader({ repos, keyring }) }),
+  mailer,
   log: logger.child({ component: 'notifier' }),
   now: () => new Date(),
 });
+
+// Folder tasks' pre-run copies (ADR-044): kept 7 days for manual recovery, then removed by retention.
+const agentRunsDir = path.join(PROJECT_ROOT, '.data', 'agent-runs');
+
+// Agent tasks (ADR-039, ADR-040): only when an OpenCode server is configured; otherwise they fail
+// with "No executor for agent_task targets" on this worker. Natively OpenCode sees the workspace at
+// its real path; in the Docker runtime it sees the mounted folder at OPENCODE_CONTAINER_WORKSPACE.
+const agentTaskExecutor =
+  env.OPENCODE_URL && env.OPENCODE_SERVER_PASSWORD && env.OPENCODE_WORKSPACE_DIR
+    ? createAgentTaskExecutor({
+        client: createOpenCodeClient({ baseUrl: env.OPENCODE_URL, password: env.OPENCODE_SERVER_PASSWORD }),
+        workspaceDir: path.resolve(env.OPENCODE_WORKSPACE_DIR),
+        agentWorkspace:
+          env.OPENCODE_RUNTIME === 'docker'
+            ? env.OPENCODE_CONTAINER_WORKSPACE
+            : path.resolve(env.OPENCODE_WORKSPACE_DIR),
+        runtime: env.OPENCODE_RUNTIME,
+        model: env.OPENCODE_MODEL ? parseModelRef(env.OPENCODE_MODEL) : null,
+        snapshotDir: agentRunsDir,
+        // Website tasks (ADR-046): Playwright MCP behind a per-run proxy, one at a time per PC.
+        website: createWebsiteDeps({
+          repos,
+          keyring,
+          store,
+          projectRoot: PROJECT_ROOT,
+          runsDir: agentRunsDir,
+          retentionDays: env.RETENTION_DAYS,
+        }),
+        flag: (run, message, target) =>
+          repos.audit.record(
+            { workspaceId: run.workspaceId.toString() },
+            {
+              actorUserId: null,
+              action: 'agent.outside_write',
+              outcome: 'failure',
+              targetType: 'run',
+              targetId: run._id.toString(),
+              metadata: { message, path: target },
+            },
+          ),
+        writeLog: (run, attempt, lines) =>
+          repos.execution.log(
+            { workspaceId: run.workspaceId.toString() },
+            run._id,
+            attempt,
+            lines,
+            new Date(),
+            env.RETENTION_DAYS,
+          ),
+      })
+    : null;
+if (agentTaskExecutor) {
+  logger.info(
+    {
+      url: env.OPENCODE_URL,
+      runtime: env.OPENCODE_RUNTIME,
+      workspace: env.OPENCODE_WORKSPACE_DIR,
+      model: env.OPENCODE_MODEL ?? 'OpenCode default',
+    },
+    'agent tasks use OpenCode',
+  );
+}
 
 const engine = createEngine({
   config: {
@@ -101,6 +186,7 @@ const engine = createEngine({
   },
   queue,
   repos,
+  mailer,
   executors: {
     prompt: promptExecutor,
     browser_task: browserExecutor,
@@ -110,9 +196,16 @@ const engine = createEngine({
       retentionDays: env.RETENTION_DAYS,
       executors: { prompt: promptExecutor, browser_task: browserExecutor },
     }),
+    social_post: createSocialPostExecutor({
+      repos,
+      callProvider: createProviderCaller({ repos, keyring }),
+      publisher,
+    }),
+    ...(agentTaskExecutor ? { agent_task: agentTaskExecutor } : {}),
   },
   logger,
   notifier,
+  socialPublish: createSocialPublishHandler({ repos, queue, publisher, logger }),
 });
 const maintenance = createMaintenance({
   config: {
@@ -126,6 +219,7 @@ const maintenance = createMaintenance({
   repos,
   logger,
   store,
+  agentRunsDir,
 });
 
 const scheduler = env.SCHEDULER_ENABLED
@@ -179,6 +273,8 @@ const worker: Worker = createWorker({
         version: WORKER_VERSION,
         startedAt,
         lastHeartbeatAt: new Date(),
+        // Agent runs go only to a worker that can run them (the `agent_run` lane, ADR-042).
+        capabilities: agentTaskExecutor ? ['agent'] : [],
         ...state,
       },
       // Kept for a day after the last heartbeat, so a crashed worker shows as offline (P11-03).

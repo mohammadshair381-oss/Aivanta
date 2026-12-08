@@ -267,6 +267,7 @@ export function createFixtures(nowDate: Date = new Date()): MockFixtures {
       type,
       target,
       scheduleDescription,
+      scheduleKind: type !== 'schedule' ? null : index === 9 ? ('interval' as const) : ('cron' as const),
       nextFireAt: type === 'schedule' && enabled ? iso(now + (index + 1) * 47 * MIN) : null,
       lastFiredAt: index === 5 ? null : iso(now - (index + 1) * 53 * MIN),
       lastRunStatus: index === 5 ? null : (statuses[index % statuses.length] as RunStatus),

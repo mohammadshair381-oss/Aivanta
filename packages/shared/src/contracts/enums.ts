@@ -19,8 +19,17 @@ export const TERMINAL_RUN_STATUSES: readonly RunStatus[] = ['succeeded', 'failed
 export const triggerTypeSchema = z.enum(['manual', 'schedule', 'webhook', 'event']);
 export type TriggerType = z.infer<typeof triggerTypeSchema>;
 
-export const targetTypeSchema = z.enum(['prompt', 'browser_task', 'workflow']);
+/**
+ * What a trigger starts. `social_post`: a publishing automation (generate a post, then publish it).
+ * `agent_task`: an instruction carried out by the OpenCode agent runtime (ADR-039). Triggers with
+ * these two targets belong to an automation; the Triggers API cannot create them (ADR-042).
+ */
+export const targetTypeSchema = z.enum(['prompt', 'browser_task', 'workflow', 'social_post', 'agent_task']);
 export type TargetType = z.infer<typeof targetTypeSchema>;
+
+/** What a run executes: the same list as trigger targets (agent tasks can also be submitted directly). */
+export const runTargetTypeSchema = targetTypeSchema;
+export type RunTargetType = z.infer<typeof runTargetTypeSchema>;
 
 export const providerTypeSchema = z.enum([
   'openai',

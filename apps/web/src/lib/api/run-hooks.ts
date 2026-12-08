@@ -36,19 +36,26 @@ export function useRunEvents(runId?: string) {
     const source = new EventSource(new URL(path, config.VITE_API_URL), { withCredentials: true });
     let pending: ReturnType<typeof setTimeout> | null = null;
     // Changes made before the stream (re)connected send no event: refetch whenever it opens, or
-    // a run that finished in the meantime would stay on its old status.
+    // a run that finished in the meantime would stay on its old status (here or as a trigger's
+    // last run).
     source.addEventListener('open', () => {
       void client.invalidateQueries({ queryKey: runId ? queryKeys.run(runId) : ['runs'] });
+      if (!runId) {
+        void client.invalidateQueries({ queryKey: queryKeys.triggers });
+        void client.invalidateQueries({ queryKey: ['trigger'] });
+      }
     });
     source.addEventListener('run', (message) => {
       const event = runEventSchema.safeParse(JSON.parse((message as MessageEvent<string>).data));
       if (!event.success) return;
       void client.invalidateQueries({ queryKey: queryKeys.run(event.data.id) });
-      // Batch list refreshes: a busy workspace sends many events per second.
+      // Batch list refreshes: a busy workspace sends many events per second. Triggers show their
+      // last run's status, copied right after the run changes.
       pending ??= setTimeout(() => {
         pending = null;
         void client.invalidateQueries({ queryKey: ['runs'] });
         void client.invalidateQueries({ queryKey: ['trigger'] });
+        void client.invalidateQueries({ queryKey: queryKeys.triggers });
       }, 500);
     });
     return () => {

@@ -78,6 +78,11 @@ export interface PromptDoc extends PromptSnapshotDoc {
   nameKey: string;
   latestVersion: number;
   archivedAt: Date | null;
+  /**
+   * The task that owns this prompt (an `answer` task, ADR-044): it is written only by that task,
+   * and hidden from prompt lists. Missing on prompts written before (read as null).
+   */
+  managedBy?: Types.ObjectId | null;
   createdBy: Types.ObjectId | null;
   updatedBy: Types.ObjectId | null;
   createdAt: Date;
@@ -90,6 +95,7 @@ export const promptSchema = new Schema<PromptDoc>(
     nameKey: { type: String, required: true, maxlength: 100 },
     latestVersion: { type: Number, required: true, min: 1 },
     archivedAt: { type: Date, default: null },
+    managedBy: { type: Schema.Types.ObjectId, ref: 'Automation', default: null },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     updatedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
   },

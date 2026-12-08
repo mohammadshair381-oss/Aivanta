@@ -5,6 +5,14 @@ import type { TriggerScheduleDoc } from './models';
 export function scheduleFromDoc(doc: TriggerScheduleDoc): Schedule {
   if (doc.kind === 'once') return { kind: 'once', runAt: doc.runAt as Date, timezone: doc.timezone };
   const bounds = { timezone: doc.timezone, startAt: doc.startAt, endAt: doc.endAt, maxRuns: doc.maxRuns };
+  if (doc.kind === 'weekly') {
+    const slots = (doc.slots ?? []).map((slot) => ({
+      weekdays: [...slot.weekdays],
+      time: slot.time,
+      enabled: slot.enabled,
+    }));
+    return { kind: 'weekly', slots, ...bounds };
+  }
   return doc.kind === 'cron'
     ? { kind: 'cron', cron: doc.cron ?? '', ...bounds }
     : { kind: 'interval', intervalSeconds: doc.intervalSeconds ?? 0, ...bounds };

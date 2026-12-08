@@ -97,7 +97,8 @@ export function createPromptRepository(db: Database) {
       ctx: WorkspaceContext,
       filter: PromptListFilter,
     ): Promise<{ items: PromptDoc[]; total: number }> {
-      const query: Record<string, unknown> = { ...scope(ctx) };
+      // Prompts owned by a task are part of that task, not of the prompt library (ADR-044).
+      const query: Record<string, unknown> = { ...scope(ctx), managedBy: null };
       if (filter.archived === 'false') query.archivedAt = null;
       if (filter.archived === 'true') query.archivedAt = trusted({ $ne: null });
       if (filter.tag) query.tags = filter.tag;
@@ -133,7 +134,7 @@ export function createPromptRepository(db: Database) {
 
     /** All non-archived prompts (export of "everything"). */
     listActive: (ctx: WorkspaceContext, limit: number) =>
-      Prompt.find({ ...scope(ctx), archivedAt: null })
+      Prompt.find({ ...scope(ctx), archivedAt: null, managedBy: null })
         .sort({ nameKey: 1 })
         .limit(limit)
         .lean<PromptDoc[]>(),
@@ -144,7 +145,14 @@ export function createPromptRepository(db: Database) {
     /** Create a prompt and its version 1 atomically. */
     async create(
       ctx: WorkspaceContext,
-      input: { id: Types.ObjectId; snapshot: PromptSnapshotDoc; note: string; author: PromptAuthor },
+      input: {
+        id: Types.ObjectId;
+        snapshot: PromptSnapshotDoc;
+        note: string;
+        author: PromptAuthor;
+        /** The task that owns the prompt (ADR-044). */
+        managedBy?: Types.ObjectId | null;
+      },
     ): Promise<PromptDoc> {
       try {
         return await inTransaction(async (session) => {
@@ -157,6 +165,7 @@ export function createPromptRepository(db: Database) {
                 ...input.snapshot,
                 nameKey: input.snapshot.name.trim().toLowerCase(),
                 latestVersion: 1,
+                managedBy: input.managedBy ?? null,
                 createdBy: authorId,
                 updatedBy: authorId,
               },

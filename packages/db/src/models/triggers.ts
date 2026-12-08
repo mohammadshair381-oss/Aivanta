@@ -5,12 +5,23 @@ import { workspaceScoped } from './workspace-scope';
 
 export const TRIGGER_TYPES = ['manual', 'schedule', 'webhook', 'event'] as const;
 export type TriggerTypeName = (typeof TRIGGER_TYPES)[number];
-export const TARGET_TYPES = ['prompt', 'browser_task', 'workflow'] as const;
+/** `social_post` and `agent_task` targets belong to an automation (ADR-042). */
+export const TARGET_TYPES = ['prompt', 'browser_task', 'workflow', 'social_post', 'agent_task'] as const;
 export const CONCURRENCY_POLICIES = ['allow', 'skip_if_running', 'queue'] as const;
 
+export interface TriggerWeeklySlotDoc {
+  /** ISO weekdays: 1 = Monday … 7 = Sunday. */
+  weekdays: number[];
+  /** "HH:mm" in the schedule's timezone. */
+  time: string;
+  enabled: boolean;
+}
+
 export interface TriggerScheduleDoc {
-  kind: 'cron' | 'interval' | 'once';
+  kind: 'cron' | 'interval' | 'once' | 'weekly';
   cron: string | null;
+  /** Weekly schedules only: the days and times that fire. */
+  slots?: TriggerWeeklySlotDoc[];
   intervalSeconds: number | null;
   runAt: Date | null;
   timezone: string;
@@ -77,8 +88,14 @@ export interface TriggerDoc {
   nextFireAt: Date | null;
   /** When that slot becomes due: `nextFireAt` plus jitter. The scheduler scans on this field. */
   nextDueAt: Date | null;
+  /** When the last run fired (its schedule slot, or when it was created). */
   lastFiredAt: Date | null;
+  /** The current status of the last run, kept in step by `syncLastRun`. */
   lastRunStatus: string | null;
+  /** The run the three last-run fields describe (the newest by firing time). */
+  lastRunId?: Types.ObjectId | null;
+  /** That run's `statusVersion` when its status was copied: only a higher one replaces it. */
+  lastRunVersion?: number;
   /** Slots that got a run (counted against `maxRuns`). */
   firedCount: number;
   misfireCount: number;
@@ -88,6 +105,11 @@ export interface TriggerDoc {
   lastScheduleError: TriggerScheduleErrorDoc | null;
   /** Fencing token of the scheduler leader that last advanced this trigger. */
   schedulerFence: number;
+  /**
+   * The trigger belongs to an automation (ADR-042): it is created, changed and deleted through
+   * that automation. Missing on documents written before ADR-042 (read as false).
+   */
+  managed?: boolean;
   deletedAt: Date | null;
   createdBy: Types.ObjectId | null;
   updatedBy: Types.ObjectId | null;
@@ -97,8 +119,21 @@ export interface TriggerDoc {
 
 const scheduleSchema = new Schema<TriggerScheduleDoc>(
   {
-    kind: { type: String, enum: ['cron', 'interval', 'once'], required: true },
+    kind: { type: String, enum: ['cron', 'interval', 'once', 'weekly'], required: true },
     cron: { type: String, default: null, maxlength: 120 },
+    slots: {
+      type: [
+        new Schema<TriggerWeeklySlotDoc>(
+          {
+            weekdays: { type: [{ type: Number, min: 1, max: 7 }], required: true },
+            time: { type: String, required: true, match: /^([01]\d|2[0-3]):[0-5]\d$/ },
+            enabled: { type: Boolean, required: true, default: true },
+          },
+          { _id: false },
+        ),
+      ],
+      default: undefined,
+    },
     intervalSeconds: { type: Number, default: null, min: 1 },
     runAt: { type: Date, default: null },
     timezone: { type: String, required: true, maxlength: 64 },
@@ -173,6 +208,8 @@ export const triggerSchema = new Schema<TriggerDoc>(
     nextDueAt: { type: Date, default: null },
     lastFiredAt: { type: Date, default: null },
     lastRunStatus: { type: String, default: null },
+    lastRunId: { type: Schema.Types.ObjectId, default: null },
+    lastRunVersion: { type: Number, default: 0, min: 0 },
     firedCount: { type: Number, required: true, default: 0, min: 0 },
     misfireCount: { type: Number, required: true, default: 0, min: 0 },
     lastMisfireAt: { type: Date, default: null },
@@ -189,6 +226,7 @@ export const triggerSchema = new Schema<TriggerDoc>(
       default: null,
     },
     schedulerFence: { type: Number, required: true, default: 0, min: 0 },
+    managed: { type: Boolean, default: false },
     deletedAt: { type: Date, default: null },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     updatedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
@@ -204,6 +242,9 @@ triggerSchema.index({ workspaceId: 1, 'outputActions.triggerId': 1 });
 // The scheduler's due scan runs across workspaces (one scheduler serves all of them), so this is a
 // single-field index (P7-02). A `$lte <date>` range never visits the many null entries.
 triggerSchema.index({ nextDueAt: 1 });
+// The worker's reconciler re-checks triggers whose last run is shown as unfinished, across
+// workspaces, so this is a single-field index too.
+triggerSchema.index({ lastRunStatus: 1 });
 // Inbound webhooks are matched by token alone (the request has no workspace yet), like sessions.
 triggerSchema.index(
   { 'webhook.tokenHash': 1 },

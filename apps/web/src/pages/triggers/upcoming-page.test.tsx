@@ -73,8 +73,10 @@ describe('schedule state on the trigger page (P7-08, P7-12)', () => {
   it('offers the missed-run policy, catch-up limit and random delay in the wizard', async () => {
     const user = userEvent.setup();
     renderAt('/triggers/new');
+    // These settings sit under "More options", closed until needed.
+    await user.click(await screen.findByRole('button', { name: /More options/ }));
     expect(screen.queryByRole('textbox', { name: 'Catch up at most' })).toBeNull();
-    await user.click(await screen.findByRole('combobox', { name: 'If runs are missed' }));
+    await user.click(await screen.findByRole('combobox', { name: 'If Aivanta was off at a run time' }));
     await user.click(await screen.findByRole('option', { name: 'Run each missed time' }));
     expect(screen.getByRole('textbox', { name: 'Catch up at most' })).toBeTruthy();
     expect(screen.getByRole('textbox', { name: 'Random delay' })).toBeTruthy();

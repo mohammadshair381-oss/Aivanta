@@ -16,6 +16,12 @@ export const RUN_STATUSES = [
 ] as const;
 export type RunStatusName = (typeof RUN_STATUSES)[number];
 
+/**
+ * What a run executes: any trigger target. `agent_task` (ADR-039) runs can also be submitted
+ * directly, with no trigger; since ADR-042 a trigger owned by an automation can start them too.
+ */
+export const RUN_TARGET_TYPES = TARGET_TYPES;
+
 export interface RunDoc {
   _id: Types.ObjectId;
   workspaceId: Types.ObjectId;
@@ -25,7 +31,12 @@ export interface RunDoc {
   /** Snapshot, so the run stays readable if the trigger is renamed or deleted. */
   triggerName: string | null;
   source: (typeof TRIGGER_TYPES)[number];
-  target: { type: (typeof TARGET_TYPES)[number]; id: Types.ObjectId; name: string; version: number | null };
+  target: {
+    type: (typeof RUN_TARGET_TYPES)[number];
+    id: Types.ObjectId;
+    name: string;
+    version: number | null;
+  };
   status: RunStatusName;
   attempt: number;
   maxAttempts: number;
@@ -63,6 +74,11 @@ export interface RunDoc {
   model: string | null;
   /** Every status change, for the run timeline. */
   history: Array<{ status: RunStatusName; at: Date; attempt: number; note: string | null }>;
+  /**
+   * Incremented by every status change (absent on runs from before it existed: read as 0). Lets
+   * copies of the status, such as a trigger's last run, ignore writes that arrive out of order.
+   */
+  statusVersion?: number;
   /** Post-run actions (deliveries, chained runs) were created. */
   postProcessedAt: Date | null;
   /** Input, output and context were removed by retention (summary kept). */
@@ -82,7 +98,7 @@ export const runSchema = new Schema<RunDoc>(
     target: {
       type: new Schema(
         {
-          type: { type: String, enum: TARGET_TYPES, required: true },
+          type: { type: String, enum: RUN_TARGET_TYPES, required: true },
           id: { type: Schema.Types.ObjectId, required: true },
           name: { type: String, required: true, maxlength: 100 },
           version: { type: Number, default: null },
@@ -121,6 +137,7 @@ export const runSchema = new Schema<RunDoc>(
     provider: { type: Schema.Types.Mixed, default: null },
     model: { type: String, default: null, maxlength: 200 },
     history: { type: Schema.Types.Mixed, default: () => [] },
+    statusVersion: { type: Number, default: 0, min: 0 },
     postProcessedAt: { type: Date, default: null },
     payloadsPurgedAt: { type: Date, default: null },
     workflowActiveMs: { type: Number, default: 0, min: 0 },
@@ -132,6 +149,8 @@ runSchema.index({ workspaceId: 1, idempotencyKey: 1 }, { unique: true });
 runSchema.index({ workspaceId: 1, createdAt: -1, _id: -1 });
 runSchema.index({ workspaceId: 1, status: 1, createdAt: -1 });
 runSchema.index({ workspaceId: 1, triggerId: 1, createdAt: -1 });
+// The run list filtered by what runs (e.g. the Agent tasks page).
+runSchema.index({ workspaceId: 1, 'target.type': 1, createdAt: -1, _id: -1 });
 // Live updates without change streams poll each workspace by update time (P8-11).
 runSchema.index({ workspaceId: 1, updatedAt: -1 });
 // The reconciler and retention scan runs across workspaces (one worker pool serves them all).

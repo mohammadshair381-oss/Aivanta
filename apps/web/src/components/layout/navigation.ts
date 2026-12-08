@@ -2,10 +2,12 @@ import {
   ActivityIcon,
   BellRingIcon,
   BotIcon,
+  CpuIcon,
   GaugeIcon,
   GlobeIcon,
   HistoryIcon,
   type LucideIcon,
+  MegaphoneIcon,
   PlugIcon,
   SettingsIcon,
   WorkflowIcon,
@@ -31,10 +33,12 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: 'Automation',
     items: [
+      { label: 'Automations', to: '/automations', icon: MegaphoneIcon },
       { label: 'Triggers', to: '/triggers', icon: ZapIcon },
       { label: 'Prompts', to: '/prompts', icon: BotIcon },
       { label: 'Workflows', to: '/workflows', icon: WorkflowIcon },
-      { label: 'Browser Tasks', to: '/browser-tasks', icon: GlobeIcon },
+      { label: 'Browser tasks', to: '/browser-tasks', icon: GlobeIcon },
+      { label: 'Agent tasks', to: '/agent-tasks', icon: CpuIcon },
     ],
   },
   {

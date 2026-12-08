@@ -120,6 +120,11 @@ export const deliverySchema = new Schema<DeliveryDoc>(
 deliverySchema.plugin(workspaceScoped);
 deliverySchema.index({ workspaceId: 1, runId: 1, actionIndex: 1 }, { unique: true });
 deliverySchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+// The reconciler's scan for pending webhooks across workspaces; partial, so it only holds those.
+deliverySchema.index(
+  { updatedAt: 1 },
+  { name: 'pending_deliveries', partialFilterExpression: { status: 'pending' } },
+);
 
 /** A worker process, registered at start and kept alive by heartbeats (P8-07). */
 export interface WorkerDoc {
@@ -132,6 +137,11 @@ export interface WorkerDoc {
   activeJobs: number;
   rssMb: number;
   status: 'running' | 'stopping';
+  /**
+   * What this worker can run besides ordinary jobs (ADR-042): `agent` when it has the OpenCode
+   * agent executor. Agent runs are claimed only by such a worker (the `agent_run` lane).
+   */
+  capabilities?: string[];
   /** Removed by TTL when heartbeats stop. */
   expiresAt: Date;
 }
@@ -147,6 +157,7 @@ export const workerSchema = new Schema<WorkerDoc>(
     activeJobs: { type: Number, required: true, min: 0 },
     rssMb: { type: Number, required: true, min: 0 },
     status: { type: String, enum: ['running', 'stopping'], required: true },
+    capabilities: { type: [{ type: String, maxlength: 40 }], default: [] },
     expiresAt: { type: Date, required: true },
   },
   { collection: 'workers', versionKey: false },

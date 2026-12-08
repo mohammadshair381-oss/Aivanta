@@ -45,7 +45,9 @@ pnpm db:restore .data/backups/aivanta-2026-12-01T03-00-00-000Z
 ```
 
 It refuses to run if any target collection has data, checks every file against its checksum before
-writing, recreates the indexes, and verifies the restored documents against the checksums. Artifacts
+writing, recreates the indexes, and verifies the restored documents against the checksums.
+Collection rules are not part of a backup: if a worker block was in place, apply it again with
+`pnpm db:worker-block -- --apply`, using a user allowed to change collection rules (docs/SECURITY.md). Artifacts
 go into the configured store (folder or bucket); objects that already exist there are left as they
 are. Then start the API and workers against the restored database.
 
@@ -53,8 +55,9 @@ are. Then start the API and workers against the restored database.
 
 1. Read the release notes; compare your env files with `deploy/env/*.env.example` for new settings.
 2. Take a backup (Atlas snapshot or `pnpm db:backup`).
-3. Build, then `pnpm db:migrate && pnpm db:indexes` (or `docker compose run --rm migrate`). Both are
-   idempotent and safe on every deploy; migrations are never edited once released.
+3. Build, then review `pnpm db:migrate` (a dry run: what each pending migration would add or change), then
+   apply with `pnpm db:migrate -- --apply` and run `pnpm db:indexes` (or `docker compose run --rm migrate`).
+   Both are idempotent; migrations are never edited once released. The API never migrates on startup (ADR-043).
 4. Restart the API, then the workers one at a time. In-flight jobs of a stopping worker finish or
    are handed back; nothing is lost (see section 7).
 5. Check `/ready` and the Monitoring page.
@@ -138,7 +141,7 @@ The full description is in [RELIABILITY.md](RELIABILITY.md). In short:
 | API or worker exits at start with a list of settings | Missing or invalid env values | Fix the named settings; compare with `deploy/env/*.env.example` |
 | "database unavailable" at start | Atlas IP access list, wrong URI or credentials, DNS | `pnpm db:ping`; check Atlas → Network Access and the database user |
 | `querySrv ECONNREFUSED _mongodb._tcp...` (or `ETIMEOUT`), while `nslookup -type=SRV` works | Node.js cannot reach the system's DNS server for the SRV lookup | Set `MONGODB_DNS_SERVERS` (e.g. `8.8.8.8,1.1.1.1`) for the API, worker and database commands. Only `mongodb+srv://` lookups use them; everything else keeps the operating system's resolver |
-| `/ready` returns 503 with `migrations: pending` | A deploy skipped the migration step | `pnpm db:migrate && pnpm db:indexes` |
+| `/ready` returns 503 with `migrations: pending` | A deploy skipped the migration step | Review `pnpm db:migrate` (dry run), then `pnpm db:migrate -- --apply` and `pnpm db:indexes` |
 | Schedules do not fire | No worker running, or none with the scheduler enabled | Monitoring → scheduler "Not ticking"; start a worker; Triggers → Upcoming runs warns too |
 | Runs stay *queued* | No worker, or all workers busy | Monitoring → queue depth and age, workers; add workers or raise `WORKER_CONCURRENCY` |
 | Runs fail with `auth` / `permission` | The provider rejected the key | Providers → Test connection; update the key |

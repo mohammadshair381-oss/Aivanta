@@ -23,7 +23,16 @@ const STYLES: Record<RunStatus, { icon: ComponentType<{ className?: string }>; c
 };
 
 /** Run status with icon + text (never colour alone, for accessibility). */
-export function StatusBadge({ status, className }: { status: RunStatus; className?: string }) {
+export function StatusBadge({
+  status,
+  label,
+  className,
+}: {
+  status: RunStatus;
+  /** Overrides the standard wording, e.g. "Completed" for agent tasks. */
+  label?: string;
+  className?: string;
+}) {
   const { icon: Icon, className: tone } = STYLES[status];
   return (
     <span
@@ -34,7 +43,7 @@ export function StatusBadge({ status, className }: { status: RunStatus; classNam
       )}
     >
       <Icon className={cn('size-3.5', status === 'running' && 'animate-spin')} aria-hidden="true" />
-      {RUN_STATUS_LABELS[status]}
+      {label ?? RUN_STATUS_LABELS[status]}
     </span>
   );
 }

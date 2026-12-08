@@ -79,7 +79,7 @@ describe('cron schedules (P6-04)', () => {
     ).toBe('Every 15 minutes (UTC)');
     expect(
       describeSchedule({ kind: 'once', runAt: new Date('2026-12-24T17:00:00Z'), timezone: 'Europe/Berlin' }),
-    ).toBe('Once on 2026-12-24 18:00 (Europe/Berlin)');
+    ).toBe('Once on Thu 24 Dec 2026 at 18:00 (Europe/Berlin)');
   });
 
   it('honours start, end and max runs', () => {

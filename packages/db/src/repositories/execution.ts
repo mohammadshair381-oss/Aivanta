@@ -13,6 +13,7 @@ import type {
   WorkerDoc,
 } from '../models';
 import { type WorkspaceContext, toObjectId } from './ids';
+import { type LastRunSource, createLastRunSync } from './last-run';
 
 type HistoryEntry = RunDoc['history'][number];
 
@@ -38,8 +39,13 @@ export function createExecutionRepository(db: Database) {
   const { Run, RunAttempt, RunLog, Delivery, Worker, Limiter } = db.models;
   const trusted = <T>(value: T) => db.mongoose.trusted(value) as T;
   const ws = (ctx: WorkspaceContext) => toObjectId(ctx.workspaceId);
+  const syncLastRun = createLastRunSync(db);
 
-  /** Apply `to` (with intermediate steps) if the run is still exactly as read. */
+  /**
+   * Apply `to` (with intermediate steps) if the run is still exactly as read, then copy the new
+   * status to the run's trigger. Every status change of every run comes through here, whether it
+   * was scheduled, started by hand, by a webhook or by another run.
+   */
   async function transition(
     ctx: WorkspaceContext,
     run: Pick<RunDoc, '_id' | 'status' | 'leaseToken'>,
@@ -56,11 +62,27 @@ export function createExecutionRepository(db: Database) {
       history.push({ status: to, at, attempt, note });
       from = to;
     }
-    const result = await Run.updateOne(
+    const updated = await Run.findOneAndUpdate(
       { workspaceId: ws(ctx), _id: run._id, status: run.status, leaseToken: run.leaseToken },
-      { $set: { ...set, status: from }, $push: { history: { $each: history } } },
-    );
-    return result.modifiedCount === 1;
+      {
+        $set: { ...set, status: from },
+        $push: { history: { $each: history } },
+        $inc: { statusVersion: 1 },
+      },
+      { returnDocument: 'after' },
+    )
+      .select('triggerId status statusVersion scheduledFor createdAt')
+      .lean<LastRunSource & Pick<RunDoc, 'triggerId'>>();
+    if (!updated) return false;
+    if (updated.triggerId) {
+      try {
+        await syncLastRun(ctx, updated.triggerId, updated);
+      } catch {
+        // The run's own state is saved; the trigger catches up with the next change of this run,
+        // and the post-run job copies the final status again once the run has finished.
+      }
+    }
+    return true;
   }
 
   return {
@@ -80,8 +102,6 @@ export function createExecutionRepository(db: Database) {
       // Attempts are numbered by the run itself: 1, 2, 3… with no gaps, whatever happened to
       // earlier claims of the job.
       const attempt = run.attempt + 1;
-      // A re-execution after a lost worker: still running (not yet swept) or swept with worker_lost.
-      const recovered = run.status === 'running' || run.error?.category === 'worker_lost';
       const steps: RunState[] =
         run.status === 'queued'
           ? ['running']
@@ -96,10 +116,25 @@ export function createExecutionRepository(db: Database) {
         message: 'The worker stopped before finishing this attempt',
       };
       // Close any earlier attempt a crashed worker left open.
-      await RunAttempt.updateMany(
+      const closed = await RunAttempt.updateMany(
         { workspaceId: ws(ctx), runId: run._id, number: trusted({ $lt: attempt }), status: 'running' },
         { $set: { status: 'failed', finishedAt: at, error: lostError } },
       );
+      // A re-execution after a lost worker: the run is still running (not yet swept) or was swept
+      // with worker_lost, or the previous attempt was lost. A worker can stop after saving the run's
+      // new status but before closing its attempt, and recovery can close an attempt as lost while
+      // its worker saves a result: the run's own state does not show those.
+      const previous =
+        attempt > 1
+          ? await RunAttempt.findOne({ workspaceId: ws(ctx), runId: run._id, number: attempt - 1 })
+              .select('error')
+              .lean<Pick<RunAttemptDoc, 'error'>>()
+          : null;
+      const recovered =
+        run.status === 'running' ||
+        run.error?.category === 'worker_lost' ||
+        closed.modifiedCount > 0 ||
+        previous?.error?.category === 'worker_lost';
       // The attempt record is written first: a crash right after it leaves a record the next start
       // overwrites (same number), never a started run without its attempt.
       await RunAttempt.updateOne(
@@ -219,6 +254,84 @@ export function createExecutionRepository(db: Database) {
             'Worker lost; no attempts left',
           );
     },
+
+    /**
+     * A queued or waiting run whose job ended for good (dead-lettered or failed) before the run
+     * could start: the job's last attempt went to a worker that stopped, or failed, between
+     * claiming it and starting the run. Nothing would ever run it, so it fails (P8-07). A
+     * compare-and-set like every transition: whoever calls it, it happens once, and never to a
+     * run that has started or finished meanwhile. The trigger's last run follows (transition).
+     */
+    async failUnstarted(
+      ctx: WorkspaceContext,
+      run: RunDoc,
+      jobStatus: 'dead_lettered' | 'failed',
+      at: Date,
+    ): Promise<boolean> {
+      if (run.status !== 'queued' && run.status !== 'retry_scheduled') return false;
+      return transition(
+        ctx,
+        run,
+        ['failed'],
+        {
+          error: {
+            category: 'worker_lost',
+            message:
+              'The run could not start: its job used all its attempts before the run began (the worker stopped or failed first)',
+          },
+          finishedAt: at,
+          nextAttemptAt: null,
+          leaseToken: null,
+          deadLettered: jobStatus === 'dead_lettered',
+        },
+        at,
+        run.attempt,
+        `Job ${jobStatus === 'dead_lettered' ? 'dead-lettered' : 'failed'} before the run started`,
+      );
+    },
+
+    /**
+     * An agent run that waited too long for a worker that can run agents (ADR-042, local-first):
+     * it fails instead of running hours late. Compare-and-set like every transition.
+     */
+    async failWaitingAgent(
+      ctx: WorkspaceContext,
+      run: RunDoc,
+      waitedMinutes: number,
+      at: Date,
+    ): Promise<boolean> {
+      if (run.status !== 'queued' && run.status !== 'retry_scheduled') return false;
+      return transition(
+        ctx,
+        run,
+        ['failed'],
+        {
+          error: {
+            category: 'worker_lost',
+            message: `Your PC's Aivanta worker was not available: no worker that can run agent tasks picked this up within ${waitedMinutes} minutes. Start Aivanta on your PC (pnpm dev or pnpm worker:supervise) with OpenCode running, then run it again.`,
+          },
+          finishedAt: at,
+          nextAttemptAt: null,
+          leaseToken: null,
+          deadLettered: false,
+        },
+        at,
+        run.attempt,
+        'Not started: no worker that can run agent tasks was available',
+      );
+    },
+
+    /** Agent runs (all workspaces) still waiting to start, created before `before`. */
+    waitingAgentRuns: (before: Date, limit: number) =>
+      Run.find({
+        status: trusted({ $in: ['queued', 'retry_scheduled'] }),
+        'target.type': 'agent_task',
+        createdAt: trusted({ $lt: before }),
+      })
+        .setOptions({ crossWorkspace: true })
+        .sort({ createdAt: 1 })
+        .limit(limit)
+        .lean<RunDoc[]>(),
 
     /** Cancel: queued or waiting runs at once; a running run is asked to stop (P8-05). */
     /**
@@ -387,14 +500,26 @@ export function createExecutionRepository(db: Database) {
         .lean<DeliveryDoc[]>(),
 
     // ── Reconciler and retention scans (cross-workspace) ──
-    /** Queued or waiting runs not touched for a while: their jobs may be missing. */
-    staleQueued: (before: Date, limit: number) =>
+    /**
+     * Queued or waiting runs not touched for a while: their jobs may be missing or ended. Oldest
+     * first; pass the last run of a page as `after` for the next one, so runs that legitimately
+     * wait a long time never hide the ones behind them.
+     */
+    staleQueued: (before: Date, limit: number, after?: Pick<RunDoc, '_id' | 'updatedAt'>) =>
       Run.find({
         status: trusted({ $in: ['queued', 'retry_scheduled'] }),
         updatedAt: trusted({ $lte: before }),
+        ...(after
+          ? {
+              $or: trusted([
+                { updatedAt: trusted({ $gt: after.updatedAt }) },
+                { updatedAt: after.updatedAt, _id: trusted({ $gt: after._id }) },
+              ]),
+            }
+          : {}),
       })
         .setOptions({ crossWorkspace: true })
-        .sort({ updatedAt: 1 })
+        .sort({ updatedAt: 1, _id: 1 })
         .limit(limit)
         .lean<RunDoc[]>(),
 
@@ -406,11 +531,49 @@ export function createExecutionRepository(db: Database) {
         .lean<RunDoc[]>(),
 
     /** Finished runs whose post-run actions were not created yet. */
-    pendingPostProcessing: (before: Date, limit: number) =>
-      Run.find({ postProcessedAt: trusted({ $type: 'null' }), finishedAt: trusted({ $lte: before }) })
+    /**
+     * Finished runs whose after-run step has not completed. Oldest first; pass the last run of a
+     * page as `after` for the next one (runs waiting for a revived job must not hide others).
+     */
+    pendingPostProcessing: (before: Date, limit: number, after?: Pick<RunDoc, '_id' | 'finishedAt'>) =>
+      Run.find({
+        postProcessedAt: trusted({ $type: 'null' }),
+        finishedAt: trusted({ $lte: before }),
+        ...(after?.finishedAt
+          ? {
+              $or: trusted([
+                { finishedAt: trusted({ $gt: after.finishedAt }) },
+                { finishedAt: after.finishedAt, _id: trusted({ $gt: after._id }) },
+              ]),
+            }
+          : {}),
+      })
         .setOptions({ crossWorkspace: true })
+        .sort({ finishedAt: 1, _id: 1 })
         .limit(limit)
         .lean<RunDoc[]>(),
+
+    /**
+     * Outgoing webhooks still pending and untouched since `before` (all workspaces): their job may
+     * have ended without a result (a worker stopped while sending). Oldest first, paged like above.
+     */
+    stalePendingDeliveries: (before: Date, limit: number, after?: Pick<DeliveryDoc, '_id' | 'updatedAt'>) =>
+      Delivery.find({
+        status: 'pending',
+        updatedAt: trusted({ $lte: before }),
+        ...(after
+          ? {
+              $or: trusted([
+                { updatedAt: trusted({ $gt: after.updatedAt }) },
+                { updatedAt: after.updatedAt, _id: trusted({ $gt: after._id }) },
+              ]),
+            }
+          : {}),
+      })
+        .setOptions({ crossWorkspace: true })
+        .sort({ updatedAt: 1, _id: 1 })
+        .limit(limit)
+        .lean<DeliveryDoc[]>(),
 
     /** Retention: drop payloads of runs finished before `before`, in one bounded batch (P8-13). */
     async purgePayloads(before: Date, limit: number, at: Date): Promise<number> {
@@ -452,6 +615,12 @@ export function createExecutionRepository(db: Database) {
       }),
 
     workers: () => Worker.find({}).sort({ startedAt: 1 }).lean<WorkerDoc[]>(),
+
+    /** Workers that can run `capability` and heartbeated since `since` (ADR-042). */
+    capableWorkers: (capability: string, since: Date) =>
+      Worker.find({ capabilities: capability, lastHeartbeatAt: trusted({ $gte: since }) }).lean<
+        WorkerDoc[]
+      >(),
 
     // ── Limiters (P8-06) ──
     /** Take one of `limit` slots for `key`; expired slots (crashed holders) are freed first. */

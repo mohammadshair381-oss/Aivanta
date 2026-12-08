@@ -2,6 +2,7 @@ import type { Types } from 'mongoose';
 import type { Database } from '../connection';
 import type { TriggerDoc } from '../models';
 import { type WorkspaceContext, toObjectId } from './ids';
+import { createLastRunSync } from './last-run';
 
 const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -14,6 +15,8 @@ export type TriggerWrite = Omit<
   | 'deletedAt'
   | 'lastFiredAt'
   | 'lastRunStatus'
+  | 'lastRunId'
+  | 'lastRunVersion'
   | 'firedCount'
   | 'misfireCount'
   | 'lastMisfireAt'
@@ -140,11 +143,53 @@ export function createTriggerRepository(db: Database) {
         .select('_id name')
         .lean<Array<Pick<TriggerDoc, '_id' | 'name'>>>(),
 
-    recordFiring: (ctx: WorkspaceContext, id: Types.ObjectId, firedAt: Date, status: string) =>
-      Trigger.updateOne(
-        { workspaceId: toObjectId(ctx.workspaceId), _id: id },
-        { $set: { lastFiredAt: firedAt, lastRunStatus: status } },
-      ),
+    /** Point the trigger's last-run fields at `run`, unless a newer run or status is already there. */
+    syncLastRun: createLastRunSync(db),
+
+    /** Marks a trigger as owned by an automation (ADR-042). */
+    setManaged: async (ctx: WorkspaceContext, id: string | Types.ObjectId, managed: boolean) =>
+      (await Trigger.updateOne({ ...scope(ctx), _id: toObjectId(id) }, { $set: { managed } }))
+        .modifiedCount === 1,
+
+    /**
+     * Managed triggers (all workspaces) that no live automation points at: left over by a crash
+     * between steps of an automation change (ADR-042 reconciler).
+     */
+    managedWithoutOwner: (limit: number) =>
+      Trigger.aggregate<Pick<TriggerDoc, '_id' | 'workspaceId' | 'name' | 'enabled'>>([
+        { $match: { managed: true, deletedAt: null } },
+        {
+          $lookup: {
+            from: 'automations',
+            let: { ws: '$workspaceId', id: '$_id' },
+            pipeline: [
+              {
+                $match: {
+                  $expr: { $and: [{ $eq: ['$workspaceId', '$$ws'] }, { $eq: ['$triggerId', '$$id'] }] },
+                  archivedAt: null,
+                },
+              },
+              { $limit: 1 },
+              { $project: { _id: 1 } },
+            ],
+            as: 'owner',
+          },
+        },
+        { $match: { owner: { $size: 0 } } },
+        { $project: { _id: 1, workspaceId: 1, name: 1, enabled: 1 } },
+        { $limit: limit },
+      ]).option({ crossWorkspace: true } as Record<string, unknown>),
+
+    /** Triggers (all workspaces) whose last run is shown as queued, running or waiting to retry. */
+    withUnfinishedLastRun: (limit: number) =>
+      Trigger.find({
+        lastRunStatus: trusted({ $in: ['queued', 'running', 'retry_scheduled'] }),
+        lastRunId: trusted({ $ne: null }),
+      })
+        .setOptions({ crossWorkspace: true })
+        .select('_id workspaceId lastRunId lastRunStatus')
+        .limit(limit)
+        .lean<Array<Pick<TriggerDoc, '_id' | 'workspaceId' | 'lastRunId' | 'lastRunStatus'>>>(),
   };
 }
 

@@ -148,6 +148,82 @@ Every request Aivanta makes for a user passes one guard (`packages/core`):
   `TRIGGERX_MASTER_KEY_PREVIOUS`, and run `pnpm secrets:rotate` until it reports nothing left to
   rotate; then remove the old key. Rotation covers every encrypted field and is safe to interrupt.
 
+### Agent tasks (OpenCode, local only — ADR-039, ADR-040, ADR-041)
+
+- Only admins can submit an agent task or run one again. Each submission is audited
+  (`agent_task.create`).
+- **What OpenCode receives.** In either runtime: its server password, one model key and its
+  config. Never the database URI, the master key or any other secret.
+- **Which model key.** By default `pnpm opencode:start` reuses the key Aivanta already stores
+  for that provider. A short-lived helper decrypts it and passes it over a Node IPC channel, never
+  through a terminal, file or log, and each handover is audited (`provider.key_shared`). While
+  OpenCode runs, the key sits in its process environment, readable by anything running as your
+  Windows user (as is a key set in `OPENCODE_MODEL_API_KEY`). To keep Aivanta's key away from
+  OpenCode, set a separate `OPENCODE_MODEL_API_KEY`.
+- **Access.** Its server answers only on 127.0.0.1 and only with that password: the start
+  command checks the listening address with the operating system. Log output is masked.
+- **Session rules.** Every session works in the workspace folder with deny-by-default rules:
+  file tools only, no shell, no web, no sub-agents, nothing outside the workspace. Any permission
+  request is refused, and project config in the workspace is ignored, so files the agent writes
+  cannot loosen these rules. These rules are enforced by OpenCode itself.
+- **Results are checked.** A task only completes after the worker reads the named file from the
+  workspace folder and finds the expected text. An existing file at that path fails the task
+  rather than being overwritten.
+- **Folder tasks (ADR-044).** A task whose target is a folder works in that folder only, and the
+  worker enforces the rules on the host, whatever the agent does:
+  - The folder must be inside `OPENCODE_WORKSPACE_DIR`, checked on the real path, so a junction or
+    symlink cannot point the task elsewhere. Only admins can create, run, pause or delete them.
+  - Before the agent starts, the worker copies the folder's files (at most 5,000 files and 200 MB)
+    to `.data/agent-runs/<run>/before/` and records their SHA-256 hashes. The copies are removed
+    after 7 days.
+  - The agent may create and overwrite files in the folder; it has no delete or rename tool.
+  - Every file the agent writes is resolved to its real path. A write outside the folder (also
+    through a link inside it) stops the agent, fails the run and is recorded in the audit log
+    (`agent.outside_write`).
+  - When a run fails, times out or is cancelled, every file it changed is put back from the copy.
+    Files it created are kept and listed in the run log.
+  - `file_changed` checks pass only if the file's hash differs from the copy and it was written
+    during the run.
+  - These checks run after each tool call, so a write outside the folder is detected, not
+    prevented: in the native runtime OpenCode's own rules are what stops it (see below).
+- **Website tasks (ADR-046).** The agent drives a real browser (Playwright MCP). Only admins can
+  create, run, pause or delete them.
+  - **Network:** the browser reaches the network only through a proxy started for that run. It
+    allows the task's website (and its subdomains), plus the saved sign-in's domains.
+    - It applies the same address rules as browser tasks: private or loopback hosts only if an
+      admin allowed them; link-local and cloud-metadata addresses never.
+    - It connects to the address it checked, and refuses everything else: other sites, redirects
+      away, this PC's own services, Chromium's background traffic, and `file:` pages (which
+      Playwright MCP also blocks).
+  - **Isolation:** the browser starts with a clean environment (no OpenCode password, no model
+    keys), the project's Chromium with its sandbox on, an in-memory profile, and no tools offered
+    by web pages.
+  - **Tools:** only 11 browser tools: no JavaScript evaluation, uploads, PDF, extra tabs or file
+    tools.
+  - **Sign-in:** a saved sign-in is decrypted into a file inside the run folder, deleted when the
+    run ends.
+  - **One at a time:** one website run per PC. The run log lists what the proxy blocked.
+- **Native Windows runtime (the default).**
+  - **This is not an isolation boundary.** OpenCode runs as your Windows user, with that user's
+    access to files, programs and the network. The workspace folder and the "file tools only"
+    rules are instructions OpenCode follows, not limits enforced by Windows.
+  - **What breaks them.** A bug in OpenCode, a model that ignores its instructions, or text the
+    agent reads (prompt injection from a file in the workspace) can reach anything your account
+    can reach.
+  - **Mitigations.** OpenCode gets a clean environment, and its home, settings and data live in
+    `.data/opencode`: it does not see your own OpenCode settings or credentials.
+  - **Use it accordingly.** Keep nothing valuable in the workspace folder, keep tasks to what you
+    would let a person do with your account, and stop OpenCode when it is not needed
+    (`pnpm opencode:stop`).
+- **Docker runtime (optional).** The container is the boundary:
+  - non-root, read-only root filesystem, all capabilities dropped, `no-new-privileges`;
+  - CPU, memory and process limits;
+  - no Docker socket, port published only on 127.0.0.1;
+  - one bind mount: the workspace folder, refused if it is a whole drive or overlaps the project.
+
+  The container can still reach the network (it needs the model provider), and anyone who can
+  run `docker inspect` on the machine can read its password and model key.
+
 ### Auditing
 
 Sign-ins (including failures and 2FA), member and role changes, definition changes, runs started
@@ -207,6 +283,16 @@ cells that a spreadsheet would treat as formulas are neutralised.
   `readWrite` role on the Aivanta database only (not `atlasAdmin`, not `readWriteAnyDatabase`).
   Use a separate user for backups if you run `pnpm db:backup` from another machine (`read` is
   enough). Use long random passwords or X.509/AWS IAM authentication, and rotate them.
+  `pnpm db:ping` prints the user's roles and warns about anything beyond `readWrite` on the
+  configured database.
+- **Blocking an unrecognized worker** (`pnpm db:worker-block`, PROGRESS D9): collection rules on
+  `jobs` and `locks` make MongoDB refuse any job claim or lease by a worker whose ID matches the
+  blocked pattern (error 121), and the rule on `workers` (added 2026-12-08) refuses its heartbeat
+  under that ID or that hostname, so it never shows as an online worker. Without options it only shows the state; `-- --apply` adds the rules,
+  `-- --remove` takes them off, and it never replaces rules it did not create. Changing collection
+  rules needs `collMod` (for example `dbAdmin`), which the app's `readWrite` user does not have.
+  This is defence in depth: the real fix is that the worker's credentials no longer work. Backups
+  do not carry these rules, so apply them again after a restore.
 - **TLS** is always on with Atlas (`mongodb+srv://`); never add `tls=false` or
   `tlsAllowInvalidCertificates` to the URI.
 - Turn on Atlas **backups** (cloud backup with point-in-time restore on dedicated tiers) and
@@ -219,6 +305,46 @@ cells that a spreadsheet would treat as formulas are neutralised.
 - The SMTP password is a vault secret. Use a relay account limited to sending.
 - Prefer channels and webhooks that verify the `Idempotency-Key` header; Aivanta may send a
   notification or delivery more than once after a crash (see [RELIABILITY.md](RELIABILITY.md)).
+
+### Incident and remediation (2026-12-05, ADR-043)
+
+Evidence: `.data/security-incident-2026-12-05/evidence.json` (git-ignored; no token hashes, encrypted values or key previews).
+
+**Confirmed by the database records:**
+- **The worker.** `applys-MacBook-Pro.local-23215` (macOS hostname, process 23215, Aivanta 1.0.0) registered on 2026-12-03 07:25 UTC and still heartbeats.
+  - It ran three runs of the "YouTube gaming videos" browser task on 3 December: two test runs at 08:17 and 08:26, and the scheduled run at 09:20 UTC.
+  - On 4 December it processed one after-run step.
+  - It held the alert-evaluator lock until it was blocked on 2026-12-05.
+- **The Mac browser.** On 3 December it signed in four times as the owner's account (Chrome on macOS 10.15.7, through an API on that machine, `127.0.0.1`).
+  - It created the Gemini connection (07:41) and tested it, created the prompt "Summarise YouTube gaming results" (07:44), started two browser-task test runs and updated the connection (08:25).
+  - Its four sessions were still valid.
+- **A client named "claude-code setup script"** created the YouTube trigger at 08:28 and updated it at 09:16 UTC. Which machine it ran on cannot be determined: the API recorded `127.0.0.1`.
+- **The YouTube browser task (08:04 UTC) has no `browser_task.create` audit event**, although the API records one for every browser task it creates. It was written to the database without going through the API.
+- **No secrets, browser sign-ins or publishing accounts are stored** besides the one Gemini key.
+- **Reads are not audited**, so what was read cannot be established. With the connection string (`atlasAdmin`) and the master key, everything in the database was readable.
+- **The master key was shared.** The Gemini key the Mac created decrypts with this PC's master key, so the Mac used the same `TRIGGERX_MASTER_KEY`.
+
+**Context, not proof:** on 3 December at 09:41 UTC the owner pasted into this project's Claude Code session a request that describes the same YouTube prompt and browser task, and fixes for two bugs (browser-task "Retries", sign-in CSRF lockout). The Mac activity may be linked to work done that day; the owner does not recognize the machine.
+
+**Done (2026-12-05):**
+1. **Evidence preserved** before any change.
+2. **Worker blocked** by database validators on `jobs` and `locks`. Since then it has claimed 0 jobs and holds no lock.
+3. **Four Mac sessions revoked** through the app's repository, each audited (`user.session_revoke`). Only the owner's Windows session remains.
+4. **Master key rotated** with `pnpm secrets:rotate`.
+   - The new current key is `k20261205`; the old `k20261202` is kept as `TRIGGERX_MASTER_KEY_PREVIOUS` (needed to restore the 2026-12-05 backup).
+   - 1 secret was re-encrypted. The old key alone no longer decrypts it.
+   - The dev API and worker were restarted onto the new key.
+
+**Recovery.**
+- The backup `.data/backups/aivanta-2026-12-05-before-phase2-safeguards` (38/38 checksums verified) holds one encrypted value, under `k20261202`. Restore it into an empty database with `pnpm db:restore <folder>` while `k20261202` is in `TRIGGERX_MASTER_KEY_PREVIOUS`, then run `pnpm secrets:rotate`.
+- Keep both keys in a password manager. Remove the previous key only when that backup is no longer needed.
+
+**Still needed from the owner:**
+1. Atlas: a new database user with `readWrite` on `aivanta` only, the new connection string in `.env`, then delete the old `atlasAdmin` user. This ends the Mac's database access.
+2. Review Atlas → Network Access, and the Atlas access history for the old user's source addresses.
+3. Replace the Gemini API key in Google AI Studio and on the Providers page.
+4. Change the Aivanta account password: the Mac signed in with it.
+5. When the old database user is deleted, the worker validators can be removed.
 
 ## 4. Backup and restore
 

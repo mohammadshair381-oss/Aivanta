@@ -45,6 +45,8 @@ export interface Job {
   leaseExpiresAt: Date | null;
   cancelRequested: boolean;
   lastError: string | null;
+  /** Times this job was put back after it had ended for good (`revive`); 0 for most jobs. */
+  revivals: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -108,6 +110,14 @@ export interface JobQueue {
   cancel(id: string): Promise<'cancelled' | 'requested' | null>;
   /** Requeue (or dead-letter, when no attempts remain) running jobs whose lease has expired. */
   recoverExpired(): Promise<RecoveredJob[]>;
+  /**
+   * Put a job that ended for good (`failed` or `dead_lettered`) back in the queue: the same job,
+   * same ID, with its attempts reset, ready at `availableAt`, and `revivals` incremented. A
+   * compare-and-set on its status, so concurrent callers revive it once; null for any other job
+   * (queued, running, succeeded, cancelled or unknown). The caller decides which work is worth
+   * another try: only work that is idempotent should be revived.
+   */
+  revive(id: string, availableAt: Date): Promise<Job | null>;
   get(id: string): Promise<Job | null>;
   stats(): Promise<QueueStats>;
   /** Called when jobs may have become ready (change stream). Returns an unsubscribe function. */
@@ -129,10 +139,17 @@ export const JOB_TYPES = {
   run: 'run',
   /** Browser task runs: their own lane with its own concurrency (P9-05). */
   browserRun: 'browser_run',
+  /**
+   * Agent task runs (ADR-042): claimed only by a worker that has the OpenCode agent executor (the
+   * owner's PC), so a hosted worker without OpenCode never takes them.
+   */
+  agentRun: 'agent_run',
   postRun: 'post_run',
   delivery: 'delivery',
   /** Alert and test notifications to webhook and email channels (P11-04). */
   notification: 'notification',
+  /** Publish (or re-check) one social post after approval or at an owner's request. */
+  socialPublish: 'social_publish',
 } as const;
 
 /** Sends one notification; its ID is the notification's, so it is enqueued at most once. */
@@ -148,7 +165,7 @@ export function notificationJob(notification: { id: string; workspaceId: string 
 
 /**
  * The job that executes a run: its ID is the run ID, so enqueueing twice is a no-op. Browser task
- * runs go to the browser lane.
+ * runs go to the browser lane, agent task runs to the agent lane.
  */
 export function runJob(run: {
   id: string;
@@ -160,7 +177,12 @@ export function runJob(run: {
   return {
     id: run.id,
     workspaceId: run.workspaceId,
-    type: run.targetType === 'browser_task' ? JOB_TYPES.browserRun : JOB_TYPES.run,
+    type:
+      run.targetType === 'browser_task'
+        ? JOB_TYPES.browserRun
+        : run.targetType === 'agent_task'
+          ? JOB_TYPES.agentRun
+          : JOB_TYPES.run,
     maxAttempts: run.maxAttempts,
     ...(run.availableAt ? { availableAt: run.availableAt } : {}),
   };

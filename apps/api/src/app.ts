@@ -1,4 +1,4 @@
-import type { ArtifactStore, ResolveHost } from '@aivanta/core';
+import type { ArtifactStore, FacebookPageClient, ResolveHost } from '@aivanta/core';
 import { type Database, type DatabaseReadiness, type Repositories, createReadinessCheck } from '@aivanta/db';
 import type { ProviderAdapter, ProviderConfig } from '@aivanta/providers';
 import cookieParser from 'cookie-parser';
@@ -21,6 +21,11 @@ import { REQUEST_ID_HEADER, assignRequestId } from './middleware/request-id';
 import { accountRoutes } from './modules/account/account.routes';
 import { createAccountService } from './modules/account/account.service';
 import { createAuditLog } from './modules/audit';
+import { agentTasksRoutes } from './modules/agents/agent-tasks.routes';
+import { createAgentTasksService } from './modules/agents/agent-tasks.service';
+import { createTaskPlannerService } from './modules/tasks/planner.service';
+import { tasksRoutes } from './modules/tasks/tasks.routes';
+import { createTasksService } from './modules/tasks/tasks.service';
 import { browserRoutes } from './modules/browser/browser.routes';
 import { createBrowserTasksService } from './modules/browser/browser-tasks.service';
 import { createVaultService } from './modules/browser/vault.service';
@@ -44,6 +49,9 @@ import type { RunEvents } from './modules/triggers/run-events';
 import { createRunsService } from './modules/triggers/runs.service';
 import { triggersRoutes } from './modules/triggers/triggers.routes';
 import { createTriggersService } from './modules/triggers/triggers.service';
+import { automationsRoutes } from './modules/automations/automations.routes';
+import { createAutomationsService } from './modules/automations/automations.service';
+import { createPublishingAccountsService } from './modules/automations/publishing-accounts.service';
 import { webhookRouter } from './modules/triggers/webhook-receiver';
 import { providersRoutes } from './modules/providers/providers.routes';
 import { createProvidersService } from './modules/providers/providers.service';
@@ -68,6 +76,8 @@ export interface AppDependencies {
   random?: () => number;
   /** Provider adapter factory (tests may inject one). */
   createProviderAdapter?: (config: ProviderConfig) => ProviderAdapter;
+  /** The Graph API client for publishing-account checks (tests inject one). */
+  facebook?: FacebookPageClient;
   /** The job queue runs are enqueued on (Phase 8). */
   queue: JobQueue;
   /** Live run updates for server-sent events (Phase 8). */
@@ -168,6 +178,15 @@ export function createApp(deps: AppDependencies): App {
     resolveHost: deps.resolveHost,
   });
   const vaultService = createVaultService({ repos, audit, keyring: config.keyring, store: deps.artifacts });
+  const taskPlanner = createTaskPlannerService({
+    repos,
+    config,
+    audit,
+    providers: providersService,
+    pricing: pricingService,
+    now: deps.now,
+    resolveHost: deps.resolveHost,
+  });
   const routes: AnyRoute[] = [
     ...authRoutes(authService),
     ...accountRoutes(
@@ -185,7 +204,31 @@ export function createApp(deps: AppDependencies): App {
     ...promptsRoutes(promptsService, playgroundService, transferService),
     ...triggersRoutes(triggersService, runsService, deps.runEvents),
     ...browserRoutes(browserTasksService, vaultService),
+    ...agentTasksRoutes(createAgentTasksService({ repos, queue: deps.queue, audit })),
+    ...tasksRoutes(
+      taskPlanner,
+      createTasksService({ repos, audit, triggers: triggersService, planner: taskPlanner, now: deps.now }),
+      { repos, audit },
+    ),
     ...workflowsRoutes(createWorkflowsService({ repos, queue: deps.queue, audit })),
+    ...automationsRoutes(
+      createAutomationsService({
+        repos,
+        config,
+        audit,
+        triggers: triggersService,
+        queue: deps.queue,
+        now: deps.now,
+      }),
+      createPublishingAccountsService({
+        repos,
+        config,
+        audit,
+        now: deps.now,
+        resolveHost: deps.resolveHost,
+        facebook: deps.facebook,
+      }),
+    ),
     ...monitoringRoutes(
       createMonitoringService({
         repos,

@@ -1,4 +1,4 @@
-// Step 5: name the trigger and check every choice before saving.
+// Step 5 (Save): name the trigger and check every choice before saving.
 import type { PromptVariable } from '@aivanta/shared';
 import { type ReactNode, useMemo } from 'react';
 import { type UseFormReturn, useWatch } from 'react-hook-form';
@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { FieldGroup } from '@/components/ui/field';
 import { useTriggers } from '@/lib/api/hooks';
 import { useSchedulePreview } from '@/lib/api/trigger-hooks';
-import { CONCURRENCY_LABELS } from './step-policies';
+import { CONCURRENCY_LABELS, triesSummary } from './step-policies';
 import { TYPE_CHOICES } from './step-when';
 import { type TriggerFormValues, scheduleFromForm } from './trigger-form';
 import type { StepId } from './trigger-wizard';
@@ -51,15 +51,16 @@ export function StepReview({
   const triggers = useTriggers();
   const nameOf = (id: string) => triggers.data?.items.find((t) => t.id === id)?.name ?? 'another trigger';
   const typeLabel = TYPE_CHOICES.find((c) => c.value === values.type)?.label ?? values.type;
+  const scheduled = values.scheduleKind === 'once' ? 'Once' : 'Again and again';
   const mapped = values.inputs.filter((row) => row.source !== 'default');
 
   const when =
     values.type === 'schedule'
-      ? (preview.data?.description ?? 'On a schedule')
+      ? (preview.data?.description ?? scheduled)
       : values.type === 'event'
         ? `After "${nameOf(values.eventSourceId)}" ${values.eventOn === 'success' ? 'succeeds' : values.eventOn === 'failure' ? 'fails' : 'finishes'}`
         : values.type === 'webhook'
-          ? `When its URL is called${values.requireSignature ? ', signed requests only' : ''}`
+          ? `When its web address is called${values.requireSignature ? ', signed requests only' : ''}`
           : typeLabel;
   const after = [
     'Kept in run history',
@@ -77,13 +78,13 @@ export function StepReview({
           name="tagsText"
           label="Tags"
           placeholder="news, daily"
-          description="Comma-separated."
+          description="Optional. Separate tags with commas."
         />
         <SwitchField
           control={control}
           name="enabled"
           label="Turn on now"
-          description="A trigger that is off never fires."
+          description="A trigger that is off never runs"
         />
       </FieldGroup>
       <dl aria-label="Summary" className="divide-y self-start rounded-lg border px-4">
@@ -91,18 +92,18 @@ export function StepReview({
           {when}
         </Row>
         <Row label="What runs" onEdit={() => goTo('target')}>
-          {promptName ?? 'No prompt chosen'}
+          {promptName ?? 'Nothing chosen yet'}
           <span className="text-muted-foreground">
             {values.versionPolicy === 'pinned'
               ? `, pinned to version ${values.pinnedVersion}`
               : ', latest version'}
           </span>
         </Row>
-        <Row label="Inputs" onEdit={() => goTo('inputs')}>
+        <Row label="Details" onEdit={() => goTo('inputs')}>
           {variables && variables.length === 0
-            ? 'The prompt has no variables'
+            ? 'Nothing to fill in'
             : mapped.length === 0
-              ? 'Defaults only'
+              ? 'The default values'
               : mapped.map((row) => (
                   <span key={row.name} className="block">
                     <span className="font-mono text-xs">{row.name}</span>{' '}
@@ -114,10 +115,10 @@ export function StepReview({
                 ))}
         </Row>
         <Row label="If it fails" onEdit={() => goTo('policies')}>
-          {Number(values.maxAttempts) > 1
-            ? `Up to ${values.maxAttempts} attempts, ${values.timeoutSeconds} s each`
-            : `One attempt of up to ${values.timeoutSeconds} s`}
-          <span className="block text-muted-foreground">{CONCURRENCY_LABELS[values.concurrencyPolicy]}</span>
+          {triesSummary(values)}
+          <span className="block text-muted-foreground">
+            If the last run is still going: {CONCURRENCY_LABELS[values.concurrencyPolicy].toLowerCase()}
+          </span>
         </Row>
         <Row label="After a run" onEdit={() => goTo('policies')}>
           {after.join(', ')}

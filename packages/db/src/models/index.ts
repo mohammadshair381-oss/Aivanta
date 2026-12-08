@@ -71,6 +71,14 @@ import {
 import { type RunDoc, runSchema } from './runs';
 import { type LockDoc, type SchedulerStateDoc, lockSchema, schedulerStateSchema } from './scheduler';
 import { type SystemInfo, systemInfoSchema } from './system-info';
+import {
+  type AutomationDoc,
+  type PublishingAccountDoc,
+  type SocialPostDoc,
+  automationSchema,
+  publishingAccountSchema,
+  socialPostSchema,
+} from './social';
 import { type TriggerDoc, triggerSchema } from './triggers';
 
 export * from './browser';
@@ -82,6 +90,7 @@ export * from './providers';
 export * from './execution';
 export * from './runs';
 export * from './scheduler';
+export * from './social';
 export * from './system-info';
 export * from './triggers';
 export * from './workflows';
@@ -121,6 +130,9 @@ export interface Models {
   AlertRule: Model<AlertRuleDoc>;
   NotificationChannel: Model<NotificationChannelDoc>;
   Notification: Model<NotificationDoc>;
+  PublishingAccount: Model<PublishingAccountDoc>;
+  Automation: Model<AutomationDoc>;
+  SocialPost: Model<SocialPostDoc>;
 }
 
 /** Register every model on a connection. Each phase adds its models here. */
@@ -168,5 +180,8 @@ export function registerModels(connection: Connection): Models {
       notificationChannelSchema,
     ),
     Notification: connection.model<NotificationDoc>('Notification', notificationSchema),
+    PublishingAccount: connection.model<PublishingAccountDoc>('PublishingAccount', publishingAccountSchema),
+    Automation: connection.model<AutomationDoc>('Automation', automationSchema),
+    SocialPost: connection.model<SocialPostDoc>('SocialPost', socialPostSchema),
   };
 }

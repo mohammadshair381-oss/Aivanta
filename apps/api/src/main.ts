@@ -8,7 +8,9 @@ import {
   createRepositories,
   ensureIndexes,
   migrations,
+  pendingMigrations,
   runMigrations,
+  startupMigrationPolicy,
 } from '@aivanta/db';
 import { createMongoJobQueue } from '@aivanta/queue';
 import type { Db } from 'mongodb';
@@ -91,10 +93,30 @@ process.on('uncaughtException', (err) => {
 
 try {
   await db.connect();
-  if (env.DB_AUTO_MIGRATE ?? env.NODE_ENV === 'development') {
+  // Migrations change real data: on a real database they run only through
+  // `pnpm db:migrate -- --apply`, after review — never on startup or restart (owner decision
+  // 2026-12-05). DB_AUTO_MIGRATE works only for local test databases (the E2E and soak harnesses).
+  const policy = startupMigrationPolicy({ autoMigrate: env.DB_AUTO_MIGRATE, uri: env.MONGODB_URI });
+  if (policy === 'auto') {
     const result = await runMigrations(db, migrations, logger);
     await ensureIndexes(db);
-    logger.info({ applied: result.applied }, 'database migrations and indexes up to date');
+    logger.info(
+      { applied: result.applied },
+      'database migrations and indexes up to date (local test database)',
+    );
+  } else {
+    if (policy === 'refused') {
+      logger.warn(
+        'DB_AUTO_MIGRATE is ignored for this database: migrations run only through `pnpm db:migrate -- --apply`',
+      );
+    }
+    const pending = await pendingMigrations(db, migrations).catch(() => []);
+    if (pending.length) {
+      logger.warn(
+        { pending },
+        'pending database migrations: review them with `pnpm db:migrate` (a dry run), then apply with `pnpm db:migrate -- --apply`',
+      );
+    }
   }
   const runEvents = createRunEvents({ db, logger });
   const artifacts = createArtifactStoreFromEnv(

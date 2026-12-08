@@ -9,8 +9,9 @@ import {
   type LoginRequest,
   type RegisterRequest,
   type RunStatus,
+  type RunTargetType,
   type UpdateProfileRequest,
-  apiHealthSchema,
+  readinessSchema,
   apiRoutes,
   browserTaskDetailSchema,
   browserTaskListSchema,
@@ -40,7 +41,7 @@ import { setCsrfToken } from './session';
 const LIST_PAGE_SIZE = 100;
 
 export const queryKeys = {
-  health: ['health'] as const,
+  readiness: ['readiness'] as const,
   me: ['me'] as const,
   dashboard: ['dashboard'] as const,
   runs: (filters: RunFilters) => ['runs', filters] as const,
@@ -64,13 +65,14 @@ export const queryKeys = {
 const listPath = (path: string, extra: Record<string, string | undefined> = {}) =>
   withQuery(path, { pageSize: LIST_PAGE_SIZE, ...extra });
 
-export const useApiHealth = () =>
+/** The API's readiness: database reachable, migrations applied, indexes in sync. */
+export const useApiReadiness = () =>
   useQuery({
-    queryKey: queryKeys.health,
+    queryKey: queryKeys.readiness,
     queryFn: async ({ signal }) => {
-      // /health answers 503 with a valid body when degraded, so read it directly.
-      const response = await fetch(new URL('/health', config.VITE_API_URL), { signal });
-      return apiHealthSchema.parse(await response.json());
+      // /ready answers 503 with a valid body when not ready, so read it directly.
+      const response = await fetch(new URL('/ready', config.VITE_API_URL), { signal });
+      return readinessSchema.parse(await response.json());
     },
     refetchInterval: 30_000,
     retry: false,
@@ -95,6 +97,7 @@ export interface RunFilters {
   triggerId?: string;
   /** Only runs whose attempts were all used up by retryable failures. */
   deadLettered?: boolean;
+  targetType?: RunTargetType;
 }
 
 /** `live` reloads on every mount and every 10 s (until run events stream over SSE in Phase 8). */
@@ -108,22 +111,36 @@ export const useRuns = (filters: RunFilters = {}, { live = false }: { live?: boo
           status: filters.status,
           triggerId: filters.triggerId,
           deadLettered: filters.deadLettered === undefined ? undefined : String(filters.deadLettered),
+          targetType: filters.targetType,
         }),
         runListSchema,
         { signal },
       ),
   });
 
+/**
+ * While the run is unfinished it is re-read every 3 s too: some executors (agent tasks) add log
+ * lines without changing the run, so no run event announces them.
+ */
 export const useRun = (id: string) =>
   useQuery({
     queryKey: queryKeys.run(id),
     queryFn: ({ signal }) => apiRequest(apiRoutes.run(id), runDetailSchema, { signal }),
+    refetchInterval: (query) => (unfinished(query.state.data?.status) ? 3_000 : false),
   });
+
+/** A last run in one of these states will still change. */
+const UNFINISHED_RUN = new Set(['queued', 'running', 'retry_scheduled']);
+const unfinished = (status: string | null | undefined) => Boolean(status && UNFINISHED_RUN.has(status));
 
 export const useTriggers = () =>
   useQuery({
     queryKey: queryKeys.triggers,
     queryFn: ({ signal }) => apiRequest(listPath(apiRoutes.triggers), triggerListSchema, { signal }),
+    // Run events refresh the list as runs change (useRunEvents); while a last run is unfinished,
+    // also check every 10 s in case an event was missed (no stream, or a dropped connection).
+    refetchInterval: (query) =>
+      query.state.data?.items.some((t) => unfinished(t.lastRunStatus)) ? 10_000 : false,
   });
 
 export const useTrigger = (id: string | undefined) =>
@@ -131,6 +148,8 @@ export const useTrigger = (id: string | undefined) =>
     queryKey: queryKeys.trigger(id ?? ''),
     queryFn: ({ signal }) => apiRequest(apiRoutes.trigger(id as string), triggerDetailSchema, { signal }),
     enabled: Boolean(id),
+    // Like the list: run events refresh it; while its last run is unfinished, also every 10 s.
+    refetchInterval: (query) => (unfinished(query.state.data?.lastRunStatus) ? 10_000 : false),
   });
 
 export const usePrompts = () =>

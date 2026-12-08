@@ -58,7 +58,7 @@ export function BrowserTasksPage() {
   return (
     <>
       <PageHeader
-        title="Browser Tasks"
+        title="Browser tasks"
         description="Automate a real browser: navigate, fill forms, extract data and take screenshots."
         actions={
           <Button asChild>

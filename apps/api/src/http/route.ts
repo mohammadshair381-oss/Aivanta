@@ -121,8 +121,9 @@ export function mountRoutes(router: Router, routes: readonly AnyRoute[], deps: M
           throw new ForbiddenError();
         }
       }
-      // 2. CSRF (origin check always; synchronizer token for cookie-authenticated callers)
-      if (isStateChanging(route.method)) deps.csrf(req);
+      // 2. CSRF (origin check always; synchronizer token for cookie-authenticated callers, except on
+      // public routes: sign-in must work while the browser still holds an old session cookie)
+      if (isStateChanging(route.method)) deps.csrf(req, { sessionToken: route.access !== 'public' });
       // 3. Validation
       const params = parse(route.params, req.params, 'params');
       const query = parse(route.query, req.query, 'query');

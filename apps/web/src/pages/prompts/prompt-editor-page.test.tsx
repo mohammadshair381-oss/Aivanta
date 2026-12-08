@@ -16,7 +16,8 @@ const renderEditor = (path: string) =>
   );
 
 /** CodeMirror's content element, by its accessible name. */
-const editorBox = (name: string) => screen.findByRole('textbox', { name });
+// The code editor is loaded on demand; its first load can be slow while the whole suite runs.
+const editorBox = (name: string) => screen.findByRole('textbox', { name }, { timeout: 12_000 });
 
 describe('prompt form model', () => {
   it('round-trips a snapshot and validates text fields', () => {

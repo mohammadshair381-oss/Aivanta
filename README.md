@@ -70,7 +70,7 @@ pnpm dev          # web + api + worker
 - API reference (development only): http://localhost:4000/docs
 - Worker health (local only): http://127.0.0.1:4100/health
 
-In development the API applies database migrations and indexes at startup (`DB_AUTO_MIGRATE`); production deployments run `pnpm db:migrate` and `pnpm db:indexes` explicitly.
+The API never migrates a real database on startup or restart (ADR-043). `pnpm db:migrate` shows what pending migrations would change (a dry run that writes nothing); after reviewing it and taking a backup (`pnpm db:backup`), apply with `pnpm db:migrate -- --apply`, then `pnpm db:indexes`. `DB_AUTO_MIGRATE=true` works only for local test databases (the E2E and soak harnesses).
 
 Webhook triggers receive requests at `<PUBLIC_API_URL>/hooks/<token>`. Set `PUBLIC_API_URL` in `.env` to the address other systems use to reach the API (default `http://localhost:4000`). Related limits: `WEBHOOK_MAX_BODY_KB` (default 256), `WEBHOOK_RATE_LIMIT_PER_MINUTE` per webhook URL (default 60) and `SCHEDULE_MIN_INTERVAL_SECONDS` (default 30).
 
@@ -79,6 +79,47 @@ Schedules fire from the worker: one worker at a time is the scheduler leader (ot
 Runs execute on the worker: each worker claims up to `WORKER_CONCURRENCY` jobs from the MongoDB job queue, retries failures by the trigger's policy and recovers runs from workers that stopped. The worker reads the same `TRIGGERX_MASTER_KEY` from `.env`, so it can use stored provider keys. Run as many workers as you like; for a single long-running worker, `pnpm worker:supervise` restarts it after a crash and recycles it when memory grows. What Aivanta guarantees (and what it does not) is described in [docs/RELIABILITY.md](docs/RELIABILITY.md).
 
 Browser tasks (**Browser Tasks** in the dashboard) run headless Chromium on the worker. Install it once with `pnpm browsers:install` (it goes into `.cache/ms-playwright` inside the project; nothing is installed system-wide). Each task gets an isolated browser context; requests are limited to the task's allowed sites and pass the SSRF guard, so private and local addresses are refused unless an admin lists the host under **Settings → Network** (cloud-metadata and link-local addresses are always refused, including through redirects). Steps can use stored secrets as `{{ secrets.NAME }}` (**Settings → Secrets**; values are encrypted and masked in run records) and a saved sign-in (**Settings → Browser sessions**): import a Playwright storage-state JSON there, or sign in by hand in a local window with `pnpm browser:capture-session -- --name "Shop admin" --url https://example.com/login`. Screenshots and HTML snapshots are kept in `ARTIFACTS_DIR` (default `.data/artifacts`, the same folder for API and worker) or, with `ARTIFACTS_STORE=s3`, in a private S3-compatible bucket shared by API and worker; either way they are only served to signed-in members, and retention removes them with the run payloads.
+
+### Agent tasks (OpenCode, local only)
+
+**Agent tasks** in the dashboard (admins) hand a plain-language instruction to [OpenCode](https://opencode.ai), an AI agent that does the work with its own file tools in one workspace folder. Each task is a run: queued → running → **Completed** (succeeded), failed, timed out or cancelled. Every tool the agent uses appears in the run's log while it works.
+
+A task only completes when Aivanta has checked the result itself. Name a file under **Check the result** and the worker reads it from the workspace folder after OpenCode finishes; the task fails if the file is missing or the text differs. If that file already exists before the task starts, the task fails rather than overwrite it. Without a file to check, the agent must at least have used its tools. Each task makes paid calls to the model provider.
+
+**Native Windows runtime (default, no Docker).** `pnpm opencode:start` starts the installed OpenCode (2.4.x) on `127.0.0.1` only, protected by its server password, working in `OPENCODE_WORKSPACE_DIR`.
+- It gets a clean environment: its password, one model key and its config (the model, plus rules that allow only file tools: no shell commands, no web, nothing outside the workspace). It never gets the database URI or the master key.
+- Its home, settings, data and log live in `.data/opencode` in this project, so it does not use your own OpenCode settings or write to your user profile.
+- **This is not a security boundary.** OpenCode runs as your Windows user, and the workspace and the rules are enforced by OpenCode itself, not by Windows. Use a workspace folder with nothing valuable in it, and only give tasks you would let a person do with your account. See docs/SECURITY.md.
+
+Setup (once):
+
+1. Install OpenCode 2.4.x, if it isn't already: `npm install -g @opencode/cli@2.4.2`.
+2. Create the workspace folder, e.g. `D:\Aivanta-OpenCode-Test`. It must be outside this project folder.
+3. Add to the root `.env`, with no quotes and no comments on the lines:
+   ```
+   OPENCODE_RUNTIME=native
+   OPENCODE_URL=http://127.0.0.1:4096
+   OPENCODE_SERVER_PASSWORD=<at least 16 random characters>
+   OPENCODE_WORKSPACE_DIR=D:\Aivanta-OpenCode-Test
+   OPENCODE_MODEL=google/gemini-3.5-flash-lite
+   ```
+   Supported providers are `google`, `openai`, `anthropic` and `openrouter`. **The model key:** OpenCode reuses the key of your Aivanta connection for that provider (Providers page; for `google/…` models, your Gemini connection). If you have several connections of that type, name one with `OPENCODE_PROVIDER_CONNECTION=<name>`. To give OpenCode a separate key instead, add `OPENCODE_MODEL_API_KEY=<key>`. The worker pins every task to `OPENCODE_MODEL`, and the run's log shows the model that answered.
+4. Start OpenCode with `pnpm opencode:start`. Manage it with `pnpm opencode:status` (process, password check, listening address), `pnpm opencode:logs` (secrets masked) and `pnpm opencode:stop`. After changing the `OPENCODE_*` settings, stop and start it again.
+5. Run `pnpm dev`, or restart the worker, so it picks up the `OPENCODE_*` settings.
+
+**Docker runtime (optional).** Set `OPENCODE_RUNTIME=docker` to run OpenCode in its own container instead.
+- It needs Docker Desktop.
+- The container is non-root and read-only, with all capabilities dropped, CPU, memory and process limits, a loopback-only port, and only the workspace mounted at `/workspace`.
+- `pnpm opencode:build` builds the image (`deploy/opencode/Dockerfile`); the other commands are the same as for the native runtime.
+
+Acceptance test: open **Agent tasks**, enter the instruction *"Create a folder named Aivanta-Test inside /workspace. Inside it, create a file named hello.txt containing exactly: Hello from OpenCode! Read the file back and verify its contents."*, set **File in the workspace** to `Aivanta-Test/hello.txt` and **Exact text** to `Hello from OpenCode!`, then **Run task**. The run page shows:
+- "Task accepted"
+- "OpenCode execution started" with the model
+- the tools OpenCode used, and "Model used: …"
+- "Verified by Aivanta: …"
+- the status **Completed**
+
+`D:\Aivanta-OpenCode-Test\Aivanta-Test\hello.txt` then contains `Hello from OpenCode!`. To run the test again, move or delete that folder first; existing files are never overwritten. Without a usable model the task fails with OpenCode's own reason, e.g. `provider.no-route: No model is available …`.
 
 Workflows (**Workflows** in the dashboard) chain steps on a canvas: prompts, browser tasks, HTTP requests, conditions and switches, loops over lists, parallel paths and joins, delays, variables and notifications (webhook, or email through the SMTP server an admin sets under **Settings → Email**). Start blank, from one of the starter templates, or import an exported JSON file. A test run takes sample input, and the run page draws the workflow with each step's status, input and output. Steps are saved as they finish, so a run that a stopped worker leaves behind continues on another worker from the last finished step (see [docs/RELIABILITY.md](docs/RELIABILITY.md)); long delays wait without keeping a worker busy. Triggers can run workflows like prompts and browser tasks.
 
@@ -121,6 +162,7 @@ On managed platforms: the dashboard on Vercel (`apps/web/vercel.json`), the API 
 | `pnpm screenshots` | Regenerate the UI review screenshots in `docs/screenshots/` |
 | `pnpm worker:supervise` | Run the worker under a supervisor: restart after crashes (with backoff), recycle above `SUPERVISOR_MAX_RSS_MB` (default 512). Installs no OS service |
 | `pnpm browsers:install` | Download Chromium for browser tasks into `.cache/ms-playwright` (project-local) |
+| `pnpm opencode:start` / `opencode:stop` / `opencode:status` / `opencode:logs` / `opencode:build` | The OpenCode runtime for agent tasks: native on Windows by default, or Docker with `OPENCODE_RUNTIME=docker` (see Agent tasks) |
 | `pnpm browser:capture-session -- --name <name> --url <login page>` | Sign in by hand in a local browser window and save the session (encrypted) for browser tasks |
 | `pnpm soak` | Soak test: API + 3 workers on an in-memory database with the Mock provider and injected worker kills for `SOAK_MINUTES` (default 60); writes `docs/reports/phase-8-soak.md` |
 | `pnpm soak:final` | The release soak: production builds, every trigger type plus browser and workflow runs, worker kills, 4 hours by default; writes `docs/reports/final-soak.md` (run `pnpm build` first) |
@@ -131,6 +173,7 @@ On managed platforms: the dashboard on Vercel (`apps/web/vercel.json`), the API 
 | `pnpm check:boundaries` | Verify apps never import each other |
 | `pnpm db:ping` / `db:migrate` / `db:indexes` | Database maintenance against the configured database |
 | `pnpm db:backup [folder]` | Export every collection (Extended JSON, with indexes and checksums) and the artifacts folder into `.data/backups/` or the given folder. Read-only on the database |
+| `pnpm db:worker-block` | Show (or with `-- --apply` / `-- --remove`, add or remove) the rules that block an unrecognized worker; see docs/SECURITY.md |
 | `pnpm db:restore <folder>` | Restore a backup into an **empty** database (it never overwrites or drops data) and verify every checksum |
 | `pnpm secrets:scan` | Scan the repository for credentials and committed `.env` files (also part of `pnpm verify`) |
 | `pnpm secrets:generate-key` | Print a new master key for `TRIGGERX_MASTER_KEY` |
@@ -148,6 +191,7 @@ The first `pnpm test` run downloads the MongoDB 8.0 test binary (~770 MB) into `
 - [docs/REBRAND.md](docs/REBRAND.md) — the TriggerX → Aivanta rename: identifiers kept for compatibility and upgrade notes
 - [docs/SECURITY.md](docs/SECURITY.md) — threat model, controls, API tokens, secure configuration, backup and restore
 - [docs/USER_GUIDE.md](docs/USER_GUIDE.md), [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), [docs/OPERATIONS.md](docs/OPERATIONS.md) — using, deploying and running Aivanta
+- [docs/AUTOMATION_GUIDE.md](docs/AUTOMATION_GUIDE.md) — how to automate a task: where to put what (files vs dashboard), how, and why, with worked examples
 - [docs/VERCEL_RENDER_DEPLOYMENT.md](docs/VERCEL_RENDER_DEPLOYMENT.md) — hosted setup: Vercel (dashboard), Render (API and worker), MongoDB Atlas, S3-compatible artifact storage
 - [docs/api/openapi.json](docs/api/openapi.json) — the REST API reference
 - [docs/reports/](docs/reports/) — soak, performance and QA reports

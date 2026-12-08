@@ -11,3 +11,8 @@ export * from './schedule-doc';
 export * from './targets';
 export * from './readiness';
 export * from './backup';
+export * from './provider-key';
+export * from './adoption';
+export * from './migration-policy';
+export * from './worker-block';
+export * from './access';

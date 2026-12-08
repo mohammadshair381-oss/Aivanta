@@ -8,6 +8,20 @@ import {
 } from '@aivanta/core';
 import { z } from 'zod';
 
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
+
+/** The OpenCode server: on this machine (plain HTTP stays on loopback) or anywhere over HTTPS. */
+const openCodeUrl = z
+  .url()
+  .refine(
+    (value) => {
+      const url = new URL(value);
+      return url.protocol === 'https:' || (url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname));
+    },
+    { message: 'must be http://127.0.0.1:<port> (the local container) or an https:// address' },
+  )
+  .transform((value) => value.replace(/\/+$/, ''));
+
 const masterKey = z.string().refine(
   (value) => {
     try {
@@ -59,6 +73,8 @@ export const workerEnvSchema = z
     MAX_CHAIN_DEPTH: z.coerce.number().int().min(1).max(50).default(5),
     /** Browser task runs at the same time on this worker (P9-05); 0 turns browser runs off here. */
     BROWSER_CONCURRENCY: z.coerce.number().int().min(0).max(16).default(2),
+    /** "false" opens a visible Chromium window, for local development only (servers have no display). */
+    BROWSER_HEADLESS: envHelpers.boolean(true),
     BROWSER_RECYCLE_AFTER_RUNS: z.coerce.number().int().min(1).max(10_000).default(50),
     BROWSER_MAX_HEAP_MB: z.coerce.number().int().min(64).max(8_192).default(512),
     /** Screenshots and HTML snapshots: the same store as the API (ARTIFACTS_STORE, ARTIFACTS_DIR, ARTIFACTS_S3_*). */
@@ -66,6 +82,30 @@ export const workerEnvSchema = z
     /** Alert rule evaluation (P11-03): one worker at a time evaluates, under a lease. */
     ALERTS_ENABLED: envHelpers.boolean(true),
     ALERT_EVALUATION_INTERVAL_MS: z.coerce.number().int().min(5_000).max(3_600_000).default(60_000),
+    /**
+     * Agent tasks (ADR-039): the OpenCode server started by `pnpm opencode:start`. Unset: agent
+     * tasks fail with a clear message on this worker. The password is OpenCode's server password
+     * (HTTP Basic, user "opencode"); the workspace is the host folder mounted into its container,
+     * which the worker reads to verify a task's result independently of the agent.
+     */
+    OPENCODE_URL: openCodeUrl.optional(),
+    OPENCODE_SERVER_PASSWORD: z.string().min(16, 'must be at least 16 characters').optional(),
+    OPENCODE_WORKSPACE_DIR: z.string().min(1).optional(),
+    /**
+     * The model agent tasks use (`<provider>/<model>`, the same value `pnpm opencode:start` checks):
+     * every session is pinned to it (ADR-041). Unset: OpenCode's own default model.
+     */
+    OPENCODE_MODEL: z
+      .string()
+      .regex(/^[a-z0-9-]+\/\S+$/, 'must be <provider>/<model>, e.g. google/gemini-3.5-flash-lite')
+      .optional(),
+    /** Where OpenCode runs (ADR-040): natively on this machine (default), or in its Docker container. */
+    OPENCODE_RUNTIME: z.enum(['native', 'docker']).default('native'),
+    /** Docker runtime only: the workspace folder as the agent sees it inside the container. */
+    OPENCODE_CONTAINER_WORKSPACE: z
+      .string()
+      .regex(/^\/[A-Za-z0-9._/-]*$/, 'must be an absolute Linux path, e.g. /workspace')
+      .default('/workspace'),
     /** Bearer token for GET /metrics on the health port; without it /metrics relies on the localhost binding. */
     WORKER_METRICS_TOKEN: z.string().min(24, 'must be at least 24 characters').optional(),
     /** Same keys as apps/api: needed to decrypt stored provider API keys. The TRIGGERX_ prefix keeps the TriggerX name for compatibility (docs/REBRAND.md). */
@@ -91,6 +131,12 @@ export const workerEnvSchema = z
       });
     }
     checkArtifactStorageEnv(env, ctx);
+    if (env.OPENCODE_URL) {
+      for (const key of ['OPENCODE_SERVER_PASSWORD', 'OPENCODE_WORKSPACE_DIR'] as const) {
+        if (!env[key])
+          ctx.addIssue({ code: 'custom', path: [key], message: 'is required when OPENCODE_URL is set' });
+      }
+    }
   });
 
 export type WorkerEnv = z.infer<typeof workerEnvSchema> & { WORKER_ID: string };

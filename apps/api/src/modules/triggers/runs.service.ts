@@ -6,7 +6,7 @@ import { type JobQueue, runJob } from '@aivanta/queue';
 import type { Types } from 'mongoose';
 import type { RunDetail, RunListQuery, RunSummary, TriggerType } from '@aivanta/shared';
 import type { Request } from 'express';
-import { ConflictError, NotFoundError } from '../../errors';
+import { ConflictError, ForbiddenError, NotFoundError } from '../../errors';
 import type { AuthContext } from '../../http/auth-context';
 import type { AuditLog } from '../audit';
 import { toRunDetail, toRunSummary } from './mapping';
@@ -67,6 +67,7 @@ export function createRunsService({ repos, queue, audit, now = () => new Date() 
         status: query.status,
         triggerId: query.triggerId,
         deadLettered: query.deadLettered === undefined ? undefined : query.deadLettered === 'true',
+        targetType: query.targetType,
         page: query.page,
         pageSize: query.pageSize,
       });
@@ -89,6 +90,16 @@ export function createRunsService({ repos, queue, audit, now = () => new Date() 
     /** Run the same target again with the same input, as a new run. */
     async rerun(auth: AuthContext, id: string, req: Request): Promise<RunDetail> {
       const source = await load(auth, id);
+      // Agent tasks start an autonomous agent, which only admins may do (ADR-039).
+      if (source.target.type === 'agent_task' && auth.role !== 'admin') {
+        throw new ForbiddenError('Only admins can run an agent task again');
+      }
+      // A Facebook run published a post: running it again would publish a second one (ADR-042).
+      if (source.target.type === 'social_post') {
+        throw new ConflictError(
+          'Running this again would publish the post a second time. Use "Post now" on the automation instead.',
+        );
+      }
       if (source.payloadsPurgedAt) {
         throw new ConflictError('The input of this run was removed by retention, so it cannot be run again');
       }
@@ -110,6 +121,8 @@ export function createRunsService({ repos, queue, audit, now = () => new Date() 
         outputActions: source.outputActions,
         createdBy: null,
       });
+      // The re-run becomes its trigger's last run, like any other run of the trigger.
+      if (run.triggerId) await repos.triggers.syncLastRun(ctx(auth), run.triggerId, run, { firedAt: now() });
       await queue.enqueue(
         runJob({
           id: run._id.toString(),

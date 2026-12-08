@@ -47,7 +47,10 @@ export const DEFAULT_SCHEDULER_CONFIG: Omit<SchedulerConfig, 'workerId'> = {
 export interface SchedulerDependencies {
   config: SchedulerConfig;
   db: Database;
-  repos: Pick<Repositories, 'prompts' | 'browserTasks' | 'workflows' | 'runs' | 'leases' | 'scheduler'>;
+  repos: Pick<
+    Repositories,
+    'prompts' | 'browserTasks' | 'workflows' | 'automations' | 'runs' | 'leases' | 'scheduler' | 'triggers'
+  >;
   logger: Logger;
   now?: () => Date;
   random?: () => number;
@@ -146,11 +149,9 @@ export function createScheduler(deps: SchedulerDependencies): Scheduler {
       },
       inc: { firedCount: built.fired, misfireCount: plan.misfireCount },
     };
-    if (built.fired > 0) {
-      change.set.lastFiredAt = plan.fire.at(-1) ?? null;
-      change.set.lastRunStatus = 'queued';
-      change.set.lastScheduleError = null;
-    }
+    // The trigger's last run (fired time and status) is copied from the newest created run by
+    // `syncLastRun`, like for every other way a run starts.
+    if (built.fired > 0) change.set.lastScheduleError = null;
     if (built.error) change.set.lastScheduleError = built.error;
     if (plan.lastMisfireAt) change.set.lastMisfireAt = plan.lastMisfireAt;
     if (plan.exhausted) {
@@ -202,6 +203,8 @@ export function createScheduler(deps: SchedulerDependencies): Scheduler {
           created.length = 0;
           for (const run of built.runs)
             created.push((await repos.runs.createQueued(built.ctx, run, session)).run);
+          const newest = created.at(-1);
+          if (newest) await repos.triggers.syncLastRun(built.ctx, trigger._id, newest, { session });
           // A crash here aborts the transaction: nothing of this slot is committed.
           await deps.afterRunsCreated?.(trigger);
         });
@@ -215,6 +218,8 @@ export function createScheduler(deps: SchedulerDependencies): Scheduler {
       if (!(await repos.leases.holds(SCHEDULER_LEASE, config.workerId, token, now())))
         throw new DeposedError();
       for (const run of built.runs) created.push((await repos.runs.createQueued(built.ctx, run)).run);
+      const newest = created.at(-1);
+      if (newest) await repos.triggers.syncLastRun(built.ctx, trigger._id, newest);
       await deps.afterRunsCreated?.(trigger);
       if (!(await repos.scheduler.advance(trigger, token, change))) return null;
     }

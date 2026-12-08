@@ -1,6 +1,6 @@
 // The variables of what a trigger runs: a prompt version (the latest, or the pinned one), a
 // browser task or a workflow (their latest inputs).
-import type { PromptVariable } from '@aivanta/shared';
+import type { PromptVariable, TargetType } from '@aivanta/shared';
 import { useBrowserTask, usePrompt, useWorkflow } from '@/lib/api/hooks';
 import { usePromptVersion } from '@/lib/api/prompt-hooks';
 
@@ -16,8 +16,12 @@ export function useTargetVariables(
   targetId: string,
   versionPolicy: 'latest' | 'pinned',
   pinned: string,
-  targetType: 'prompt' | 'browser_task' | 'workflow' = 'prompt',
+  type: TargetType = 'prompt',
 ) {
+  // An automation takes no input: nothing is loaded for it.
+  const isAutomation = type === 'social_post';
+  const targetType = isAutomation ? 'prompt' : type;
+  targetId = isAutomation ? '' : targetId;
   const isPrompt = targetType === 'prompt';
   const prompt = usePrompt(isPrompt && targetId ? targetId : undefined);
   const task = useBrowserTask(targetType === 'browser_task' && targetId ? targetId : undefined);
@@ -25,11 +29,13 @@ export function useTargetVariables(
   const other = targetType === 'workflow' ? workflow : task;
   const version = isPrompt && versionPolicy === 'pinned' && pinned ? Number(pinned) : null;
   const pinnedVersion = usePromptVersion(targetId, isPrompt && targetId ? version : null);
-  const variables: PromptVariable[] | undefined = isPrompt
-    ? version === null
-      ? prompt.data?.variables
-      : pinnedVersion.data?.snapshot.variables
-    : other.data?.variables;
+  const variables: PromptVariable[] | undefined = isAutomation
+    ? []
+    : isPrompt
+      ? version === null
+        ? prompt.data?.variables
+        : pinnedVersion.data?.snapshot.variables
+      : other.data?.variables;
   const source = isPrompt ? prompt.data : other.data;
   return {
     prompt: source as TargetSummary | undefined,

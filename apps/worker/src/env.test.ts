@@ -82,6 +82,49 @@ describe('worker configuration (P12-01)', () => {
     expect([...listed].filter((k) => k && !known.has(k))).toEqual([]);
   });
 
+  it('runs Chromium headless unless BROWSER_HEADLESS is "false"', () => {
+    const base = { MONGODB_URI: 'mongodb://127.0.0.1:27017' };
+    expect(loadWorkerEnv(base).BROWSER_HEADLESS).toBe(true);
+    expect(loadWorkerEnv({ ...base, BROWSER_HEADLESS: 'false' }).BROWSER_HEADLESS).toBe(false);
+    expect(loadWorkerEnv({ ...base, BROWSER_HEADLESS: 'true' }).BROWSER_HEADLESS).toBe(true);
+    expect(() => loadWorkerEnv({ ...base, BROWSER_HEADLESS: 'sometimes' })).toThrow(/BROWSER_HEADLESS/);
+  });
+
+  it('turns agent tasks on only with a complete, local OpenCode setting (ADR-039)', () => {
+    const base = { MONGODB_URI: 'mongodb://127.0.0.1:27017' };
+    expect(loadWorkerEnv(base).OPENCODE_URL).toBeUndefined();
+    const on = {
+      ...base,
+      OPENCODE_URL: 'http://127.0.0.1:4096/',
+      OPENCODE_SERVER_PASSWORD: 'a-long-enough-password',
+      OPENCODE_WORKSPACE_DIR: 'D:\\Aivanta-OpenCode-Test',
+    };
+    expect(loadWorkerEnv(on)).toMatchObject({
+      OPENCODE_URL: 'http://127.0.0.1:4096',
+      OPENCODE_CONTAINER_WORKSPACE: '/workspace',
+    });
+    expect(() => loadWorkerEnv({ ...on, OPENCODE_SERVER_PASSWORD: undefined })).toThrow(
+      /OPENCODE_SERVER_PASSWORD/,
+    );
+    expect(() => loadWorkerEnv({ ...on, OPENCODE_WORKSPACE_DIR: undefined })).toThrow(
+      /OPENCODE_WORKSPACE_DIR/,
+    );
+    expect(() => loadWorkerEnv({ ...on, OPENCODE_SERVER_PASSWORD: 'short' })).toThrow(/at least 16/);
+    expect(loadWorkerEnv({ ...on, OPENCODE_MODEL: 'google/gemini-3.5-flash-lite' }).OPENCODE_MODEL).toBe(
+      'google/gemini-3.5-flash-lite',
+    );
+    expect(() => loadWorkerEnv({ ...on, OPENCODE_MODEL: 'gemini-3.5-flash-lite' })).toThrow(
+      /<provider>\/<model>/,
+    );
+    // The password travels in plain HTTP only on this machine.
+    expect(() => loadWorkerEnv({ ...on, OPENCODE_URL: 'http://agents.example.com:4096' })).toThrow(
+      /OPENCODE_URL/,
+    );
+    expect(loadWorkerEnv({ ...on, OPENCODE_URL: 'https://agents.example.com' }).OPENCODE_URL).toBe(
+      'https://agents.example.com',
+    );
+  });
+
   it('stores artifacts locally by default and validates the S3 settings', () => {
     const base = { MONGODB_URI: 'mongodb://127.0.0.1:27017' };
     expect(loadWorkerEnv(base).ARTIFACTS_STORE).toBe('local');

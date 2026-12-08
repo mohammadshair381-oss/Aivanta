@@ -1,5 +1,5 @@
 // /triggers/new and /triggers/:id/edit: the wizard, for editors and admins.
-import { Link, useParams } from 'react-router';
+import { Link, Navigate, useParams } from 'react-router';
 import { PageHeader } from '@/components/common/page-header';
 import { EmptyState, ErrorState, PageSkeleton } from '@/components/common/states';
 import { Button } from '@/components/ui/button';
@@ -40,6 +40,10 @@ export function TriggerWizardPage() {
     );
   }
   if (triggerId && isPending) return <PageSkeleton />;
+  // An automation's trigger is edited with the automation (its schedule and settings live there).
+  if (trigger?.target.type === 'social_post') {
+    return <Navigate to={`/automations/${trigger.target.id}/edit`} replace />;
+  }
 
   return (
     <>

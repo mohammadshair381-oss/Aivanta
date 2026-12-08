@@ -10,11 +10,12 @@ import {
   parseEnv,
 } from '@aivanta/core';
 import { z } from 'zod';
+import { type AccessReport, readAccess } from '../access';
 import type { DbConfigInput } from '../config';
 import { createDatabase } from '../connection';
 import { type IndexReport, ensureIndexes } from '../indexes';
 import type { DbLogger } from '../logger';
-import { type MigrationResult, migrations, runMigrations } from '../migrations';
+import { type MigrationResult, dryRunMigrations, migrations, runMigrations } from '../migrations';
 import { type RotationReport, rotateSecrets } from '../secrets';
 
 const cliEnvSchema = z.object({
@@ -68,6 +69,8 @@ export interface PingOutcome {
   dbName: string;
   latencyMs: number;
   serverVersion: string | null;
+  /** The database user's roles, and whether they are only what the app needs. */
+  access: AccessReport;
 }
 
 export async function runPing(config: DbConfigInput, logger: DbLogger = consoleLogger): Promise<PingOutcome> {
@@ -76,7 +79,10 @@ export async function runPing(config: DbConfigInput, logger: DbLogger = consoleL
     await db.connect();
     const { latencyMs } = await db.ping();
     const { version } = await db.serverInfo();
-    return { host: db.host, dbName: db.config.dbName, latencyMs, serverVersion: version };
+    const native = db.connection.db;
+    if (!native) throw new Error('Database is not connected');
+    const access = await readAccess(native, db.config.dbName);
+    return { host: db.host, dbName: db.config.dbName, latencyMs, serverVersion: version, access };
   } finally {
     await db.disconnect();
   }
@@ -91,6 +97,16 @@ export async function runEnsureIndexes(
   try {
     await db.connect();
     return await ensureIndexes(db, options);
+  } finally {
+    await db.disconnect();
+  }
+}
+
+export async function runMigrateDryRun(config: DbConfigInput, logger: DbLogger = consoleLogger) {
+  const db = createDatabase(config, logger);
+  try {
+    await db.connect();
+    return await dryRunMigrations(db, migrations, logger);
   } finally {
     await db.disconnect();
   }
