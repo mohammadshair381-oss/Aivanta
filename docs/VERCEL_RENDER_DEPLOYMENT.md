@@ -13,9 +13,18 @@ This guide is for the person who sets up a hosted Aivanta installation with:
 For one server with Docker Compose or PM2 instead, see [DEPLOYMENT.md](DEPLOYMENT.md).
 
 **Before you start.** Every step below creates accounts or paid resources with Vercel, Render, MongoDB
-Atlas, a domain registrar and a storage provider. Render and Vercel deploy from a Git repository, so
-the code must be pushed to GitHub (or GitLab/Bitbucket) first. None of this has been done; each step
-is yours to approve. Nothing here is verified against the real services until you complete §8.
+Atlas, a domain registrar and a storage provider. Render and Vercel deploy from the GitHub repository
+(branch `main`). None of the accounts or services has been created; each step is yours to approve.
+Nothing here is verified against the real services until you complete §8.
+
+**Readiness on 2026-12-08** (local checks only, no real service):
+- The builds work, and a production-mode run of the built API and worker passed.
+- The CI fix and the dependency-audit fix are in the working tree, not pushed yet.
+- The 2026-12-08 four-hour soak is reported as **failed**
+  ([reports/final-soak.md](reports/final-soak.md)): 3 attempts were lost on live workers, and no
+  run was lost, stuck or duplicated.
+
+Details and open items: [PROGRESS.md](PROGRESS.md), "Deployment readiness review".
 
 ---
 
@@ -66,6 +75,34 @@ Steps:
    (URL-encode special characters in the password). This is `MONGODB_URI`. Do not add a database
    name to it; `MONGODB_DB_NAME` sets that.
 5. Keep the URI out of files, tickets and chat. You will paste it into Render once (§4).
+
+### 2.1 Using an existing database instead (for example `aivanta` on `aivanta-cluster`)
+
+The hosted services can also use a database that already holds data. Then:
+
+- **`TRIGGERX_MASTER_KEY` must be the key that database's secrets were encrypted with.** Do not
+  generate a new one (§7 step 4). Provider API keys, saved secrets, browser sign-ins and Facebook
+  Page tokens are stored encrypted; with a different key they cannot be read, and runs that need
+  them fail. Copy the current key (and `TRIGGERX_MASTER_KEY_PREVIOUS`, if set) from where it is
+  kept now into the Render group.
+- **Migrations.** Check first with `pnpm db:migrate` (a dry run that writes nothing). On
+  2026-12-08 `aivanta` had no pending migrations. The pre-deploy command applies any that are
+  pending on every deploy (§4.4).
+- **Database user.** Give Render its own user with **readWrite** on that database only. Do not
+  reuse a user with `atlasAdmin` or other admin roles.
+- **The unrecognized-worker block** (`pnpm db:worker-block`, ADR-045) lives in that database's
+  collection rules, so the hosted services inherit it unchanged. It refuses only IDs and
+  hostnames starting with `applys-MacBook-Pro.local`; Render's worker (container hostname plus
+  process ID) is not affected. A new, empty production database does not have the block; add it
+  there with `pnpm db:worker-block -- --apply` (needs a user with `dbAdmin`), and re-apply after
+  any restore.
+- **Network Access** must allow Render's outbound addresses (step 3) in addition to whatever is
+  allowed now. Remove `0.0.0.0/0` if it is present.
+- **Other workers on the same database** (for example your own PC running `pnpm worker:supervise`)
+  share the work with Render's worker. That is safe (leases, one scheduler leader), but every
+  worker on the database must use the **same** master key and the **same** artifact store
+  (`ARTIFACTS_STORE=s3` and the bucket settings). Otherwise screenshots taken on your PC cannot
+  be shown by the hosted API.
 
 ---
 
@@ -266,6 +303,35 @@ A setting that is missing or invalid stops the service at startup with a message
 variable; unfilled placeholders are caught this way, except a placeholder database URI or access
 key, which fails at the first connection.
 
+### 4.4 Automatic deploys, migrations and CI
+
+- **Deploys follow CI.** `autoDeployTrigger: checksPass` makes Render deploy a pushed commit only
+  after its GitHub checks (`.github/workflows/ci.yml`: verify, coverage, dependency audit) pass. A
+  commit with failing CI is never deployed automatically. To deploy only when you press
+  **Manual Deploy**, set `autoDeployTrigger: off` on both services.
+- **Migrations run with every API deploy.** The pre-deploy command applies pending migrations, then
+  indexes, before the new version takes traffic. Locally, migrations need an explicit
+  `pnpm db:migrate -- --apply` after a backup and the owner's approval (ADR-043). To get that review
+  on the hosted database too:
+  1. Before merging a change that adds a migration, run `pnpm db:migrate` with the production
+     settings. This is a dry run that lists every document it would change.
+  2. Make a backup (`pnpm db:backup`, or an Atlas snapshot).
+  3. Then let the deploy run.
+
+  Index sync never drops an index.
+- **Rollback.** Render → service → **Events** → pick an earlier deploy → **Rollback**. This rolls back
+  the code only: data changes made by migrations stay, so restore the backup from step 2 if one
+  must be undone.
+
+### 4.5 What runs only on your own PC
+
+Agent tasks (folder tasks and website tasks, ADR-039 to ADR-046) need OpenCode running on the same
+machine as the worker. The Render worker has no OpenCode, so it never claims them (it does not
+announce the `agent` capability). With no capable worker online, such a run logs *"Waiting for your
+PC"* and fails after an hour. To use them with a hosted installation, run a worker on your PC
+against the same database, with the same master key and artifact store (§2.1). Everything else
+(prompts, schedules, webhooks, browser tasks, workflows, Facebook posts, alerts) runs on Render.
+
 ---
 
 ## 5. Domains, CORS and the session cookie
@@ -354,6 +420,7 @@ the bundle.
 2. Atlas production cluster, database user and network access (§2); keep `MONGODB_URI` ready.
 3. Bucket and access key (§3).
 4. Generate the master key locally: `pnpm secrets:generate-key`. Store it in a password manager.
+   **Existing database:** use its current key instead (§2.1).
 5. Fill in `deploy/env/render-api.env` from its template and import it into the new Render
    environment group `aivanta-shared` (§4.3). `WEB_ORIGINS=https://app.<your-domain>` and
    `PUBLIC_API_URL=https://api.<your-domain>` can be set now, even before DNS exists.
@@ -406,3 +473,89 @@ and scaling apply unchanged.
 | Vercel installs with npm or the wrong pnpm | Set `ENABLE_EXPERIMENTAL_COREPACK=1` and redeploy without the build cache. |
 | Screenshots missing: "This file was removed by retention" | The API cannot read the object: check that the bucket settings are only in the group `aivanta-shared` (not overridden on one service) and that the key can read the bucket. |
 | Worker restarts during browser tasks | Out of memory: lower `BROWSER_CONCURRENCY` or use a larger plan (§4.2). |
+| A push is never deployed | `checksPass` waits for GitHub CI; open the commit's checks on GitHub and fix the failing step, or deploy by hand (§4.4). |
+| Folder or website tasks log "Waiting for your PC" | Expected on Render: agent tasks need a worker with OpenCode on your PC (§4.5). |
+| Provider calls fail with a decryption error after the move | `TRIGGERX_MASTER_KEY` differs from the key the database's secrets were encrypted with (§2.1). |
+
+Where to look:
+- **API logs:** Render → `aivanta-api` → **Logs**. These are JSON lines with a `requestId` that also
+  appears in error responses. The deploy's pre-deploy output is under **Events** → the deploy.
+- **Worker logs:** Render → `aivanta-worker` → **Logs**. These are JSON lines with `workerId`,
+  `runId` and `jobId`. The worker's health port stays inside the container: use the dashboard's
+  **Monitoring** page (worker heartbeats, queue, leases) instead.
+- **Run history:** every run's log, attempts, tokens and cost are in the dashboard under **Runs**.
+- **Secrets never appear in logs:** the database URI, keys, tokens and cookies are redacted.
+
+---
+
+## 10. Environment variable reference
+
+"Group" means the Render environment group `aivanta-shared`, used by both Render services. Every
+value marked secret goes only into the group or Vercel's settings, never into a file in the
+repository. "Separate per environment" means staging and production need different values.
+
+**Vercel (dashboard).** These are build-time values, compiled into public JavaScript, so none of
+them may be secret.
+
+| Variable | Required | Value / where to get it | Secret | Separate per environment |
+|---|---|---|---|---|
+| `VITE_API_URL` | Yes (live mode) | `https://api.<your-domain>`, the Render API's custom domain | No | Yes |
+| `VITE_API_MODE` | No (default `live`) | `live`; `mock` for previews without an API | No | Yes (previews: `mock`) |
+| `ENABLE_EXPERIMENTAL_COREPACK` | Yes | `1` (uses the pnpm version pinned in `package.json`) | No | No |
+
+**Render: both services (group `aivanta-shared`).**
+
+| Variable | Required | Value / where to get it | Secret | Separate per environment |
+|---|---|---|---|---|
+| `MONGODB_URI` | Yes | Atlas → Connect → Drivers, with the readWrite user (§2) | **Yes** | Yes |
+| `MONGODB_DB_NAME` | Yes | `aivanta` (production); e.g. `aivanta_staging` | No | Yes |
+| `TRIGGERX_MASTER_KEY` | Yes | `pnpm secrets:generate-key`, or the existing database's key (§2.1) | **Yes** | Yes |
+| `TRIGGERX_MASTER_KEY_PREVIOUS` | Only during a key rotation | the old keys, comma-separated | **Yes** | Yes |
+| `WEB_ORIGINS` | Yes (API) | `https://app.<your-domain>`, the exact dashboard origin(s) | No | Yes |
+| `PUBLIC_API_URL` | Yes (API) | `https://api.<your-domain>` | No | Yes |
+| `ARTIFACTS_STORE` | Yes | `s3` | No | No |
+| `ARTIFACTS_S3_BUCKET` | Yes | your bucket (§3) | No | Yes (or a separate prefix) |
+| `ARTIFACTS_S3_REGION` | Yes | `auto` (R2) or the bucket's region | No | No |
+| `ARTIFACTS_S3_ENDPOINT` | Yes | R2: `https://<account-id>.r2.cloudflarestorage.com`; S3: `https://s3.<region>.amazonaws.com` | No | No |
+| `ARTIFACTS_S3_ACCESS_KEY_ID` | Yes | the bucket-only key (§3) | **Yes** | Yes |
+| `ARTIFACTS_S3_SECRET_ACCESS_KEY` | Yes | the bucket-only key (§3) | **Yes** | Yes |
+| `ARTIFACTS_S3_PREFIX` | No | folder inside the bucket | No | Yes if the bucket is shared |
+| `ARTIFACTS_S3_FORCE_PATH_STYLE` | No | `true` for MinIO-style services | No | No |
+| `METRICS_TOKEN` | No | ≥ 24 random characters; enables the API's `/metrics` for Prometheus | **Yes** | Yes |
+| `WORKER_METRICS_TOKEN` | No | ≥ 24 random characters (worker metrics stay inside the container) | **Yes** | Yes |
+| `LOG_LEVEL` | No (default `info`) | `debug` … `error` | No | No |
+
+**Render: fixed in `render.yaml`** (do not add them to the group): API `NODE_ENV=production`,
+`NODE_VERSION=24.22.3`, `COREPACK_ENABLE_DOWNLOAD_PROMPT=0`, `API_HOST=0.0.0.0`,
+`TRUST_PROXY_HOPS=1`; worker `APP=worker`, `NODE_ENV=production`, `WORKER_HEALTH_HOST=127.0.0.1`,
+`WORKER_CONCURRENCY=4`, `BROWSER_CONCURRENCY=2`. Render sets `PORT` itself; never set `API_PORT`.
+
+**Optional tuning** (defaults are fine), all in the group: session lifetime, sign-in lockout and
+rate limits (`SESSION_*`, `LOGIN_*`, `*_RATE_LIMIT_*`), webhook limits (`WEBHOOK_*`),
+`SCHEDULE_MIN_INTERVAL_SECONDS`, and the worker's scheduler, lease, retention and browser settings.
+Each is listed with its default in [`deploy/env/api.env.example`](../deploy/env/api.env.example) and
+[`deploy/env/worker.env.example`](../deploy/env/worker.env.example).
+
+**Not used on Render:** `OPENCODE_*` (agent tasks run on your PC, §4.5), `MONGODB_DNS_SERVERS`
+(local DNS workaround), `DB_AUTO_MIGRATE` (ignored for Atlas; the pre-deploy command migrates),
+`COOKIE_SECURE` (already on in production) and `BROWSER_HEADLESS=false` (no display).
+
+---
+
+## 11. Staging and production branches
+
+Recommended layout once a staging environment is wanted:
+
+| | Production | Staging |
+|---|---|---|
+| Git branch | `main` | `staging` |
+| Render | this Blueprint, branch `main` | a second Blueprint instance on branch `staging`, with service names such as `aivanta-api-staging`. Copy `render.yaml` and change the names and `fromGroup` |
+| Render group | `aivanta-shared` | `aivanta-shared-staging` |
+| Atlas | production cluster, database `aivanta` | a separate database (e.g. `aivanta_staging`) and its own readWrite user |
+| Master key | its own | its own (never share keys between environments) |
+| Bucket | its own bucket or prefix | its own bucket or prefix |
+| Vercel | Production environment: `app.<your-domain>`, `VITE_API_URL=https://api.<your-domain>` | Preview environment for branch `staging`: domain `staging.app.<your-domain>`, `VITE_API_URL=https://staging-api.<your-domain>` |
+
+Keep both names under the same domain (§5). Add the staging dashboard origin only to the staging
+API's `WEB_ORIGINS`. Promote a change by merging `staging` into `main`, after CI passes and the
+staging checks in §8 pass.

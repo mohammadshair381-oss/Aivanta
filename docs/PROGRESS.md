@@ -14,8 +14,8 @@ Live status of the 12-phase plan. Full criteria wording is in `docs/PROJECT_ROAD
 |---|---|
 | **Current phase** | Complete — v1.0.0 release-ready |
 | **State** | All 12 phases ✅ complete (2026-11-30). v1.0.0 tagged locally. Renamed TriggerX → **Aivanta** and re-verified (2026-12-01). Not deployed. |
-| **Next action** | Owner: hosted setup (Vercel + Render + Atlas + S3-compatible bucket) is prepared locally but not deployed or validated — follow `docs/VERCEL_RENDER_DEPLOYMENT.md` (needs a domain, accounts, paid plans and a GitHub push, each with approval); optionally D2 (Atlas dev URI); rename steps outside the repository in `docs/REBRAND.md` §4. |
-| **Last updated** | 2026-12-01 |
+| **Next action** | Owner: deployment readiness review (2026-12-08, section below) — approve pushing the CI fix, then create the Atlas readWrite user, Network Access, Render and Vercel services per `docs/VERCEL_RENDER_DEPLOYMENT.md` (accounts, paid plans and a domain need approval). |
+| **Last updated** | 2026-12-08 |
 
 ## Phase summary
 
@@ -442,6 +442,42 @@ Owner decisions (2026-12-01): one root `.env` for local development; one product
 | Docs | ✅ | README, CLAUDE.md (§2.3 rule 5, §2.7, §3.3, §6), VERCEL_RENDER_DEPLOYMENT (§2, §4, §4.3, §6, §7, §9), DEPLOYMENT, OPERATIONS, SECURITY, roadmap note on P1-08, ADR-031 |
 
 ---
+
+## Deployment readiness review — Vercel + Render + Atlas · 🟨 Ready to configure, not deployed (2026-12-08)
+
+Owner request: audit and prepare deployment from checkpoint `4ee9c2b`. No deploy, commit, push, branch, migration or change to credentials or Atlas. Guide: `docs/VERCEL_RENDER_DEPLOYMENT.md` (new §2.1, §4.4, §4.5, §10, §11, troubleshooting rows).
+
+| Item | Status | Evidence |
+|---|---|---|
+| GitHub CI on `4ee9c2b` | ❌ → fix ready, not pushed | GitHub check `verify` failed: `website-mcp.test.ts` (2 tests). Cause: "Chromium sandboxing failed!" — Ubuntu 24.04 runners block unprivileged user namespaces, and website tasks start Chromium with `--sandbox` (ADR-046). Fix: `ci.yml` step "Allow the Chromium sandbox" (`sysctl kernel.apparmor_restrict_unprivileged_userns=0` on the runner); the sandbox flag and the test are unchanged. Not verifiable locally (Windows); confirmed by the next CI run after a push. Render's `checksPass` deploys nothing while CI fails |
+| Dependency audit | ✅ fixed | `pnpm audit --audit-level high` found 1 critical, 2 high (`cross-spawn` < 7.1.1) and 1 low (`minimatch` 11.0.9), all via ESLint (lint only, never in the deployed bundles) — but the CI audit step would fail. `pnpm-workspace.yaml` overrides `cross-spawn@^7 → 7.1.2`, `minimatch@^11 → 11.0.11` (inside ESLint's ranges); after: "No known vulnerabilities found" |
+| Vercel build | ✅ local | `VERCEL=1 VITE_API_URL=https://api.example.com VITE_API_MODE=live pnpm run build`: initial JS 225.8 KB gzipped (budget 300 KB); CSP `<meta>` carries the API origin in `connect-src`/`img-src`. Each `localhost` string in the bundle checked: router internals, the schema default (overridden by `VITE_API_URL`), the address-guard block lists, mock-mode data (lazy MSW chunk) and the Ollama placeholder text — none is used as an address in live mode |
+| Render API + worker, production mode | ✅ local | Built `dist` run exactly as Render starts it (no `.env`, `NODE_ENV=production`, `PORT=10456`, `API_HOST=0.0.0.0`, `TRUST_PROXY_HOPS=1`, S3 store settings) against an in-memory replica set: 20/20 checks — pre-deploy `db-tool deploy` (4 migrations, 102 indexes on 36 collections; second run 0/0), `/ready` 200 (database up, migrations current, indexes in sync), `/health` 200, CORS allows only `WEB_ORIGINS` with credentials, 404 error envelope without stack, HSTS and helmet headers, `/metrics` closed behind the proxy without a token, two workers heartbeat without the `agent` capability, one holder per lease (scheduler, alert evaluator), graceful shutdown of all three (exit 0, heartbeat records removed), no URI, master key or S3 secret in any log. Script: session scratchpad `render-smoke.cjs` |
+| Database (configured `aivanta`, read only) | ✅ | `pnpm db:ping` connected (warns: user has `atlasAdmin`); `pnpm db:migrate` dry run: no pending migrations; `pnpm db:worker-block`: jobs, locks, workers BLOCKED |
+| Docker image (worker) | ⬜ | Docker is not installed (system software, needs approval); the image is first built by Render. Every workspace manifest is copied by the Dockerfile |
+| Soak | ❌ (unchanged) | `docs/reports/final-soak.md`: failed — 3 lost attempts on live workers; 0 lost, stuck or duplicate runs |
+
+**Open items by priority**
+- **Critical**
+  - Push the CI fix and see CI pass. Until then nothing deploys automatically. The push needs owner approval.
+- **High**
+  - Database user for Render with only `readWrite` on the target database. The current user has `atlasAdmin`.
+  - Atlas Network Access: Render's outbound IP ranges only, without `0.0.0.0/0`.
+  - The owner's pending Mac-revocation steps (D9), if Render uses `aivanta-cluster`.
+  - Use the existing master key if Render uses `aivanta` (guide §2.1).
+  - Decide whether deploys may apply migrations automatically (`checksPass` plus pre-deploy) or go manual (`autoDeployTrigger: off`). Guide §4.4, ADR-043.
+  - The failed soak result (lost attempts not yet explained by a root cause). Fix: a soak that keeps per-attempt worker logs.
+- **Medium**
+  - Accounts and paid plans: Render `starter` (API) and `standard` (worker), Vercel, Atlas tier, bucket.
+  - A domain with `app.` and `api.` names. This is required for sign-in.
+  - The first Docker build happens on Render.
+  - Agent tasks need a PC worker on the same database, with the same master key and artifact store.
+  - Pick the Render region nearest the Atlas cluster (`render.yaml` says `oregon`).
+- **Low**
+  - GitHub Actions on Node 20 (deprecation warning, still runs).
+  - Public source maps on Vercel (`sourcemap: true`; the repository is public, so nothing new is exposed).
+
+**Checks run:** `pnpm verify` passed (896 s): boundaries, secret scan, format, lint, typecheck, tests (config 5, shared 22, core 162, providers 115, queue 16, db 132, api 201, web 165, worker 173), builds with bundle budget and dist start checks, E2E 475 passed. `pnpm audit --audit-level high`: no known vulnerabilities.
 
 ## Change log
 

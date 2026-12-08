@@ -11,3 +11,7 @@ onlyBuiltDependencies:
 # playwright-core for itself only (ADR-046).
 overrides:
   '@axe-core/playwright>playwright-core': '1.65.1'
+  # Patched releases within ESLint's own ranges (pnpm audit: GHSA-m6qr-m48x-3xhh,
+  # GHSA-w3gc-668g-rf8f and the minimatch cache advisory). Remove once ESLint requires them.
+  'cross-spawn@^7': '7.1.2'
+  'minimatch@^11': '11.0.11'

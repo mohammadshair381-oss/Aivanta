@@ -52,6 +52,13 @@ jobs:
           pnpm --filter @aivanta/e2e exec playwright install-deps chromium
           pnpm browsers:install
 
+      # Website tasks start Chromium with its sandbox on (ADR-046), and website-mcp.test.ts starts it
+      # exactly that way. Ubuntu 24.04 blocks the unprivileged user namespaces the sandbox needs
+      # ("Chromium sandboxing failed!"); allow them on this throwaway runner instead of turning the
+      # sandbox off.
+      - name: Allow the Chromium sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
       - name: Verify (phase gate)
         run: pnpm verify
 
