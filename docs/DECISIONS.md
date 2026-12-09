@@ -803,3 +803,26 @@ The same investigation found two more things:
 - Website tasks need the native OpenCode runtime (the container runtime is refused with a clear message).
 - In Playwright MCP 0.0.86, navigation responses link the page snapshot as a file. The agent reads pages with `browser_snapshot`, which returns them inline, and the prompt says so.
 - Verified with a real Chromium and the real Playwright MCP: `site-proxy.test.ts` and `website-mcp.test.ts` show other sites, redirects away, `127.0.0.1`/`localhost` and `file:` all refused, with 0 hits on the other servers.
+
+## ADR-047 — Without a shared domain, the dashboard proxies the API through Vercel
+
+**Status:** Accepted (2026-12-09), the owner's choice (option B) after sign-in failed on the hosted deployment.
+
+**Context.** The dashboard runs at `https://aivanta-xyz.vercel.app` and the API at `https://aivanta-67tr.onrender.com`. Both `vercel.app` and `onrender.com` are on the public suffix list, so browsers treat them as separate sites. The `SameSite=Lax` session cookie was stored at sign-in but never sent on the dashboard's API requests. Every request then answered 401, and users saw "Your session has ended".
+- **Checked on the live API:** CORS for the dashboard origin was correct (`allow-origin` matched, `allow-credentials: true`).
+- **Rejected, `SameSite=None`:** it weakens CSRF protection, and Safari and browsers that block third-party cookies would still refuse it.
+- **Not yet available, own domain:** the long-term fix (deployment guide §5), but there is no domain yet.
+
+**Decision.**
+- `apps/web/vercel.json` rewrites `/api/(.*)` and `/ready` to the Render API, before the SPA fallback.
+- Vercel's `VITE_API_URL` is the dashboard's own address. The browser talks to one origin, and the cookie stays `SameSite=Lax` and first-party.
+- `render.yaml` sets `TRUST_PROXY_HOPS=2`: Vercel's proxy, then Render's.
+- The CSP is unchanged. `connect-src` is built from `VITE_API_URL`, now the dashboard's own origin, and the header still names no API address.
+- Webhook URLs keep using `PUBLIC_API_URL` (Render directly).
+- Local development is unchanged.
+
+**Consequences.**
+- **Spoofable IP for direct callers.** Requests sent straight to Render can set the client address the API sees. This affects per-IP rate limits and logged IP addresses, not the per-account sign-in lockout or per-webhook limits.
+- **Hard-coded API address.** The Render address is written in `vercel.json`.
+- **Live updates go through Vercel.** The run streams pass through the proxy and reconnect if Vercel closes them. To be confirmed on the live deployment (guide §8).
+- **Undo with a domain.** Moving to `app.`/`api.` names on one domain removes the rewrites and returns `TRUST_PROXY_HOPS` to `1` (guide §5.1).

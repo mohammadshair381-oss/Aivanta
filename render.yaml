@@ -49,10 +49,12 @@ services:
       # Listen on all interfaces; the port comes from Render's PORT variable.
       - key: API_HOST
         value: 0.0.0.0
-      # Exactly one proxy (Render's) sits in front of the API; its X-Forwarded-For entry is trusted,
-      # anything a client adds before it is not.
+      # Two proxies sit in front of the API: the dashboard's Vercel rewrite (apps/web/vercel.json),
+      # which passes the visitor's address in X-Forwarded-For, and Render's, which appends Vercel's.
+      # Requests sent straight to the Render address can therefore choose the address the API sees
+      # (per-IP rate limits and logged IPs, not the per-account sign-in lockout); see the guide §5.1.
       - key: TRUST_PROXY_HOPS
-        value: '1'
+        value: '2'
 
   # 24/7 worker (scheduler, job consumer, executors, Chromium) from the existing Dockerfile. Render
   # builds its last stage, `worker`; APP is passed to the build as an argument. Only the Dockerfile's

@@ -48,6 +48,22 @@ describe('Vercel configuration', () => {
     expect(rewriteFor('/assets/index-abc123.js')).toBeNull();
   });
 
+  it('proxies the API through the dashboard origin, so the session cookie is first-party', () => {
+    const api = 'https://aivanta-67tr.onrender.com';
+    const proxied = (url: string) => {
+      const rule = config.rewrites.find((r) => new RegExp(`^${r.source}$`).test(url));
+      return rule ? url.replace(new RegExp(`^${rule.source}$`), rule.destination) : null;
+    };
+    expect(proxied('/api/auth/login')).toBe(`${api}/api/auth/login`);
+    expect(proxied('/api/runs/665f1c2a9b1e8a0012345678/events')).toBe(
+      `${api}/api/runs/665f1c2a9b1e8a0012345678/events`,
+    );
+    expect(proxied('/ready')).toBe(`${api}/ready`);
+    // Only these paths leave the dashboard; app routes that merely start alike do not.
+    expect(rewriteFor('/api-keys')).toBe('/index.html');
+    expect(rewriteFor('/ready-made')).toBe('/index.html');
+  });
+
   it('sends every security header the self-hosted servers send', () => {
     const sent = headersFor('/runs/abc');
     const expected = securityHeaders(API);

@@ -203,10 +203,11 @@ Why these settings:
 - **Health.** `/ready` answers 200 only when the database is reachable and migrations and indexes
   are current, so Render sends traffic to a new version only when it can serve. `/health` is the
   plain liveness check (process up, database ping).
-- **Proxies.** `TRUST_PROXY_HOPS=1`: Render's proxy appends the visitor's address to
-  `X-Forwarded-For` without removing what the client sent, so exactly one hop is trusted. Rate limits,
-  sign-in lockouts and the audit log then see real client addresses, and a client cannot spoof one.
-  Never set it higher than the number of proxies actually in front of the API.
+- **Proxies.** `TRUST_PROXY_HOPS=2` while the dashboard proxies the API through Vercel (§5.1):
+  Vercel passes the visitor's address in `X-Forwarded-For`, and Render's proxy appends Vercel's, so
+  two hops are trusted. Rate limits and the audit log then see real visitor addresses. Never set it
+  higher than the number of proxies actually in front of the API. With your own domain and no Vercel
+  proxy (§5), use `1`: only Render's proxy is in front, and a client cannot spoof its address.
 
 API environment variables:
 
@@ -216,7 +217,7 @@ API environment variables:
 | `NODE_VERSION` | `24.22.3` | `render.yaml` |
 | `COREPACK_ENABLE_DOWNLOAD_PROMPT` | `0` | `render.yaml` |
 | `API_HOST` | `0.0.0.0` | `render.yaml` |
-| `TRUST_PROXY_HOPS` | `1` | `render.yaml` |
+| `TRUST_PROXY_HOPS` | `2` (Vercel proxy, §5.1); `1` with your own domain (§5) | `render.yaml` |
 | `MONGODB_URI` | your Atlas URI (§2) | group (secret) |
 | `MONGODB_DB_NAME` | `aivanta` | group |
 | `TRIGGERX_MASTER_KEY` | output of `pnpm secrets:generate-key` | group (secret); keep a copy in a password manager: stored secrets cannot be recovered without it. The name keeps the former product name ([REBRAND.md](REBRAND.md)) |
@@ -367,6 +368,40 @@ What stays in force:
 - **Live updates:** the run stream (`EventSource` with credentials) works the same way.
 - **API tokens:** scripts using `Authorization: Bearer tx_pat_…` are unaffected by cookies and CORS.
 
+### 5.1 Without a domain: the dashboard proxies the API (current setup)
+
+Current deployment: dashboard `https://aivanta-xyz.vercel.app`, API `https://aivanta-67tr.onrender.com`.
+Without a shared domain, the dashboard sends its API calls to its **own** address, and Vercel
+forwards them to Render (`rewrites` in [`apps/web/vercel.json`](../apps/web/vercel.json): `/api/*`
+and `/ready`). The browser then sees one site, so the `SameSite=Lax` session cookie is first-party
+and sign-in works in every browser, Safari included. No `SameSite=None` is needed.
+
+Settings:
+
+| Where | Setting | Value |
+|---|---|---|
+| Vercel (Production) | `VITE_API_URL` | `https://aivanta-xyz.vercel.app` (the dashboard's own address; redeploy after changing it) |
+| Render `aivanta-api` | `WEB_ORIGINS` | `https://aivanta-xyz.vercel.app` |
+| Render `aivanta-api` | `TRUST_PROXY_HOPS` | `2` (`render.yaml`; set it by hand on a service not created from the Blueprint) |
+| Render `aivanta-api` | `PUBLIC_API_URL` | `https://aivanta-67tr.onrender.com` (unchanged: other systems send webhooks straight to Render) |
+
+The Render address is written in `vercel.json`; change it there if the API moves.
+
+Trade-offs:
+- **Requests sent straight to Render can choose the IP address the API sees.** With two trusted
+  hops, a caller who bypasses Vercel can add its own `X-Forwarded-For` entry. That affects per-IP
+  rate limits and the IP addresses recorded in sessions and the audit log. The sign-in lockout counts
+  failures per account, not per IP, and is not affected. Inbound webhooks are rate-limited per
+  webhook, not per IP.
+- **Live run updates** (`EventSource`) also pass through Vercel. Confirm after deploying that a
+  running run's page updates live (§8). The page reconnects by itself if Vercel closes a long
+  stream.
+- **Moving to your own domain later** (§5) removes these trade-offs: delete the two `/api` and `/ready`
+  rewrites, set `VITE_API_URL` to the API's own address and `TRUST_PROXY_HOPS` back to `1`.
+
+Local development is unchanged: the dashboard (`localhost:5173`) calls the local API
+(`localhost:4000`) directly. Both are on `localhost`, the same site, so no proxy is needed.
+
 ---
 
 ## 6. Vercel: the dashboard
@@ -446,7 +481,9 @@ Aivanta is not production-ready on this setup until all of these pass on the rea
 - [ ] `https://app.<your-domain>/runs` loads directly and after a refresh (SPA routing). The response
   headers include `Content-Security-Policy` with `frame-ancestors 'none'`.
 - [ ] Sign in works. In the browser's developer tools, the cookie `__Host-tx_session` exists for
-  `api.<your-domain>` with `Secure`, `HttpOnly` and `SameSite=Lax`.
+  `api.<your-domain>` (with the Vercel proxy, §5.1: for the dashboard's own address) with `Secure`,
+  `HttpOnly` and `SameSite=Lax`.
+- [ ] With the Vercel proxy (§5.1): a running run's page updates live, and sign-in works in Safari.
 - [ ] Settings → Security → sessions shows your own IP address, not Render's (proxy setting
   correct); the audit log (Settings → Audit) records the same address.
 - [ ] A browser task with a screenshot, against a site you own or may automate, shows the screenshot
@@ -501,7 +538,7 @@ them may be secret.
 
 | Variable | Required | Value / where to get it | Secret | Separate per environment |
 |---|---|---|---|---|
-| `VITE_API_URL` | Yes (live mode) | `https://api.<your-domain>`, the Render API's custom domain | No | Yes |
+| `VITE_API_URL` | Yes (live mode) | `https://api.<your-domain>`, the Render API's custom domain; with the Vercel proxy, the dashboard's own address (§5.1) | No | Yes |
 | `VITE_API_MODE` | No (default `live`) | `live`; `mock` for previews without an API | No | Yes (previews: `mock`) |
 | `ENABLE_EXPERIMENTAL_COREPACK` | Yes | `1` (uses the pnpm version pinned in `package.json`) | No | No |
 
@@ -529,7 +566,7 @@ them may be secret.
 
 **Render: fixed in `render.yaml`** (do not add them to the group): API `NODE_ENV=production`,
 `NODE_VERSION=24.22.3`, `COREPACK_ENABLE_DOWNLOAD_PROMPT=0`, `API_HOST=0.0.0.0`,
-`TRUST_PROXY_HOPS=1`; worker `APP=worker`, `NODE_ENV=production`, `WORKER_HEALTH_HOST=127.0.0.1`,
+`TRUST_PROXY_HOPS=2` (§5.1); worker `APP=worker`, `NODE_ENV=production`, `WORKER_HEALTH_HOST=127.0.0.1`,
 `WORKER_CONCURRENCY=4`, `BROWSER_CONCURRENCY=2`. Render sets `PORT` itself; never set `API_PORT`.
 
 **Optional tuning** (defaults are fine), all in the group: session lifetime, sign-in lockout and
